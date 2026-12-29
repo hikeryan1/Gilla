@@ -1,10 +1,10 @@
-# Yellow Room — Motion Lab (prototype 0.3.6)
+# Yellow Room — Motion Lab (prototype 0.3.7)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
 ## Deploy on GitHub Pages
 
-Upload **the contents of this folder** to the repository root (including index.html, style.css, game.js, tracking-core.js, motion-core.js, pose-core.js, pose-worker.js, hand-worker.js, .nojekyll). On GitHub, open Settings > Pages, select Deploy from a branch, select main and /(root), then Save. Open the HTTPS Pages URL.
+Upload **the contents of this folder** to the repository root (including index.html, style.css, game.js, tracking-core.js, motion-core.js, pose-core.js, pose-worker.js, hand-worker.js, head-worker.js, .nojekyll). On GitHub, open Settings > Pages, select Deploy from a branch, select main and /(root), then Save. Open the HTTPS Pages URL.
 
 ## Run locally
 
@@ -20,13 +20,13 @@ Camera: select Start with camera, allow camera permission, face forward, and kee
 - Make a fist or pinch near a movable object to grab; open your hand to release.
 - Make a small movement before releasing to toss objects.
 - Gently bring both open palms together to test clapping. The counter reports recognized claps; very brief occlusion can be estimated from a recent converging pair.
-- Extend both free hands in front of you and push them backward toward your torso together to walk forward. Returning forward rearms the next stroke, but does not move the player. One-hand movements, claps, and grabs do not trigger walking. Head steering is now the default: face straight ahead and Calibrate. Turn your head gently to steer the room, return to neutral to stop. Tilt up/down for a limited vertical look offset. Turn speed is capped; arm motion never turns the view. Face landmarks are preferred with the full-body head landmarks as a fallback.
+- Raise both free hands in front of you, then sweep outward and downward together to walk forward. Repeat the small rowing circle. One-hand movements, claps, and grabs do not trigger walking. Head steering is now the default: face straight ahead and Calibrate. Turn your head gently to steer the room, return to neutral to stop. Tilt up/down for a limited vertical look offset. Turn speed is capped; arm motion never turns the view. An independent dense 478-point face landmark tracker uses 3D face orientation, with simpler face detection and full-body head landmarks as fallbacks. The HUD reports the active source and steering direction.
 - WASD or arrow keys move; Q/E turn; Space jumps. Drag the view to look. F grabs/releases with the right hand in non-camera mode; on touch use directional buttons and GRAB.
 - Reset room restores all physics bodies. Help contains optional gesture and head movement toggles and hand sensitivity.
 
 ## Limitations / next test
 
-A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; the separate Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. The body worker benchmarks GPU versus CPU when necessary, adapts input resolution and frame rate and can fall back to a main-thread model if needed. The green preview skeleton shows visible body joints; legs and feet are tracked when in frame, but are not yet used for avatar locomotion. Anatomical wrist anchors help prevent handedness swaps. Torso center and foreshortening-adjusted shoulder span adapt during movement, while deliberate head steering does not reset neutral. Dual-push walking uses independent torso-relative pose depth and corrected apparent hand size, requiring synchronized backward travel and rejecting missing or occupied hands. Shoulder/elbow retargeting, gesture gating, bounded prediction and confidence-aware recovery keep visible arms stable. Finger tracking is still required for reliable grabs and claps; when it is missing the body model can preserve approximate arm positioning. No hidden joints are treated as reliable inputs. Device performance and monocular occlusion remain limiting factors; physical webcam testing on iPad and PC is needed.
+A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; the separate Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. The body worker benchmarks GPU versus CPU when necessary, adapts input resolution and frame rate and can fall back to a main-thread model if needed. The green preview skeleton shows visible body joints; legs and feet are tracked when in frame, but are not yet used for avatar locomotion. Anatomical wrist anchors help prevent handedness swaps. Torso center and foreshortening-adjusted shoulder span adapt during movement, while deliberate head steering does not reset neutral. Rowing walking uses synchronized torso-relative wrist rising, outward separation and downward motion, rejecting missing or occupied hands. Visible shoulder, elbow and wrist joints stay connected to the arm segments. Shoulder/elbow retargeting, gesture gating, bounded prediction and confidence-aware recovery keep visible arms stable. Finger tracking is still required for reliable grabs and claps; when it is missing the body model can preserve approximate arm positioning. No hidden joints are treated as reliable inputs. Device performance and monocular occlusion remain limiting factors; physical webcam testing on iPad and PC is needed.
 
 ## Third-party libraries
 

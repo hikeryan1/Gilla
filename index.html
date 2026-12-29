@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Yellow Room — Motion Lab</title>
-<link rel="stylesheet" href="./style.css?v=0.3.6"/>
+<link rel="stylesheet" href="./style.css?v=0.3.7"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">MOTION LAB · V0.3.6</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show both hands</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">MOTION LAB · V0.3.7</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show both hands</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Calibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -25,12 +25,12 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.3.6</div>
+  <div class="eyebrow">PROTOTYPE 0.3.7</div>
   <h1>Yellow Room.</h1>
   <p>Test virtual hands, movement and physics in a room built for experimentation.</p>
   <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Stay seated and face forward. Keep your face, shoulders and both hands visible. Face straight ahead and relax your arms, then press Calibrate.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for an object, make a fist to grab, and open your hand to release. Gently bring both palms together to test clapping.</small></div></div>
-  <div class="instruction"><span>03</span><div><b>Move with small gestures</b><small>Gently turn your head left or right to turn in-game; face forward to stop. Extend both hands comfortably and push them back toward your torso to walk. Reset forward and repeat.</small></div></div>
+  <div class="instruction"><span>03</span><div><b>Move with small gestures</b><small>Gently turn your head left or right to turn in-game; face forward to stop. Lift both hands in front, sweep them outward and down in a small circular rowing motion to walk. Repeat.</small></div></div>
   <button id="startCamera" class="primary">Start with camera</button>
   <button id="startKeyboard" class="secondary">Continue without camera</button>
   <p class="privacy">Camera video is processed locally in your browser. No recording or upload. Body pose and detailed hand AI run on-device, using background workers when supported. Camera is optional; sit comfortably with clear space around your hands.</p>
@@ -40,15 +40,15 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Camera controls</h3><ul><li>Face the camera while relaxed and select Calibrate. Small head turns steer the view; face forward to stop. Keep both hands in frame.</li><li>Close a fist or pinch near an object to grab; open to release.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Clap gently with both hands in frame; the clap counter confirms contact. Brief occlusion may be estimated.</li><li>With both hands free and comfortably in front of you, push both hands backward toward your torso to walk forward. Move them forward again to prepare the next stroke. One hand, clapping, grabbing and the forward return do not trigger walking. Look gently up/down to tilt the view.</li></ul>
+  <h3>Camera controls</h3><ul><li>Face the camera while relaxed and select Calibrate. Small head turns steer the view; face forward to stop. Keep both hands in frame.</li><li>Close a fist or pinch near an object to grab; open to release.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Clap gently with both hands in frame; the clap counter confirms contact. Brief occlusion may be estimated.</li><li>With both hands free, lift them in front of you, then sweep both outward and down to walk forward. Repeat the small circle. One-hand gestures, clapping and grabbing do not trigger walking. Look gently up/down to tilt the view.</li></ul>
   <h3>Keyboard & touch</h3><ul><li>WASD / arrows — move · Q/E — turn · Space — jump</li><li>Drag the scene to look around; F or Grab to pick up / release an object when camera is off.</li><li>Tap Reset room to restore all objects.</li></ul>
-  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable two-hand push walking</label>
+  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable two-hand rowing to walk</label>
   <label class="option"><input id="headLook" type="checkbox" checked> Head-directed camera steering</label>
   <label>Head turning sensitivity <input id="lookSensitivity" type="range" min="0.35" max="1.60" step="0.05" value="0.85"></label>
   <label>Sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
 </section>
-<script type="module" src="./game.js?v=0.3.6"></script>
+<script type="module" src="./game.js?v=0.3.7"></script>
 </body>
 </html>

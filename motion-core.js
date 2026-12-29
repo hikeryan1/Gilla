@@ -1,5 +1,5 @@
 // Pure head-look and two-hand locomotion. All input is locally estimated pose data.
-import {clamp,damp,deadzone} from './tracking-core.js?v=0.3.6';
+import {clamp,damp,deadzone} from './tracking-core.js?v=0.3.7';
 const valid=p=>p&&Number.isFinite(p.x+p.y)&&(p.visibility??1)>=.42&&(p.presence??1)>=.42;
 const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
 export function headSignal(eyes,nose,aspect=4/3){
@@ -12,7 +12,34 @@ export function headSignal(eyes,nose,aspect=4/3){
 }
 export function faceHeadSignal(points,aspect){return points?.length>=3?headSignal([points[0],points[1]],points[2],aspect):null;}
 export function poseHeadSignal(points,aspect){return points?.length>=6?headSignal([points[2],points[5]],points[0],aspect):null;}
-export function createHeadControl(){return {face:null,pose:null};}
+// Dense facial landmarks provide a 3D face-plane orientation even if the
+// optional canonical transform is unavailable. Raw webcam x increases toward
+// the user's left, matching positive Three.js yaw.
+export function meshHeadSignal(points,aspect=4/3,matrix=null){
+ if(!points||points.length<468)return null;
+ const row=matrix?.data;
+ if(row?.length===16&&Array.from(row).every(Number.isFinite)){
+  // MediaPipe transforms are affine; accept either matrix serialization order.
+  const r=Math.abs(row[12])+Math.abs(row[13])+Math.abs(row[14]),c=Math.abs(row[3])+Math.abs(row[7])+Math.abs(row[11]);
+  const columnMajor=r>c;
+  const x=columnMajor?row[8]:row[2],y=columnMajor?row[9]:row[6],z=row[10],length=Math.hypot(x,y,z);
+  if(length>.4&&length<2.5&&z>0.15)return {yaw:Math.atan2(x,z),pitch:-Math.atan2(y,Math.hypot(x,z))};
+ }
+ const axes=[[234,454],[33,263],[127,356],[132,361]];
+ const yaw=[];
+ for(const [i,j] of axes){
+  const a=points[i],b=points[j];
+  if(!valid(a)||!valid(b)||!Number.isFinite(a.z+b.z))continue;
+  const dx=b.x-a.x,dy=(b.y-a.y)/aspect,dz=b.z-a.z;
+  if(Math.hypot(dx,dy)>.035&&dx>0)yaw.push(Math.atan2(dz,Math.hypot(dx,dy)));
+ }
+ if(yaw.length<2)return null;
+ yaw.sort((a,b)=>a-b);
+ const up=points[10],down=points[152];
+ if(!valid(up)||!valid(down)||!Number.isFinite(up.z+down.z))return null;
+ return {yaw:(yaw[(yaw.length-1)>>1]+yaw[yaw.length>>1])/2,pitch:-Math.atan2(up.z-down.z,Math.hypot((up.x-down.x),(up.y-down.y)/aspect))};
+}
+export function createHeadControl(){return {mesh:null,face:null,pose:null};}
 export function updateHeadControl(state,source,signal,stamp,received=stamp){
  if(!Number.isFinite(stamp)||!Number.isFinite(received))return;
  const old=state[source];if(old&&stamp<=old.stamp)return;
@@ -30,60 +57,61 @@ export function updateHeadControl(state,source,signal,stamp,received=stamp){
 }
 const fresh=(r,now)=>r?.valid&&now-r.received<430&&now-r.stamp<650;
 export function calibrateHead(state,now){
- let n=0;for(const source of ['face','pose']){const r=state[source];if(fresh(r,now)){r.baseline={...r.filtered};n++;}else if(r)state[source]=null;}
+ let n=0;for(const source of ['mesh','face','pose']){const r=state[source];if(fresh(r,now)){r.baseline={...r.filtered};n++;}else if(r)state[source]=null;}
  return n;
 }
 export function getHeadControl(state,now,sensitivity=.85){
- const source=fresh(state.face,now)?'face':fresh(state.pose,now)?'pose':null;
+ const source=fresh(state.mesh,now)?'mesh':fresh(state.face,now)?'face':fresh(state.pose,now)?'pose':null;
  if(!source)return {yaw:0,pitch:0,source:null};
  const {filtered:f,baseline:b}=state[source],g=clamp(sensitivity,.35,1.6);
- const x=deadzone(f.yaw-b.yaw,.045),y=deadzone(b.pitch-f.pitch,.055);
- const yaw=clamp(x*1.95*g,-.65,.65),pitch=clamp(y*.88*g,-.28,.28);
+ const mesh=source==='mesh',x=deadzone(f.yaw-b.yaw,mesh?.045:.022),y=deadzone(b.pitch-f.pitch,mesh?.065:.045);
+ const yaw=clamp(x*(mesh?2.25:3.6)*g,-.65,.65),pitch=clamp(y*(mesh?.80:.95)*g,-.28,.28);
  return {yaw:yaw===0?0:yaw,pitch:pitch===0?0:pitch,source};
 }
 
-export function createDualPush(){return {source:null,history:[],last:-Infinity,received:-Infinity,speed:0,until:-Infinity,armed:true,peak:null,count:0};}
-function clearWalk(s,keepCount=true){
- const count=keepCount?s.count:0;Object.assign(s,createDualPush(),{count});
-}
-export function cancelDualPush(s){clearWalk(s);}
-const usable=p=>p&&Number.isFinite(p.z+p.y+p.x)&&!p.held&&p.open!==false;
-export function updateDualPush(s,source,pair,stamp,received=stamp){
+// One stroke = raise both hands ahead, sweep them out and down, then return.
+// Coordinates are shoulder-width normalized and torso-relative, not webcam depth.
+export function createRowGesture(){return {source:null,history:[],last:-Infinity,received:-Infinity,speed:0,until:-Infinity,raised:null,count:0,stage:'ready',cooldown:-Infinity};}
+function clearWalk(s){const count=s.count;Object.assign(s,createRowGesture(),{count});}
+export function cancelRowGesture(s){clearWalk(s);}
+const usable=p=>p&&Number.isFinite(p.y+p.x)&&!p.held;
+export function updateRowGesture(s,source,pair,stamp,received=stamp){
  if(!Number.isFinite(stamp)||!Number.isFinite(received))return false;
  if(source===s.source&&stamp<=s.last)return false;
- // Hands must be visibly separate and free. A clap, grab, missing hand, or delayed sample cannot move the player.
- if(!pair||pair.length!==2||!pair.every(usable)||Math.hypot(pair[0].x-pair[1].x,pair[0].y-pair[1].y)<.13||received-stamp>520){clearWalk(s);return false;}
+ if(!pair||pair.length!==2||!pair.every(usable)||received-stamp>520){clearWalk(s);return false;}
  if(s.source!==source||stamp-s.last>650){clearWalk(s);s.source=source;}
  s.last=stamp;s.received=received;
- const current=pair.map(p=>({x:p.x,y:p.y,z:p.z}));
- const previous=s.history.at(-1);s.history=s.history.filter(v=>stamp-v.t<=480);
- if(!s.armed&&s.peak){
-  s.peak=s.peak.map((v,i)=>Math.max(v,current[i].z));
-  if(s.peak.every((v,i)=>v-current[i].z>.060)){
-   // Moving the hands out again is a re-arm, never a second movement command.
-   s.armed=true;s.peak=null;s.speed=0;s.until=-Infinity;s.history=[];
-  }
- }
- let best=0;
- if(s.armed){
+ const current=pair.map(p=>({x:p.x,y:p.y})).sort((a,b)=>a.x-b.x);
+ const width=current[1].x-current[0].x;
+ // Hands that touch/cross are not a rowing gesture. Require two separate hands.
+ if(width<.12){clearWalk(s);return false;}
+ s.history=s.history.filter(v=>stamp-v.t<=750);
+ if(s.stage==='cooldown'&&stamp>=s.cooldown){s.stage='ready';s.history=[];s.raised=null;}
+ if(s.stage==='ready'&&width<1.10){
   for(const h of s.history){
-   const dt=(stamp-h.t)/1000;if(dt<.045||dt>.48)continue;
-   const back=current.map((p,i)=>p.z-h.p[i].z);
-   const down=current.map((p,i)=>clamp(h.p[i].y-p.y,0,.2));
-   const strength=Math.min(...back.map((v,i)=>v+.32*down[i]));
-   // Both hands really moved backward. Downward motion can help, but cannot trigger alone.
-   if(Math.min(...back)>=.050&&strength>=.082&&strength/dt>.18)best=Math.max(best,strength/dt);
+   const rise=current.map((p,i)=>p.y-h.p[i].y);
+   if(stamp-h.t>=45&&Math.min(...rise)>.085&&Math.max(...rise)>.12){
+    s.raised={p:current,t:stamp,width};s.stage='sweep';break;
+   }
   }
  }
- s.history.push({t:stamp,p:current});
- if(best>0){
-  s.armed=false;s.peak=current.map(p=>p.z);s.count++;s.speed=clamp(1.20+best*.95,1.25,2.35);s.until=received+490;return true;
+ if(s.stage==='sweep'){
+  if(stamp-s.raised.t>850){s.stage='ready';s.raised=null;}
+  else{
+   const high=s.raised;
+   const outward=[high.p[0].x-current[0].x,current[1].x-high.p[1].x];
+   const down=current.map((p,i)=>high.p[i].y-p.y);
+   if(stamp-high.t>=45&&Math.min(...outward)>.065&&width-high.width>.18&&Math.min(...down)>.045&&Math.max(...down)>.09){
+    s.count++;s.speed=clamp(1.15+(width-high.width)*1.6,1.35,2.45);s.until=received+630;
+    s.stage='cooldown';s.cooldown=stamp+260;s.raised=null;s.history=[];return true;
+   }
+   // Follow the rising hands to their apex before starting the outward sweep.
+   if(current.every((p,i)=>p.y>high.p[i].y+.012)&&width<high.width+.13)s.raised={p:current,t:stamp,width};
+  }
  }
- // Don't coast against a coordinated forward return before rearming.
- if(previous&&stamp-previous.t<360&&current.every((p,i)=>previous.p[i].z-p.z>.035)){s.speed=0;s.until=-Infinity;}
- return false;
+ s.history.push({t:stamp,p:current});return false;
 }
-export function dualPushSpeed(s,now){
- if(now-s.received>520||now>=s.until||!s.speed)return 0;
- return s.speed*clamp((s.until-now)/140,0,1);
+export function rowSpeed(s,now){
+ if(now-s.received>550||now>=s.until||!s.speed)return 0;
+ return s.speed*clamp((s.until-now)/180,0,1);
 }
