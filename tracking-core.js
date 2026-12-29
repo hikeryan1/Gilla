@@ -8,23 +8,43 @@ export function palmSize(l,aspect=4/3){
   return (dist(l[0],l[9])+dist(l[5],l[17]))*.5;
 }
 
-// Hands labels refer to a mirrored selfie image. We send unmirrored video.
-// Continuity keeps identities stable during brief classifier flicker or crossing.
-export function assignHands(landmarks,handedness,previous,now){
+// Front-camera frames are unmirrored, but our preview/world are mirrored.
+// At acquisition, use the actual screen side, not a model-specific handedness convention.
+// Learn which label corresponds to each slot only when both palms are clearly on their own sides.
+export function createHandIdentity(){return {anchored:false,labels:[null,null]};}
+export function assignHands(landmarks,handedness,previous,now,identity=createHandIdentity()){
   const detections=(landmarks||[]).map((points,i)=>({
     points,label:handedness?.[i]?.label,
     confidence:handedness?.[i]?.score??0
   })).filter(x=>x.points?.length===21).slice(0,2);
-  const cost=(d,slot)=>{
-    const p=d.points[0], last=previous[slot];
-    const expected=d.label==='Right'?0:d.label==='Left'?1:null;
-    const prior=last?.point&&(now-last.time)<800;
-    const continuity=prior?Math.hypot(p.x-last.point.x,p.y-last.point.y)*1.45:0;
-    const labelPenalty=expected===null?0:(expected===slot?0:(prior ? .16 : .45)*Math.max(.5,d.confidence));
-    const spatial=prior?0:(slot===0?Math.max(0,.5-p.x):Math.max(0,p.x-.5))*.2;
-    return continuity+labelPenalty+spatial;
-  };
+  const recent=previous.map(p=>!!p?.point&&now-p.time<650);
   const slots=[null,null];
+  if(detections.length===2){
+    const ordered=detections.slice().sort((a,b)=>b.points[0].x-a.points[0].x);
+    const clearlySeparated=ordered[0].points[0].x>.54&&ordered[1].points[0].x<.46&&ordered[0].points[0].x-ordered[1].points[0].x>.20;
+    const carrying=previous.some(p=>p?.held);
+    if(clearlySeparated&&!carrying&&(!identity.anchored||!recent.some(Boolean))){
+      identity.anchored=true;
+      if(ordered[0].label&&ordered[1].label&&ordered[0].label!==ordered[1].label&&ordered.every(d=>d.confidence>=.5)){
+        identity.labels=ordered.map(d=>d.label);
+      }else identity.labels=[null,null];
+      return ordered.map(d=>d.points);
+    }
+  }
+  const cost=(d,slot)=>{
+    const p=d.points[0],last=previous[slot],knownLabel=identity.labels[slot];
+    const labelPenalty=knownLabel&&d.label&&knownLabel!==d.label?.trim()?(.28*Math.max(.4,d.confidence)):0;
+    if(recent[slot]){
+      // Velocity continuity also distinguishes two hands during a real crossing.
+      const dt=clamp((now-last.time)/1000,0,.14);
+      const x=last.point.x+(last.velocity?.x||0)*dt,y=last.point.y+(last.velocity?.y||0)*dt;
+      const dist=Math.hypot(p.x-x,p.y-y);
+      return dist*2.7+labelPenalty;
+    }
+    // An untracked hand starts on the corresponding visual side, regardless of unreliable labels.
+    const center=slot===0?.72:.28;
+    return Math.hypot(p.x-center,(p.y-.5)*.15)*2.1+(knownLabel&&d.label===knownLabel?0:labelPenalty*.65);
+  };
   if(detections.length===1){
     const d=detections[0];slots[cost(d,0)<=cost(d,1)?0:1]=d.points;
   }else if(detections.length===2){
@@ -33,6 +53,17 @@ export function assignHands(landmarks,handedness,previous,now){
     else{slots[0]=b.points;slots[1]=a.points;}
   }
   return slots;
+}
+
+// Two-segment visual arm rig. Elbows remain on their own side of the torso,
+// so the upper arms cannot interpenetrate when hands meet in front of the camera.
+export function armElbow(side,shoulder,wrist){
+  const midX=shoulder.x+(wrist.x-shoulder.x)*.48;
+  return {
+    x:side*Math.max(.26,side*midX+.12),
+    y:shoulder.y+(wrist.y-shoulder.y)*.48-.18,
+    z:shoulder.z+(wrist.z-shoulder.z)*.48
+  };
 }
 
 export function faceSignal(landmarks){

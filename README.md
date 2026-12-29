@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.3.2)
+# Yellow Room — Motion Lab (prototype 0.3.3)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -14,7 +14,7 @@ Internet access is required to load the pinned Three.js, cannon-es, and MediaPip
 
 ## Controls
 
-Camera: select Start with camera, allow the browser's camera permission, face forward, and click Calibrate with either hand or your face in view. You can calibrate each tracker independently. Shoulders and full-body visibility are not needed. Camera frames stay in browser memory and are not uploaded or recorded by this app. Move gently while seated with clear space.
+Camera: select Start with camera, allow the browser's camera permission, face forward, and click Calibrate with either hand or your face in view. You can calibrate each tracker independently. To re-align left/right arms, hold both hands apart on their own sides and select Calibrate (without holding an object). Shoulders and full-body visibility are not needed. Camera frames stay in browser memory and are not uploaded or recorded by this app. Move gently while seated with clear space.
 
 - Move a hand to position the corresponding virtual hand. Depth is estimated from hand apparent size and pose.
 - Make a fist or pinch near a movable object to grab; open your hand to release.
@@ -26,7 +26,7 @@ Camera: select Start with camera, allow the browser's camera permission, face fo
 
 ## Limitations / next test
 
-A normal monocular webcam cannot measure precise 3D hand position. This version estimates depth using apparent palm size, independently tracks hands with a separate optional face detector, uses an optional background MediaPipe HandLandmarker with auto-benchmarked GPU/CPU delegate, pre-game warm-up and slow-device compatibility fallback, applies short bounded motion prediction and faster adaptive smoothing, recovers briefly missing hands, and uses an adjustable reach mapping. A sustained tracking loss safely releases held objects. The preview reports detection rate, model latency, and visible tracker count. A 60 Hz camera is requested when available, but actual input and inference rate depend on the device. A single webcam cannot guarantee detection during full occlusion; inferred claps are labeled, and the worker path is not supported on every browser. The camera, comfort and tracking performance need testing on actual hardware, particularly Safari/iPad. Gesture locomotion is a prototype rather than final surface-based climbing. No camera video is stored, but dependencies and model files are fetched from jsDelivr. Keyboard and touch controls remain available without a camera.
+A normal monocular webcam cannot measure precise 3D hand position. This version estimates depth using apparent palm size, independently tracks hands with screen-side calibration, learned hand-label convention and continuity, plus a separate optional face detector, uses an optional background MediaPipe HandLandmarker with auto-benchmarked GPU/CPU delegate, pre-game warm-up and slow-device compatibility fallback, applies short bounded motion prediction and faster adaptive smoothing, recovers briefly missing hands, and uses an adjustable reach mapping. A sustained tracking loss safely releases held objects. The preview reports detection rate, model latency, and visible tracker count. A 60 Hz camera is requested when available, but actual input and inference rate depend on the device. A single webcam cannot guarantee detection during full occlusion; inferred claps are labeled, and the worker path is not supported on every browser. The camera, comfort and tracking performance need testing on actual hardware, particularly Safari/iPad. Gesture locomotion is a prototype rather than final surface-based climbing. No camera video is stored, but dependencies and model files are fetched from jsDelivr. Keyboard and touch controls remain available without a camera.
 
 ## Third-party libraries
 

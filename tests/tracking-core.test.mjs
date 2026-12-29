@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assignHands,adaptivePoint,stableGrip,faceSignal,headRate,strokeSpeed,predictPoint,createClapState,updateClap} from '../tracking-core.js';
+import {assignHands,createHandIdentity,armElbow,adaptivePoint,stableGrip,faceSignal,headRate,strokeSpeed,predictPoint,createClapState,updateClap} from '../tracking-core.js';
 const hand=(x,y=.5)=>Array.from({length:21},(_,i)=>({x:x+i*.001,y:y+i*.002,z:0}));
 const previous=[null,null];
 test('one hand needs neither face nor shoulders',()=>{
@@ -81,4 +81,26 @@ test('single hand, unrelated overlap, and separate depths do not trigger claps',
  updateClap(s,palm(.2),palm(.8),200,1);
  assert.equal(updateClap(s,null,palm(.75),240,1).clapped,false);
  assert.equal(updateClap(s,palm(.47,.5,true,-.6),palm(.53,.5,true,-2),400,1).clapped,false);
+});
+
+test('reversed classifier labels cannot cross arms at initial acquisition',()=>{
+ const state=createHandIdentity(),left=hand(.76),right=hand(.24);
+ const slots=assignHands([right,left],[{label:'Right',score:.99},{label:'Left',score:.99}],previous,100,state);
+ assert.deepEqual(slots,[left,right]);
+ assert.deepEqual(state.labels,['Left','Right']);
+ assert.equal(assignHands([left],[{label:'Left',score:.99}],previous,100,createHandIdentity())[0],left);
+ assert.equal(assignHands([right],[{label:'Right',score:.99}],previous,100,createHandIdentity())[1],right);
+});
+test('learned identities remain stable through a deliberate crossing near the center',()=>{
+ const state=createHandIdentity();
+ assignHands([hand(.7),hand(.3)],[{label:'Left',score:.99},{label:'Right',score:.99}],previous,100,state);
+ const prior=[{point:{x:.53,y:.5},velocity:{x:-1,y:0},time:160},{point:{x:.47,y:.5},velocity:{x:1,y:0},time:160}];
+ const l=hand(.45),r=hand(.55);
+ assert.deepEqual(assignHands([r,l],[{label:'Right',score:.99},{label:'Left',score:.99}],prior,240,state),[l,r]);
+});
+test('two elbow joints stay on their original side even when wrists meet or cross',()=>{
+ for(const x of [-.5,0,.5]){
+  assert.ok(armElbow(-1,{x:-.37,y:-.47,z:.06},{x,y:-.2,z:-1.4}).x<-.25);
+  assert.ok(armElbow(1,{x:.37,y:-.47,z:.06},{x,y:-.2,z:-1.4}).x>.25);
+ }
 });
