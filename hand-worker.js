@@ -17,17 +17,32 @@ async function initialize(){
   async function initializeDelegate(name){
    const instance=await create(name);
    try{
-    // Compile detection shaders before gameplay rather than stalling the first real camera frame.
+    // Compile shaders before gameplay, then time two steady synthetic frames.
     const warmup=new OffscreenCanvas(480,360);
     const ctx=warmup.getContext('2d');ctx.fillStyle='#888';ctx.fillRect(0,0,480,360);
     const bitmap=warmup.transferToImageBitmap();
-    try{instance.detectForVideo(bitmap,1);}finally{bitmap.close();}
-    return instance;
+    let samples=[];
+    try{
+     instance.detectForVideo(bitmap,1);
+     for(let n=2;n<=3;n++){const t=performance.now();instance.detectForVideo(bitmap,n);samples.push(performance.now()-t);}
+    }finally{bitmap.close();}
+    return {instance,ms:Math.min(...samples)};
    }catch(error){instance.close();throw error;}
   }
-  try{tracker=await initializeDelegate('GPU');}
-  catch(error){delegate='CPU';tracker=await initializeDelegate('CPU');}
-  self.postMessage({type:'ready',delegate});
+  let active,benchmark={};
+  try{active=await initializeDelegate('GPU');benchmark.GPU=active.ms;}
+  catch(error){delegate='CPU';active=await initializeDelegate('CPU');benchmark.CPU=active.ms;}
+  if(delegate==='GPU'&&active.ms>95){
+   // A slow/software GPU can be worse than CPU. Benchmark sequentially to avoid holding two models in memory.
+   const gpuMs=active.ms;active.instance.close();active=null;
+   try{
+    const cpu=await initializeDelegate('CPU');benchmark.CPU=cpu.ms;
+    if(cpu.ms<=gpuMs*1.08){active=cpu;delegate='CPU';}
+    else{cpu.instance.close();active=await initializeDelegate('GPU');delegate='GPU';benchmark.GPU=active.ms;}
+   }catch(error){active=await initializeDelegate('GPU');delegate='GPU';benchmark.GPU=active.ms;}
+  }
+  tracker=active.instance;
+  self.postMessage({type:'ready',delegate,benchmarkMs:Math.round(active.ms),benchmark});
  }catch(error){self.postMessage({type:'error',message:String(error?.message||error)});}
  finally{loading=false;}
 }

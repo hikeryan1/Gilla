@@ -99,7 +99,7 @@ function boot(){
  }
  const hands=[newHand(-1,0),newHand(1,1)]; const video=$('video'),canvas=$('landmarks'),ctx=canvas.getContext('2d');
  const keys=new Set();let started=false,activeCamera=false,startingCamera=false,stream=null,handsModel=null,faceModel=null,trackingToken=0,mode='keyboard',headAvailable=false;
- let handWorker=null,workerBusy=false,workerStarted=0,workerSequence=0,trackerName='AI',legacyLoading=false,legacyCaptureTime=0,trackingLatency=0,clapState=createClapState(),clapUntil=0;
+ let handWorker=null,workerBusy=false,workerStarted=0,workerSequence=0,slowWorkerFrames=0,trackerName='AI',legacyLoading=false,legacyCaptureTime=0,trackingLatency=0,clapState=createClapState(),clapUntil=0;
  let headYawRate=0,cameraLookY=0,drag=null,manualGrip=false,frameCount=0,trackingHz=0,lastHandPacket=-Infinity,lastLabel=0;
  const status=t=>{$('status').textContent=t;};const prompt=t=>{$('prompt').textContent=t;};
  const overlayOpen=()=>!$('intro').hidden||!$('help').hidden;
@@ -243,7 +243,7 @@ function boot(){
  }
  function closeHandWorker(){
   if(handWorker){handWorker.terminate();handWorker=null;}
-  workerBusy=false;workerSequence=0;
+  workerBusy=false;workerSequence=0;slowWorkerFrames=0;
  }
  async function startLegacy(){
   trackerName='Compatibility AI';
@@ -255,20 +255,20 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.3.1',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.3.2',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
-    if(m.type==='ready'){trackerName='AI worker '+m.delegate;resolve();}
+    if(m.type==='ready'){if(m.benchmarkMs>200){reject(new Error('Background '+m.delegate+' too slow at '+m.benchmarkMs+' ms.'));return;}trackerName='AI worker '+m.delegate;resolve();}
     else if(m.type==='error')reject(new Error(m.message||'Worker initialization failed'));
    };
    worker.onerror=error=>reject(new Error(error.message||'Unable to start worker'));
    worker.postMessage({type:'init'});
-  }),38000,'Background AI initialization timed out.');
+  }),48000,'Background AI initialization timed out.');
   worker.onmessage=event=>{
    if(!activeCamera||handWorker!==worker)return;
    const m=event.data;
-   if(m.type==='result'){workerBusy=false;updateHands(m);}
+   if(m.type==='result'){workerBusy=false;updateHands(m);slowWorkerFrames=m.latency>250?slowWorkerFrames+1:Math.max(0,slowWorkerFrames-1);if(slowWorkerFrames>=6)switchToLegacy('Repeated slow inference.');}
    else if(m.type==='error')switchToLegacy(m.message);
   };
   worker.onerror=error=>{if(activeCamera&&handWorker===worker)switchToLegacy(error.message);};
