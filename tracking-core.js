@@ -119,7 +119,7 @@ export function predictPoint(point,velocity,seconds,maxOffset=.13){
  return {x:point.x+v.x*k,y:point.y+v.y*k,z:point.z+v.z*k};
 }
 export function createClapState(){
- return {armed:false,lastPair:null,lastClap:-Infinity,nearTime:-Infinity,approachUntil:-Infinity,count:0};
+ return {armed:false,lastPair:null,anchor:null,lastClap:-Infinity,count:0};
 }
 export function clapPalm(l,aspect=4/3,open=true,depth=null){
  if(!l||l.length!==21)return null;
@@ -130,35 +130,39 @@ export function clapPalm(l,aspect=4/3,open=true,depth=null){
  return {x:x/indices.length,y:y/indices.length,size,open,depth};
 }
 export function updateClap(state,left,right,now,aspect=4/3){
- let clapped=false,estimated=false,contact=false;
- const emit=(guess)=>{
-  if(state.armed&&now-state.lastClap>215){
-   state.armed=false;state.lastClap=now;state.count++;clapped=true;estimated=guess;
-  }
- };
- if(left&&right){
-  const avg=Math.max(.025,(left.size+right.size)/2);
-  const distance=Math.hypot((left.x-right.x)*aspect,left.y-right.y)/avg;
-  const compatibleDepth=left.depth==null||right.depth==null||Math.abs(left.depth-right.depth)<.85;
-  const open=left.open&&right.open;
-  const previous=state.lastPair;
-  const dt=previous?Math.max(.012,(now-previous.time)/1000):0;
-  const closing=previous&&dt<.28?(previous.distance-distance)/dt:0;
-  if(distance>2.15&&open&&compatibleDepth){state.armed=true;state.nearTime=-Infinity;state.approachUntil=-Infinity;}
-  if(state.armed&&open&&compatibleDepth&&distance<2.1&&closing>1.3)state.approachUntil=now+260;
-  if(state.armed&&open&&compatibleDepth&&distance<1.70&&now<state.approachUntil)state.nearTime=now;
-  contact=compatibleDepth&&distance<1.1;
-  if(contact&&open&&(now<state.approachUntil||previous&&previous.distance>1.1&&dt<.25))emit(false);
-  state.lastPair={distance,time:now,open,compatibleDepth,closing};
- }else{
-  // Both palms were converging and almost touching; overlap can hide one or both.
-  const p=state.lastPair;
-  if(state.armed&&p&&p.open&&p.compatibleDepth&&p.distance<1.7&&now-p.time<=160&&now-state.nearTime<=190&&now<state.approachUntil){
-   emit(true);contact=true;
-  }
-  if(p&&now-p.time>260){state.armed=false;state.lastPair=null;}
+ let clapped=false,contact=false;
+ // Never infer a clap from a disappearing hand. Two observed open palms
+ // must actually approach one another laterally and reach contact.
+ if(!left||!right||!left.open||!right.open){
+  state.armed=false;state.anchor=null;state.lastPair=null;
+  return {clapped,estimated:false,contact,count:state.count};
  }
- return {clapped,estimated,contact,count:state.count};
+ const palms=[left,right].sort((a,b)=>a.x-b.x),[a,b]=palms;
+ const avg=Math.max(.025,(a.size+b.size)/2);
+ const gap=(b.x-a.x)*aspect,dy=Math.abs(b.y-a.y);
+ const distance=Math.hypot(gap,dy);
+ const compatibleDepth=a.depth==null||b.depth==null||Math.abs(a.depth-b.depth)<.60;
+ if(!compatibleDepth){state.armed=false;state.anchor=null;state.lastPair=null;return {clapped,estimated:false,contact,count:state.count};}
+ const prior=state.lastPair;
+ if(prior&&now-prior.time>370){state.armed=false;state.anchor=null;}
+ if(gap>avg*2.15){
+  // Keep the widest recent separation as the start of a real clap.
+  if(!state.anchor||!state.armed||gap>state.anchor.gap||now-state.anchor.time>950)
+   state.anchor={x:[a.x,b.x],gap,size:avg,time:now};
+  state.armed=true;
+ }
+ const start=state.anchor;
+ contact=distance<avg*1.10&&dy<avg*.65;
+ if(state.armed&&start&&prior&&now-start.time<=950&&now-prior.time<320&&now-state.lastClap>280&&contact){
+  const inward=[(a.x-start.x[0])*aspect,(start.x[1]-b.x)*aspect];
+  // Raw inward travel, not a shrinking normalized distance as palms grow.
+  const travel=start.gap-gap,closing=(prior.gap-gap)/Math.max(.016,(now-prior.time)/1000);
+  if(Math.min(...inward)>start.size*.38&&travel>start.gap*.40&&closing>start.size*.35){
+   state.armed=false;state.anchor=null;state.lastClap=now;state.count++;clapped=true;
+  }
+ }
+ state.lastPair={gap,time:now};
+ return {clapped,estimated:false,contact,count:state.count};
 }
 
 // Keep the virtual wrists in the usable part of the viewport even when a real hand

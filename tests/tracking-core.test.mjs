@@ -66,13 +66,13 @@ test('clap counts once when two open palms rapidly converge',()=>{
  assert.equal(updateClap(s,palm(.46),palm(.54),575,aspect).clapped,true);
  assert.equal(s.count,2);
 });
-test('occlusion can complete a clap only after recent converging, close palms',()=>{
+test('occlusion cannot complete a clap even after recent converging, close palms',()=>{
  const s=createClapState();
  updateClap(s,palm(.25),palm(.75),100,1);
  updateClap(s,palm(.40),palm(.60),150,1);
  updateClap(s,palm(.425),palm(.575),195,1);
  const r=updateClap(s,palm(.48),null,235,1);
- assert.equal(r.clapped,true);assert.equal(r.estimated,true);
+ assert.equal(r.clapped,false);assert.equal(r.estimated,false);
  assert.equal(updateClap(s,null,null,255,1).clapped,false);
 });
 test('single hand, unrelated overlap, and separate depths do not trigger claps',()=>{
@@ -141,4 +141,17 @@ test('3D metric palm landmarks keep plausible finger scale and estimate foreshor
  const metric=worldPalmMetrics(world);assert.ok(metric&&metric.projection>=.58&&metric.projection<=1);
  const shape=metricHandPoints(world);assert.equal(shape.length,21);assert.ok(Math.abs(shape[0].x)+Math.abs(shape[0].y)+Math.abs(shape[0].z)<1e-8);
  assert.equal(metricHandPoints(null),null);
+});
+
+test('parallel backward pushes, palm-size changes and one-sided approach do not trigger clap',()=>{
+ const s=createClapState();
+ updateClap(s,palm(.25),palm(.75),100,1);
+ assert.equal(updateClap(s,{...palm(.25),size:.48},{...palm(.75),size:.48},180,1).clapped,false);
+ const second=createClapState();
+ updateClap(second,palm(.25),palm(.75),100,1);
+ assert.equal(updateClap(second,palm(.69),palm(.75),200,1).clapped,false);
+ const third=createClapState();
+ updateClap(third,palm(.25),palm(.75),100,1);
+ assert.equal(updateClap(third,{...palm(.32),size:.075},{...palm(.68),size:.075},180,1).clapped,false);
+ assert.equal(updateClap(third,{...palm(.38),size:.055},{...palm(.62),size:.055},250,1).clapped,false);
 });
