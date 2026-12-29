@@ -243,7 +243,7 @@ function boot(){
  }
  function closeHandWorker(){
   if(handWorker){handWorker.terminate();handWorker=null;}
-  workerBusy=false;
+  workerBusy=false;workerSequence=0;
  }
  async function startLegacy(){
   trackerName='Compatibility AI';
@@ -255,7 +255,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.3',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.3.1',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -264,7 +264,7 @@ function boot(){
    };
    worker.onerror=error=>reject(new Error(error.message||'Unable to start worker'));
    worker.postMessage({type:'init'});
-  }),26000,'Background AI initialization timed out.');
+  }),38000,'Background AI initialization timed out.');
   worker.onmessage=event=>{
    if(!activeCamera||handWorker!==worker)return;
    const m=event.data;
@@ -293,7 +293,7 @@ function boot(){
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera requires HTTPS or localhost.');
    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:480},height:{ideal:360},frameRate:{ideal:60,max:60}},audio:false});
-   video.srcObject=stream;await video.play();$('tracking').hidden=false;status('Loading fast background AI…');
+   video.srcObject=stream;await video.play();$('tracking').hidden=false;status('Loading and warming up fast background AI…');
    try{await startFastWorker();}
    catch(err){console.warn('Background worker fallback:',err);closeHandWorker();status('Loading compatibility AI…');await startLegacy();}
    // Optional face detector: independent from hand results, never required for gestures.
@@ -324,7 +324,7 @@ function boot(){
     if(video.readyState>=2&&video.currentTime!==lastVideoTime){
      lastVideoTime=video.currentTime;
      if(handWorker){
-      if(workerBusy&&performance.now()-workerStarted>2600)switchToLegacy('Frame timed out.');
+      if(workerBusy&&performance.now()-workerStarted>(workerSequence<4?6500:3000))switchToLegacy('Frame timed out.');
       if(handWorker&&!workerBusy){
        workerBusy=true;workerStarted=performance.now();const worker=handWorker,stamp=workerStarted,sequence=++workerSequence;
        // Never queue frames. If inference is busy, the next available frame is used.

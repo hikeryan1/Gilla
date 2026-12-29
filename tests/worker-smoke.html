@@ -2,28 +2,29 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Motion Lab AI worker check</title>
 <style>body{max-width:560px;margin:60px auto;padding:20px;font:16px system-ui;color:#252218;background:#f4e3a7}main{background:#fff8da;border-radius:12px;padding:24px}h1{font-size:24px}pre{white-space:pre-wrap}</style></head>
-<body><main><h1>AI worker check</h1><p>This runs one synthetic blank frame. It does not request camera access.</p><p id="result" role="status">Preparing worker…</p><pre id="detail"></pre></main>
+<body><main><h1>AI worker check</h1><p>This runs three synthetic blank frames after model warm-up. It does not request camera access.</p><p id="result" role="status">Preparing worker…</p><pre id="detail"></pre></main>
 <script>
 (async()=>{
  const result=document.getElementById('result'),detail=document.getElementById('detail');
  let worker,timer;
  try{
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw Error('Background worker capabilities are unavailable; the game uses its compatibility AI instead.');
-  worker=new Worker('../hand-worker.js?v=0.3');
+  worker=new Worker('../hand-worker.js?v=0.3.1');
   timer=setTimeout(()=>{result.textContent='Worker initialization timed out. Compatibility fallback is available in the game.';worker.terminate();},55000);
-  let delegate='unknown';
+  let delegate='unknown',measurements=[];
+  const submitFrame=async()=>{const c=document.createElement('canvas');c.width=480;c.height=360;const ctx=c.getContext('2d');ctx.fillStyle='#888';ctx.fillRect(0,0,480,360);const bitmap=await createImageBitmap(c);worker.postMessage({type:'frame',sequence:measurements.length+1,timestamp:performance.now(),bitmap},[bitmap]);};
   worker.onmessage=async event=>{
    const m=event.data;
    if(m.type==='error'){clearTimeout(timer);result.textContent='Worker error';detail.textContent=m.message;worker.terminate();return;}
    if(m.type==='ready'){
     delegate=m.delegate;result.textContent='Model initialized ('+delegate+'), testing a blank frame…';
     try{
-     const canvas=document.createElement('canvas');canvas.width=480;canvas.height=360;
-     const ctx=canvas.getContext('2d');ctx.fillStyle='#888';ctx.fillRect(0,0,480,360);
-     const bitmap=await createImageBitmap(canvas);worker.postMessage({type:'frame',sequence:1,timestamp:performance.now(),bitmap},[bitmap]);
+     await submitFrame();
     }catch(error){clearTimeout(timer);result.textContent='Frame transfer error';detail.textContent=String(error);worker.terminate();}
    }else if(m.type==='result'){
-    clearTimeout(timer);result.textContent='PASS: background AI processed a synthetic frame';detail.textContent='Delegate: '+delegate+'\nInference: '+Math.round(m.latency)+' ms\nDetected hands: '+m.multiHandLandmarks.length+' (expected 0)';worker.terminate();
+    measurements.push(Math.round(m.latency));
+    if(measurements.length<3){result.textContent='Testing warmed AI frame '+measurements.length+'/3…';await submitFrame();return;}
+    clearTimeout(timer);result.textContent='PASS: background AI processed synthetic frames';detail.textContent='Delegate: '+delegate+'\nInference: '+measurements.join(', ')+' ms\nDetected hands: '+m.multiHandLandmarks.length+' (expected 0)';worker.terminate();
    }
   };
   worker.onerror=error=>{clearTimeout(timer);result.textContent='Worker error';detail.textContent=error.message;worker.terminate();};

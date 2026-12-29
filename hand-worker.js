@@ -14,8 +14,19 @@ async function initialize(){
    baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numHands:2,
    minHandDetectionConfidence:.38,minHandPresenceConfidence:.38,minTrackingConfidence:.42
   });
-  try{tracker=await create('GPU');}
-  catch(error){delegate='CPU';tracker=await create('CPU');}
+  async function initializeDelegate(name){
+   const instance=await create(name);
+   try{
+    // Compile detection shaders before gameplay rather than stalling the first real camera frame.
+    const warmup=new OffscreenCanvas(480,360);
+    const ctx=warmup.getContext('2d');ctx.fillStyle='#888';ctx.fillRect(0,0,480,360);
+    const bitmap=warmup.transferToImageBitmap();
+    try{instance.detectForVideo(bitmap,1);}finally{bitmap.close();}
+    return instance;
+   }catch(error){instance.close();throw error;}
+  }
+  try{tracker=await initializeDelegate('GPU');}
+  catch(error){delegate='CPU';tracker=await initializeDelegate('CPU');}
   self.postMessage({type:'ready',delegate});
  }catch(error){self.postMessage({type:'error',message:String(error?.message||error)});}
  finally{loading=false;}

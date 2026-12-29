@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.3)
+# Yellow Room — Motion Lab (prototype 0.3.1)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -26,7 +26,7 @@ Camera: select Start with camera, allow the browser's camera permission, face fo
 
 ## Limitations / next test
 
-A normal monocular webcam cannot measure precise 3D hand position. This version estimates depth using apparent palm size, independently tracks hands with a separate optional face detector, uses an optional background MediaPipe HandLandmarker with GPU/CPU delegate and compatibility fallback, applies short bounded motion prediction and faster adaptive smoothing, recovers briefly missing hands, and uses an adjustable reach mapping. A sustained tracking loss safely releases held objects. The preview reports detection rate, model latency, and visible tracker count. A 60 Hz camera is requested when available, but actual input and inference rate depend on the device. A single webcam cannot guarantee detection during full occlusion; inferred claps are labeled, and the worker path is not supported on every browser. The camera, comfort and tracking performance need testing on actual hardware, particularly Safari/iPad. Gesture locomotion is a prototype rather than final surface-based climbing. No camera video is stored, but dependencies and model files are fetched from jsDelivr. Keyboard and touch controls remain available without a camera.
+A normal monocular webcam cannot measure precise 3D hand position. This version estimates depth using apparent palm size, independently tracks hands with a separate optional face detector, uses an optional background MediaPipe HandLandmarker with GPU/CPU delegate, pre-game warm-up and compatibility fallback, applies short bounded motion prediction and faster adaptive smoothing, recovers briefly missing hands, and uses an adjustable reach mapping. A sustained tracking loss safely releases held objects. The preview reports detection rate, model latency, and visible tracker count. A 60 Hz camera is requested when available, but actual input and inference rate depend on the device. A single webcam cannot guarantee detection during full occlusion; inferred claps are labeled, and the worker path is not supported on every browser. The camera, comfort and tracking performance need testing on actual hardware, particularly Safari/iPad. Gesture locomotion is a prototype rather than final surface-based climbing. No camera video is stored, but dependencies and model files are fetched from jsDelivr. Keyboard and touch controls remain available without a camera.
 
 ## Third-party libraries
 
