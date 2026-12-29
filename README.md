@@ -1,10 +1,10 @@
-# Yellow Room — Motion Lab (prototype 0.3.4)
+# Yellow Room — Motion Lab (prototype 0.3.5)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
 ## Deploy on GitHub Pages
 
-Upload **the contents of this folder** to the repository root (including index.html, style.css, game.js, tracking-core.js, hand-worker.js, .nojekyll). On GitHub, open Settings > Pages, select Deploy from a branch, select main and /(root), then Save. Open the HTTPS Pages URL.
+Upload **the contents of this folder** to the repository root (including index.html, style.css, game.js, tracking-core.js, pose-core.js, pose-worker.js, hand-worker.js, .nojekyll). On GitHub, open Settings > Pages, select Deploy from a branch, select main and /(root), then Save. Open the HTTPS Pages URL.
 
 ## Run locally
 
@@ -14,19 +14,19 @@ Internet access is required to load the pinned Three.js, cannon-es, and MediaPip
 
 ## Controls
 
-Camera: select Start with camera, allow the browser's camera permission, face forward, and click Calibrate with either hand or your face in view. You can calibrate each tracker independently. To re-align left/right arms, hold both hands apart on their own sides and select Calibrate (without holding an object). Shoulders and full-body visibility are not needed. Camera frames stay in browser memory and are not uploaded or recorded by this app. Move gently while seated with clear space.
+Camera: select Start with camera, allow camera permission, face forward, and keep shoulders, elbows and hands in view. Relax your arms during automatic calibration; press Calibrate to reset the steering neutral manually. Lower-body visibility is optional. When visible, up to 33 full-body landmarks are tracked and shown in green. There is a separate 21-point model for each hand. Both work locally in browser memory and no video is uploaded or recorded. Sit comfortably and keep movements small.
 
-- Move a hand to position the corresponding virtual hand. Depth is estimated from hand apparent size and pose.
+- Virtual shoulder, elbow and wrist positions are driven by full-body pose and fused with the independently detected hand landmarks. Torso-relative position and scale compensate for leaning, changing camera distance and moving in frame.
 - Make a fist or pinch near a movable object to grab; open your hand to release.
 - Make a small movement before releasing to toss objects.
 - Gently bring both open palms together to test clapping. The counter reports recognized claps; very brief occlusion can be estimated from a recent converging pair.
-- Open-hand backward or downward strokes move forward. By default, move both open hands together to steer the actual heading left/right or look up/down. A large, deliberate one-hand movement also works; neutral stops turning. Head steering is optional and requires restarting the camera after enabling. Either hand works without face visibility.
+- Open-hand backward or downward strokes move forward. By default, sweep either forearm left/right to turn or up/down to look. Both arms can contribute, and return to the calibrated resting pose to stop. A pose-tracked arm may steer even if fingers are not visible; a held arm does not steer. Head steering is optional and requires restarting the camera after enabling. When pose tracking is unavailable, wrist steering remains available.
 - WASD or arrow keys move; Q/E turn; Space jumps. Drag the view to look. F grabs/releases with the right hand in non-camera mode; on touch use directional buttons and GRAB.
 - Reset room restores all physics bodies. Help contains optional gesture and head movement toggles and hand sensitivity.
 
 ## Limitations / next test
 
-A normal monocular webcam cannot measure precise 3D hand position. This version estimates depth using apparent palm size corrected by the AI’s 3D hand landmarks when available, independently tracks hands with screen-side calibration, learned hand-label convention and continuity, plus a separate optional face detector, uses an optional background MediaPipe HandLandmarker with auto-benchmarked GPU/CPU delegate, pre-game warm-up and slow-device compatibility fallback, applies short bounded motion prediction and faster adaptive smoothing, recovers briefly missing hands, and uses an adjustable reach mapping. Both virtual arms stay rendered; brief detection gaps blend from the last pose and longer gaps return the arms to rest, with no inferred grab or movement. A sustained tracking loss safely releases held objects. The viewport limits the avatar wrists so they stay visible. The preview reports detection rate, model latency, and visible tracker count. A 60 Hz camera is requested when available, but actual input and inference rate depend on the device. A single webcam cannot guarantee detection during full occlusion; inferred claps are labeled, and the worker path is not supported on every browser. The camera, comfort and tracking performance need testing on actual hardware, particularly Safari/iPad. Gesture locomotion is a prototype rather than final surface-based climbing. No camera video is stored, but dependencies and model files are fetched from jsDelivr. Keyboard and touch controls remain available without a camera.
+A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; the separate Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. The body worker adapts its frame rate and can fall back to a main-thread model if needed. The green preview skeleton shows visible body joints; legs and feet are tracked when in frame, but are not yet used for avatar locomotion. Anatomical wrist anchors help prevent handedness swaps. Torso center and foreshortening-adjusted shoulder span adapt during movement, while deliberate steering does not reset neutral. Shoulder/elbow retargeting, gesture gating, bounded prediction and confidence-aware recovery keep visible arms stable. Finger tracking is still required for reliable grabs and claps; when it is missing the body model can preserve approximate arm positioning. No hidden joints are treated as reliable inputs. Device performance and monocular occlusion remain limiting factors; physical webcam testing on iPad and PC is needed.
 
 ## Third-party libraries
 
@@ -34,4 +34,4 @@ Three.js (MIT); cannon-es (MIT); MediaPipe Vision Tasks, Hands and Face Detectio
 
 ## Tracking regression checks
 
-Run `node --test tests/tracking-core.test.mjs` to check independent single-hand assignment, identity continuity, adaptive smoothing, grip debounce, head/arm steering, sample-time movement, bounded prediction, hand visibility, metric finger landmarks, and clap/overlap detection. These tests use synthetic landmarks rather than physical camera footage.
+Run `node --test tests/*.test.mjs` to check independent single-hand assignment, identity continuity, adaptive smoothing, grip debounce, head/arm steering, sample-time movement, bounded prediction, hand visibility, metric finger landmarks, clap/overlap detection, full-body confidence gating, crossed wrist assignment, torso-relative calibration, single-arm steering, and tracking loss. These tests use synthetic landmarks rather than physical camera footage.

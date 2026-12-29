@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Full-body AI worker check</title>
+<body style="font:16px system-ui;margin:2rem;background:#f3e5aa;color:#272719"><h1>Body AI worker check</h1><p>Tests the pose model with a synthetic blank frame. No camera access.</p><p id="result" role="status">Loading body AI…</p><pre id="detail"></pre>
+<script>
+(async()=>{
+ const result=document.getElementById('result'),detail=document.getElementById('detail');
+ let worker,timer,delegate;
+ const finish=(label,message)=>{clearTimeout(timer);result.textContent=label;detail.textContent=message;worker?.terminate();};
+ try{
+  worker=new Worker('../pose-worker.js?v=0.3.5');
+  timer=setTimeout(()=>finish('Timeout','The game uses a compatibility fallback.'),65000);
+  worker.onerror=e=>finish('Worker error',e.message);
+  worker.onmessage=async({data:m})=>{
+   if(m.type==='error'){finish('Model error',m.message);return;}
+   if(m.type==='ready'){
+    delegate=m.delegate;result.textContent='Model loaded, testing…';
+    const c=document.createElement('canvas');c.width=320;c.height=240;c.getContext('2d').fillRect(0,0,320,240);
+    try{const bitmap=await createImageBitmap(c);worker.postMessage({type:'frame',timestamp:performance.now(),bitmap},[bitmap]);}catch(e){finish('Frame error',String(e));}
+   }
+   if(m.type==='result')finish('PASS: body AI processed a synthetic frame',delegate+' · '+Math.round(m.latency)+' ms · '+m.landmarks.length+' landmarks (0 expected on blank frame)');
+  };
+  worker.postMessage({type:'init'});
+ }catch(e){finish('Worker unavailable',String(e));}
+})();
+</script></body></html>
