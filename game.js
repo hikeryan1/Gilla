@@ -1,4 +1,5 @@
 // Original webcam-driven physics test. Camera frames remain local.
+import {assignHands,palmSize,faceSignal,headRate,strokeSpeed,adaptivePoint,stableGrip,damp} from './tracking-core.js';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -81,7 +82,7 @@ function boot(){
  // A low step platform for basic player collision experiments.
  for(let i=0;i<3;i++)physicalBox(-9,.15*(i+1),5-i*.85,2.5,.3*(i+1),.85,tableMat,{walkBlock:true});
  const player={pos:V(0,0,3.35),vy:0,grounded:true,vel:V(),yaw:0,pitch:-.12};
- let trackedYaw=0,trackedPitch=0,headBaseline=null,shoulderBaseline=.24,headTime=0;
+ let trackedYaw=0,trackedPitch=0,headBaseline=null,latestFace=null,headTime=-Infinity,faceLandmarks=null;
  const handMat=[mat(0x465b62,.54),mat(0x515b45,.54)], fingerMat=[mat(0x93a9ac,.53),mat(0xafb68d,.53)],armMat=mat(0x30382e,.8);
  const chains=[[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]];
  const segments=chains.flatMap(ch=>ch.slice(1).map((v,i)=>[ch[i],v]));
@@ -94,11 +95,11 @@ function boot(){
   const dots=Array.from({length:21},(_,j)=>{const m=new THREE.Mesh(sphereGeo,fingerMat[i]);m.scale.setScalar(j===0?.032:.022);group.add(m);return m;});
   const bones=segments.map(()=>{const m=new THREE.Mesh(cylGeo,handMat[i]);group.add(m);return m;});
   const arm=new THREE.Mesh(cylGeo,armMat);group.add(arm);
-  return {side,i,group,palm,dots,bones,arm,local:V(side*.48,-.47,-1.05),target:V(side*.48,-.47,-1.05),world:V(),lastWorld:V(),lastLocal:V(),vel:V(),seen:0,closed:false,lastClosed:false,held:null,raw:null,pose:null,reference:0,palmQ:new THREE.Quaternion(),valid:false,init:false};
+  return {side,i,group,palm,dots,bones,arm,local:V(side*.48,-.47,-1.05),target:V(side*.48,-.47,-1.05),world:V(),lastWorld:V(),lastLocal:V(),vel:V(),seen:-Infinity,closed:false,lastClosed:false,held:null,raw:null,reference:0,lastSize:0,previousPoint:null,gripState:{value:false,candidate:false,since:0,samples:0},stroke:0,palmQ:new THREE.Quaternion(),valid:false,init:false};
  }
  const hands=[newHand(-1,0),newHand(1,1)]; const video=$('video'),canvas=$('landmarks'),ctx=canvas.getContext('2d');
- const keys=new Set();let started=false,activeCamera=false,startingCamera=false,stream=null,holistic=null,trackingToken=0,lastFrame=0,latestPose=null,mode='keyboard';
- let cameraLookX=0,drag=null,manualGrip=false,frameCount=0;
+ const keys=new Set();let started=false,activeCamera=false,startingCamera=false,stream=null,handsModel=null,faceModel=null,trackingToken=0,mode='keyboard',headAvailable=false;
+ let headYawRate=0,cameraLookY=0,drag=null,manualGrip=false,frameCount=0,trackingHz=0,lastHandPacket=-Infinity,lastLabel=0;
  const status=t=>{$('status').textContent=t;};const prompt=t=>{$('prompt').textContent=t;};
  const overlayOpen=()=>!$('intro').hidden||!$('help').hidden;
  function release(h,throwIt=true){
@@ -115,77 +116,151 @@ function boot(){
   return best;
  }
  function rayObject(){const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),camera);let hit=ray.intersectObjects(objects.filter(o=>!o.holder).map(o=>o.mesh),false)[0];return hit&&hit.distance<3.1?objects.find(o=>o.mesh===hit.object):null;}
- function calibrate(){
-  if(!activeCamera){return;}
-  if(!latestPose){prompt('Show your shoulders and face, then calibrate.');return;}
-  for(const h of hands){if(h.raw)h.reference=palmSize(h.raw);}
-  const p=latestPose,l=p[11],r=p[12];shoulderBaseline=Math.max(.05,Math.abs(l.x-r.x));
-  headBaseline={x:(p[0].x-(l.x+r.x)/2)/shoulderBaseline,y:(p[0].y-(l.y+r.y)/2)/shoulderBaseline};
-  trackedYaw=trackedPitch=0;prompt('Calibrated — reach for an object.');status('Camera tracking active');
+ function clearGrip(h){
+  h.closed=false;h.lastClosed=false;h.gripState={value:false,candidate:false,since:0,samples:0};
  }
- function dist2(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
- function palmSize(l){return (dist2(l[0],l[9])+dist2(l[5],l[17]))*.5;}
+ function calibrate(){
+  if(!activeCamera)return;
+  const now=performance.now();let count=0,head=false;
+  for(const h of hands){
+   if(h.raw&&now-h.seen<350&&h.lastSize>.008){h.reference=h.lastSize;h.stroke=0;count++;}
+  }
+  if(latestFace&&now-headTime<650){headBaseline={...latestFace};trackedYaw=trackedPitch=headYawRate=cameraLookY=0;head=true;}
+  if(!count&&!head){prompt('Show a hand or your face to calibrate. Either can be calibrated separately.');return;}
+  prompt('Calibrated '+(count?(count+' hand'+(count===1?'':'s')):'')+(head?(count?' + head':'head'):'')+'. Keep using small, seated gestures.');
+ }
+ function dist2(a,b){return Math.hypot((a.x-b.x)*(video.videoWidth/(video.videoHeight||1)||4/3),a.y-b.y);}
  function grip(l,was){
-  const s=Math.max(.005,palmSize(l));let folded=0;
+  const s=Math.max(.005,palmSize(l,video.videoWidth/(video.videoHeight||1)||4/3));let folded=0;
   for(const [base,mid,tip] of [[5,6,8],[9,10,12],[13,14,16],[17,18,20]]){
    if(dist2(l[tip],l[0])<dist2(l[mid],l[0])*(was?1.09:.93)||dist2(l[tip],l[base])<s*(was?.85:.67))folded++;
   }
-  const pinch=dist2(l[4],l[8])<s*(was?.36:.24);
-  return folded>=3||pinch;
+  return folded>=3||dist2(l[4],l[8])<s*(was?.36:.24);
  }
- function updateTracking(res){
+ function updateHands(res){
   if(!activeCamera)return;
-  const now=performance.now();latestPose=res.poseLandmarks||null;const p=latestPose;
-  if(p&&p[11].visibility>.35&&p[12].visibility>.35){
-   const l=p[11],r=p[12],span=Math.max(.05,Math.abs(l.x-r.x)),cx=(l.x+r.x)*.5,cy=(l.y+r.y)*.5;
-   if(!headBaseline){headBaseline={x:(p[0].x-cx)/span,y:(p[0].y-cy)/span};shoulderBaseline=span;}
-   if($('headLook').checked){trackedYaw=clamp(((p[0].x-cx)/span-headBaseline.x)*2.3,-.7,.7);trackedPitch=clamp(-((p[0].y-cy)/span-headBaseline.y)*.9,-.38,.38);headTime=now;}
-   const landmarks=[res.leftHandLandmarks,res.rightHandLandmarks];
-   for(let i=0;i<2;i++){
-    const h=hands[i],lms=landmarks[i];if(!lms)continue;
-    h.raw=lms;h.seen=now;h.pose=p;const w=lms[0],s=palmSize(lms);if(!h.reference&&s>.008)h.reference=s;
-    const ratio=clamp(s/Math.max(.008,h.reference||s),.6,2.25),sense=Number($('sensitivity').value),scale=clamp(shoulderBaseline/span,.65,1.5);
-    h.target.set(clamp((cx-w.x)/span*1.18*sense,-2.25,2.25),clamp((cy-w.y)/span*1.38*sense-.38,-1.63,1.2),clamp(-1.05-(ratio-1)*1.4*sense*scale,-2.65,-.52));
-    h.closed=grip(lms,h.closed);
+  const now=performance.now(),aspect=video.videoWidth/(video.videoHeight||1)||4/3;
+  const previous=hands.map(h=>({point:h.previousPoint,time:h.seen}));
+  const slots=assignHands(res.multiHandLandmarks,res.multiHandedness,previous,now);
+  if(Number.isFinite(lastHandPacket)){const hz=1000/Math.max(1,now-lastHandPacket);trackingHz=trackingHz?trackingHz*.85+hz*.15:hz;}
+  lastHandPacket=now;
+  for(let i=0;i<2;i++){
+   const h=hands[i],lms=slots[i];if(!lms)continue;
+   const age=now-h.seen,first=!h.raw||age>700,dt=clamp(age/1000,.02,.20);
+   const wrist=lms[0],size=palmSize(lms,aspect);
+   if(!Number.isFinite(size)||size<.005)continue;
+   if(first){h.raw=lms.map(p=>({...p}));h.stroke=0;clearGrip(h);}
+   else{
+    const f=1-Math.exp(-dt*18);
+    h.raw=h.raw.map((p,j)=>({x:p.x+(lms[j].x-p.x)*f,y:p.y+(lms[j].y-p.y)*f,z:p.z+(lms[j].z-p.z)*f}));
    }
+   h.lastSize=first?size:damp(h.lastSize||size,size,dt,9);
+   if(!h.reference)h.reference=h.lastSize;
+   const ratio=clamp(h.lastSize/Math.max(.008,h.reference),.60,2.15),sense=Number($('sensitivity').value);
+   // Use the fixed camera frame, not shoulders/face. Each hand is independent.
+   const measured={x:clamp((.5-wrist.x)*4.5*sense,-2.25,2.25),y:clamp((.5-wrist.y)*3.65*sense-.34,-1.57,1.30),z:clamp(-1.12-(ratio-1)*1.55*sense,-2.70,-.53)};
+   const before={x:h.target.x,y:h.target.y,z:h.target.z};
+   const target=first?measured:adaptivePoint(before,measured,dt);
+   h.target.set(target.x,target.y,target.z);
+   h.closed=stableGrip(h.gripState,grip(lms,h.closed),now);
+   const motion=!first&&age<300&&!h.closed&&!h.held?strokeSpeed(before,target,dt):0;
+   h.stroke=damp(h.stroke,motion,dt,motion>h.stroke?14:9);
+   h.previousPoint={x:wrist.x,y:wrist.y};h.seen=now;
   }
-  drawLandmarks(res);frameCount++;$('trackingLabel').textContent=(res.leftHandLandmarks?1:0)+(res.rightHandLandmarks?1:0)+' hand(s) detected';
-  if(frameCount===1){status('Camera tracking active');prompt('Open both hands, then select Calibrate.');}
+  drawLandmarks(slots);
+  if(++frameCount===1){status('Camera tracking active');prompt('Show either hand or your face. Calibrate is optional.');}
+  if(now-lastLabel>220){
+   const count=slots.filter(Boolean).length,head=!$('headLook').checked?'Head off':!headAvailable?'Head unavailable':now-headTime<500?'Head tracked':'Head not visible';
+   $('trackingLabel').textContent=count+'/2 hands · '+head+' · '+Math.round(trackingHz)+' Hz';
+   lastLabel=now;
+  }
  }
- function drawLandmarks(res){
-  if(video.videoWidth&&canvas.width!==video.videoWidth){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
+ function updateFace(res){
+  if(!activeCamera)return;
+  const detection=res.detections?.[0],signal=faceSignal(detection?.landmarks);
+  if(!signal)return;
+  const now=performance.now(),dt=clamp((now-headTime)/1000,.04,.35);
+  faceLandmarks=detection.landmarks;
+  if(!latestFace||now-headTime>800)latestFace=signal;
+  else latestFace={yaw:damp(latestFace.yaw,signal.yaw,dt,8),pitch:damp(latestFace.pitch,signal.pitch,dt,8)};
+  if(!headBaseline)headBaseline={...latestFace};
+  const rates=headRate(latestFace,headBaseline,Number($('sensitivity').value));
+  trackedYaw=rates.yaw;trackedPitch=rates.pitch;headTime=now;
+ }
+ function drawLandmarks(slots){
+  if(video.videoWidth&&(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight)){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
   ctx.clearRect(0,0,canvas.width,canvas.height);ctx.lineWidth=2.5;
-  for(const lms of [res.leftHandLandmarks,res.rightHandLandmarks]){
-   if(!lms)continue;ctx.strokeStyle='#f7db6e';for(const [a,b] of segments){ctx.beginPath();ctx.moveTo(lms[a].x*canvas.width,lms[a].y*canvas.height);ctx.lineTo(lms[b].x*canvas.width,lms[b].y*canvas.height);ctx.stroke();}
+  for(let i=0;i<slots.length;i++){
+   const lms=slots[i];if(!lms)continue;ctx.strokeStyle=i===0?'#f7db6e':'#8ae4eb';
+   for(const [a,b] of segments){ctx.beginPath();ctx.moveTo(lms[a].x*canvas.width,lms[a].y*canvas.height);ctx.lineTo(lms[b].x*canvas.width,lms[b].y*canvas.height);ctx.stroke();}
    ctx.fillStyle='#eafff5';for(const p of lms){ctx.beginPath();ctx.arc(p.x*canvas.width,p.y*canvas.height,2.8,0,Math.PI*2);ctx.fill();}
   }
+  if(faceLandmarks&&performance.now()-headTime<500&&$('headLook').checked){
+   ctx.fillStyle='#bce6a5';for(const p of faceLandmarks){ctx.beginPath();ctx.arc(p.x*canvas.width,p.y*canvas.height,3,0,Math.PI*2);ctx.fill();}
+  }
  }
- function loadHolistic(){
-  if(window.Holistic)return Promise.resolve();
+ const HANDS_URL=CDN+'@mediapipe/hands@0.4.1675469240/',FACE_URL=CDN+'@mediapipe/face_detection@0.4.1646425229/';
+ function loadLibrary(url,name,timeout=22000){
+  if(window[name])return Promise.resolve();
   return new Promise((resolve,reject)=>{
-   const s=document.createElement('script');s.src=CDN+'@mediapipe/holistic@0.5.1675471629/holistic.js';
-   let timer=setTimeout(()=>{s.remove();reject(new Error('Tracking library timed out'));},26000);
-   s.onload=()=>{clearTimeout(timer);window.Holistic?resolve():reject(new Error('Tracking library unavailable'));};s.onerror=()=>{clearTimeout(timer);s.remove();reject(new Error('Tracking library could not download'));};document.head.append(s);
+   const script=document.createElement('script');script.src=url;
+   const timer=setTimeout(()=>{script.remove();reject(new Error(name+' download timed out'));},timeout);
+   script.onload=()=>{clearTimeout(timer);window[name]?resolve():reject(new Error(name+' unavailable'));};
+   script.onerror=()=>{clearTimeout(timer);script.remove();reject(new Error(name+' could not download'));};document.head.append(script);
   });
+ }
+ function withTimeout(promise,ms,message){
+  let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms);})]).finally(()=>clearTimeout(timer));
+ }
+ function cameraQuality(on){
+  renderer.setPixelRatio(Math.min(devicePixelRatio,on?1.1:1.65));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.autoUpdate=!on;renderer.shadowMap.needsUpdate=true;
+ }
+ function disableFace(){
+  headAvailable=false;headTime=-Infinity;trackedYaw=trackedPitch=headYawRate=0;
+  if(faceModel){const old=faceModel;faceModel=null;Promise.resolve(old.close()).catch(()=>{});}
  }
  async function enableCamera(){
   if(activeCamera||startingCamera)return;startingCamera=true;$('cameraBtn').disabled=true;$('startCamera').disabled=true;status('Requesting camera…');$('loadingError').textContent='';
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera requires HTTPS or localhost.');
-   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}},audio:false});
-   video.srcObject=stream;await video.play();status('Loading local tracking model…');$('tracking').hidden=false;
-   await loadHolistic();
-   holistic=new window.Holistic({locateFile:file=>CDN+'@mediapipe/holistic@0.5.1675471629/'+file});
-   holistic.setOptions({modelComplexity:0,smoothLandmarks:true,refineFaceLandmarks:false,minDetectionConfidence:.55,minTrackingConfidence:.55});
-   holistic.onResults(updateTracking);
-   await Promise.race([holistic.initialize(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Tracking model initialization timed out.')),45000))]);
-   activeCamera=true;mode='camera';headBaseline=null;latestPose=null;frameCount=0;lastFrame=0;manualGrip=false;for(const h of hands){release(h,false);h.seen=0;h.reference=0;h.init=false;h.closed=false;h.lastClosed=false;}
-   $('cameraBtn').textContent='Stop camera';$('calibrateBtn').disabled=false;$('intro').hidden=true;started=true;status('Finding hands…');prompt('Keep your hands and shoulders visible.');
-   const token=++trackingToken;
+   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:480},height:{ideal:360},frameRate:{ideal:30,max:30}},audio:false});
+   video.srcObject=stream;await video.play();$('tracking').hidden=false;status('Loading independent hand tracker…');
+   await loadLibrary(HANDS_URL+'hands.js','Hands');
+   handsModel=new window.Hands({locateFile:file=>HANDS_URL+file});
+   handsModel.setOptions({selfieMode:false,maxNumHands:2,modelComplexity:0,minDetectionConfidence:.45,minTrackingConfidence:.48});
+   handsModel.onResults(updateHands);
+   await withTimeout(handsModel.initialize(),35000,'Hand tracker initialization timed out.');
+   // Optional lightweight face detector. Failure must not disable hand tracking.
+   if($('headLook').checked){
+    status('Loading optional head tracker…');
+    try{
+     await loadLibrary(FACE_URL+'face_detection.js','FaceDetection',14000);
+     faceModel=new window.FaceDetection({locateFile:file=>FACE_URL+file});
+     faceModel.setOptions({selfieMode:false,model:'short',minDetectionConfidence:.45});faceModel.onResults(updateFace);
+     await withTimeout(faceModel.initialize(),18000,'Head tracker initialization timed out.');headAvailable=true;
+    }catch(err){console.warn('Head tracking unavailable:',err);disableFace();}
+   }
+   activeCamera=true;mode='camera';headBaseline=null;latestFace=null;faceLandmarks=null;headTime=-Infinity;frameCount=0;trackingHz=0;lastHandPacket=-Infinity;lastLabel=0;manualGrip=false;
+   for(const h of hands){release(h,false);h.seen=-Infinity;h.reference=0;h.lastSize=0;h.raw=null;h.previousPoint=null;h.init=false;h.stroke=0;clearGrip(h);}
+   cameraQuality(true);
+   $('cameraBtn').textContent='Stop camera';$('calibrateBtn').disabled=false;$('intro').hidden=true;started=true;status('Finding hands independently…');prompt('Keep either hand in view. Face and shoulders are not required.');
+   const token=++trackingToken;let lastVideoTime=-1,lastFace=-Infinity,handScans=0;
    const scan=async(t)=>{
     if(!activeCamera||token!==trackingToken)return;
-    if(t-lastFrame>39&&video.readyState>=2){lastFrame=t;try{await holistic.send({image:video});}catch(err){if(token!==trackingToken)return;console.error(err);stopCamera();status('Tracking stopped');prompt('Tracking failed. Enable camera to try again.');return;}}
-    requestAnimationFrame(scan);
+    if(video.readyState>=2&&video.currentTime!==lastVideoTime){
+     lastVideoTime=video.currentTime;
+     // Never run both models simultaneously: priority hands, inexpensive face updates.
+     if(faceModel&&$('headLook').checked&&handScans>=(trackingHz<12?3:2)&&t-lastFace>(trackingHz<12?270:150)){
+      lastFace=t;handScans=0;
+      try{await faceModel.send({image:video});}catch(err){if(token===trackingToken){console.warn('Head tracker stopped:',err);disableFace();}}
+     }else{
+      handScans++;
+      try{await handsModel.send({image:video});}catch(err){if(token!==trackingToken)return;console.error(err);stopCamera();status('Hand tracking stopped');prompt('Tracking failed. Enable camera to try again.');return;}
+     }
+    }
+    if(activeCamera&&token===trackingToken)requestAnimationFrame(scan);
    };requestAnimationFrame(scan);
   }catch(err){
    console.error(err);stopCamera();const message=err.name==='NotAllowedError'?'Camera permission denied. Use keyboard mode or allow camera access in your browser.':(err.message||'Unable to start camera.');
@@ -193,10 +268,11 @@ function boot(){
   }finally{startingCamera=false;$('cameraBtn').disabled=false;$('startCamera').disabled=false;}
  }
  function stopCamera(){
-  activeCamera=false;trackingToken++;mode='keyboard';for(const h of hands){release(h,false);h.closed=false;h.lastClosed=false;h.seen=0;h.raw=null;h.valid=false;h.reference=0;h.init=false;}manualGrip=false;
+  activeCamera=false;trackingToken++;mode='keyboard';for(const h of hands){release(h,false);clearGrip(h);h.seen=-Infinity;h.raw=null;h.previousPoint=null;h.valid=false;h.reference=0;h.init=false;h.stroke=0;}manualGrip=false;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;
-  if(holistic){const old=holistic;holistic=null;Promise.resolve(old.close()).catch(()=>{});}
-  $('tracking').hidden=true;$('cameraBtn').textContent='Enable camera';$('calibrateBtn').disabled=true;trackedYaw=trackedPitch=0;headBaseline=null;
+  if(handsModel){const old=handsModel;handsModel=null;Promise.resolve(old.close()).catch(()=>{});}
+  disableFace();cameraQuality(false);
+  $('tracking').hidden=true;$('cameraBtn').textContent='Enable camera';$('calibrateBtn').disabled=true;trackedYaw=trackedPitch=cameraLookY=0;headBaseline=null;latestFace=null;faceLandmarks=null;
  }
  function keyboardStart(){if(startingCamera)return;started=true;$('intro').hidden=true;status('Keyboard / touch mode');prompt('Look at an object and press F to grab it.');}
  $('startCamera').onclick=enableCamera;$('startKeyboard').onclick=keyboardStart;
@@ -205,7 +281,7 @@ function boot(){
  $('resetBtn').onclick=()=>{
   for(const h of hands)release(h,false);manualGrip=false;
   for(const o of objects){o.body.position.set(o.start.x,o.start.y,o.start.z);o.body.quaternion.set(0,0,0,1);o.body.velocity.set(0,0,0);o.body.angularVelocity.set(0,0,0);o.body.aabbNeedsUpdate=true;o.body.wakeUp();}
-  player.pos.set(0,0,3.35);player.vel.set(0,0,0);player.vy=0;player.yaw=0;player.pitch=-.12;prompt('Room reset.');
+  player.pos.set(0,0,3.35);player.vel.set(0,0,0);player.vy=0;player.yaw=0;player.pitch=-.12;headYawRate=cameraLookY=0;prompt('Room reset.');
  };
  function toggleManual(){
   if(mode==='camera'||!started||overlayOpen())return;
@@ -225,12 +301,17 @@ function boot(){
   if(!started||overlayOpen()){player.vel.multiplyScalar(Math.exp(-dt*8));return;}
   const key=(...a)=>a.some(k=>keys.has(k)),forward=(key('KeyW','ArrowUp')?1:0)-(key('KeyS','ArrowDown')?1:0),side=(key('KeyD','ArrowRight')?1:0)-(key('KeyA','ArrowLeft')?1:0);
   player.yaw+=((key('KeyQ')?1:0)-(key('KeyE')?1:0))*dt*1.5;
+  // Head steering changes the actual heading. Neutral stops turning; it never snaps the view back.
+  const headFresh=activeCamera&&$('headLook').checked&&now-headTime<400;
+  headYawRate=damp(headYawRate,headFresh?trackedYaw:0,dt,11);
+  cameraLookY=damp(cameraLookY,headFresh?trackedPitch:0,dt,9);
+  player.yaw+=headYawRate*dt;
   const facing=player.yaw,dir=V(Math.sin(facing)*-forward+Math.cos(facing)*side,0,-Math.cos(facing)*forward-Math.sin(facing)*side);
   if(dir.lengthSq()>0)dir.normalize().multiplyScalar(3.2);
-  // Open-hand backward strokes are an experimental locomotion signal.
+  // Time-based open-hand pull/down strokes work even with only one hand in frame.
   if(activeCamera&&$('gestureMove').checked){
-   let stroke=0;for(const h of hands)if(h.valid&&!h.closed&&h.init)stroke+=clamp(h.local.z-h.lastLocal.z-.012,0,.12);
-   if(stroke>0){const f=clamp(stroke*65,0,2.5);dir.add(V(-Math.sin(facing)*f,0,-Math.cos(facing)*f));}
+   let stroke=0;for(const h of hands)if(now-h.seen<300&&!h.closed&&!h.held)stroke+=h.stroke*Math.exp(-Math.max(0,now-h.seen-55)/130);
+   if(stroke>0){const f=clamp(stroke,0,2.7);dir.add(V(-Math.sin(facing)*f,0,-Math.cos(facing)*f));}
   }
   player.vel.lerp(dir,1-Math.exp(-dt*9));
   const nx=clamp(player.pos.x+player.vel.x*dt,-14.55,14.55),nz=clamp(player.pos.z+player.vel.z*dt,-14.55,14.55);
@@ -240,9 +321,7 @@ function boot(){
   player.vy-=9.8*dt;const prevY=player.pos.y;player.pos.y+=player.vy*dt;
   let ground=0;for(const o of obstacles)if(Math.abs(player.pos.x-o.x)<o.w/2&&Math.abs(player.pos.z-o.z)<o.d/2&&prevY>=o.top-.1)ground=Math.max(ground,o.top);
   if(player.pos.y<=ground){player.pos.y=ground;player.vy=0;player.grounded=true;}else player.grounded=false;
-  const targetYaw=activeCamera&&$('headLook').checked&&now-headTime<350?trackedYaw:0;
-  cameraLookX+=(targetYaw-cameraLookX)*(1-Math.exp(-dt*8));
-  camera.position.copy(player.pos).add(V(0,1.65,0));camera.rotation.set(clamp(player.pitch+(activeCamera&&$('headLook').checked&&now-headTime<350?trackedPitch:0),-1.12,1),player.yaw+cameraLookX,0,'YXZ');camera.updateMatrixWorld();
+  camera.position.copy(player.pos).add(V(0,1.65,0));camera.rotation.set(clamp(player.pitch+cameraLookY,-1.12,1),player.yaw,0,'YXZ');camera.updateMatrixWorld();
  }
  function fallbackPoints(h){
   const out=[V(0,-.08,0)];const close=h===hands[1]&&manualGrip;
@@ -252,27 +331,28 @@ function boot(){
   return out;
  }
  function drawHand(h,dt,now){
-  const tracked=activeCamera&&now-h.seen<260&&!!h.raw;
+  const age=now-h.seen,tracked=activeCamera&&age<700&&!!h.raw,fresh=tracked&&age<300;
   h.valid=tracked;h.group.visible=!activeCamera||tracked;
-  if(activeCamera&&!tracked){if(h.held)release(h,false);h.closed=false;h.lastClosed=false;h.init=false;return;}
+  // A brief missed detection holds the last smooth pose and any held object.
+  if(activeCamera&&!tracked){if(h.held)release(h,false);clearGrip(h);h.init=false;h.raw=null;h.stroke=0;return;}
   if(!activeCamera)h.target.set(h.side*(h.held?.25:.46),h.held?-.25:-.48,h.held?-1.35:-.97);
-  h.lastLocal.copy(h.local);h.local.lerp(h.target,1-Math.exp(-dt*18));if(!h.init){h.local.copy(h.target);h.lastLocal.copy(h.local);}
+  h.lastLocal.copy(h.local);h.local.lerp(h.target,1-Math.exp(-dt*19));if(!h.init){h.local.copy(h.target);h.lastLocal.copy(h.local);}
   const center=h.local.clone().applyQuaternion(camera.quaternion).add(camera.position);
   center.set(clamp(center.x,-14.89,14.89),clamp(center.y,.08,4.77),clamp(center.z,-14.89,14.89));
   h.lastWorld.copy(h.world);h.world.copy(center);
   if(h.init){const v=h.world.clone().sub(h.lastWorld).divideScalar(Math.max(dt,.006)).clampLength(0,9);h.vel.lerp(v,.26);}else h.vel.set(0,0,0);
   let points;if(tracked){
-   const l=h.raw,w=l[0],scale=.16/Math.max(.015,palmSize(l));points=l.map(p=>V((w.x-p.x)*scale,(w.y-p.y)*scale,clamp((p.z-w.z)*scale,-.17,.17)));
+   const l=h.raw,w=l[0],aspect=video.videoWidth/(video.videoHeight||1)||4/3,scale=.16/Math.max(.015,palmSize(l,aspect));points=l.map(p=>V((w.x-p.x)*aspect*scale,(w.y-p.y)*scale,clamp((p.z-w.z)*aspect*scale,-.17,.17)));
   }else points=fallbackPoints(h);
   // Determine 3D palm orientation from the finger basis, using a stable camera-relative frame.
   const across=points[5].clone().sub(points[17]).normalize(),up=points[9].clone().sub(points[0]).normalize(),normal=across.clone().cross(up).normalize();
-  if(normal.lengthSq()>.01){const y=normal.clone().cross(across).normalize(),m=new THREE.Matrix4().makeBasis(across,y,normal);h.palmQ.setFromRotationMatrix(m).premultiply(camera.quaternion);}
+  if(normal.lengthSq()>.01){const y=normal.clone().cross(across).normalize(),m=new THREE.Matrix4().makeBasis(across,y,normal);const q=new THREE.Quaternion().setFromRotationMatrix(m).premultiply(camera.quaternion);if(h.init)h.palmQ.slerp(q,1-Math.exp(-dt*14));else h.palmQ.copy(q);}
   const wp=points.map(p=>p.clone().applyQuaternion(camera.quaternion).add(center));
   h.palm.position.copy(wp[0]).lerp(wp[9],.43);h.palm.quaternion.copy(h.palmQ);
   wp.forEach((p,i)=>h.dots[i].position.copy(p));segments.forEach(([a,b],i)=>tube(h.bones[i],wp[a],wp[b],i%4===0?.027:.019));
   const shoulder=V(h.side*.29,-.35,.06).applyQuaternion(camera.quaternion).add(camera.position);
   tube(h.arm,shoulder,wp[0],.055);
-  if(activeCamera&&started&&!overlayOpen()){
+  if(activeCamera&&fresh&&started&&!overlayOpen()){
    if(h.closed&&!h.lastClosed){const o=nearest(h);if(o){grab(h,o);prompt('Holding '+o.name+' — open to release.');}}
    if(!h.closed&&h.lastClosed&&h.held){release(h,true);prompt('Released.');}
   }
@@ -283,7 +363,7 @@ function boot(){
    const q=h.palmQ.clone().multiply(o.grabQ);
    o.body.position.set(p.x,p.y,p.z);o.body.quaternion.set(q.x,q.y,q.z,q.w);o.body.velocity.set(0,0,0);o.body.angularVelocity.set(0,0,0);o.body.aabbNeedsUpdate=true;
   }
-  const el=$(h.i===0?'leftStatus':'rightStatus');el.textContent=(h.i===0?'L':'R')+' · '+(h.held?oName(h.held):tracked?(h.closed?'Closed':'Open'):'Manual');el.className=h.held?'holding':tracked?'live':'';
+  const el=$(h.i===0?'leftStatus':'rightStatus'),label=(h.i===0?'L':'R')+' · '+(h.held?oName(h.held):tracked?(fresh?(h.closed?'Closed':'Open'):'Recovering'):'Manual');if(el.textContent!==label)el.textContent=label;el.className=h.held?'holding':tracked?'live':'';
  }
  const oName=o=>o.name;
  let prev=performance.now(),tick=0;
@@ -295,6 +375,8 @@ function boot(){
   hands.forEach(h=>drawHand(h,dt,now));
   for(const o of objects)if(o.holder){o.mesh.position.copy(o.body.position);o.mesh.quaternion.copy(o.body.quaternion);}
   if(activeCamera&&++tick%10===0){for(const h of hands)if(!h.valid){const el=$(h.i===0?'leftStatus':'rightStatus');el.textContent=(h.i===0?'L':'R')+' · Not visible';el.className='';}}
+  // Update expensive shadows less often during camera inference.
+  if(activeCamera&&tick%4===0)renderer.shadowMap.needsUpdate=true;
   renderer.render(scene,camera);
  }
  status('Ready');requestAnimationFrame(frame);

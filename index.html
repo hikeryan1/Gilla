@@ -25,12 +25,12 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.1</div>
+  <div class="eyebrow">PROTOTYPE 0.2</div>
   <h1>Yellow Room.</h1>
   <p>Test virtual hands, movement and physics in a room built for experimentation.</p>
-  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Stay seated, face forward, and keep both hands and shoulders in view.</small></div></div>
+  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Stay seated and face forward. One visible hand is enough; your shoulders do not need to be in view.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for an object, make a fist to grab, and open your hand to release.</small></div></div>
-  <div class="instruction"><span>03</span><div><b>Move with small gestures</b><small>Push backward in the air to move forward. Turn your head gently to look.</small></div></div>
+  <div class="instruction"><span>03</span><div><b>Move with small gestures</b><small>Make small open-hand pull or downward strokes to move forward. Head turns steer your view; return to neutral to stop.</small></div></div>
   <button id="startCamera" class="primary">Start with camera</button>
   <button id="startKeyboard" class="secondary">Continue without camera</button>
   <p class="privacy">Camera video is processed locally in your browser. No recording or upload. Camera is optional; sit comfortably with clear space around your hands.</p>
@@ -40,7 +40,7 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Camera controls</h3><ul><li>Open your hands and keep them visible for calibration.</li><li>Close a fist or pinch near an object to grab; open to release.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Make short backward arm strokes with open hands to move. Small head turns control your view.</li></ul>
+  <h3>Camera controls</h3><ul><li>Show either hand or your face and select Calibrate. Each tracker calibrates independently.</li><li>Close a fist or pinch near an object to grab; open to release.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Make short open-hand backward or downward strokes to move. Gently turn your head to steer; face forward to stop turning.</li></ul>
   <h3>Keyboard & touch</h3><ul><li>WASD / arrows — move · Q/E — turn · Space — jump</li><li>Drag the scene to look around; F or Grab to pick up / release an object when camera is off.</li><li>Tap Reset room to restore all objects.</li></ul>
   <label class="option"><input id="gestureMove" type="checkbox" checked> Enable arm-stroke movement</label>
   <label class="option"><input id="headLook" type="checkbox" checked> Enable head-controlled view</label>
