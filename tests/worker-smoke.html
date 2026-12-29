@@ -9,7 +9,7 @@
  let worker,timer;
  try{
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw Error('Background worker capabilities are unavailable; the game uses its compatibility AI instead.');
-  worker=new Worker('../hand-worker.js?v=0.3.5.2');
+  worker=new Worker('../hand-worker.js?v=0.3.6');
   timer=setTimeout(()=>{result.textContent='Worker initialization timed out. Compatibility fallback is available in the game.';worker.terminate();},65000);
   let delegate='unknown',measurements=[],benchmark={};
   const submitFrame=async()=>{const c=document.createElement('canvas');c.width=480;c.height=360;const ctx=c.getContext('2d');ctx.fillStyle='#888';ctx.fillRect(0,0,480,360);const bitmap=await createImageBitmap(c);worker.postMessage({type:'frame',sequence:measurements.length+1,timestamp:performance.now(),bitmap},[bitmap]);};
