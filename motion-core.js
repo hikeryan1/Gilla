@@ -1,5 +1,5 @@
 // Pure head-look and two-hand locomotion. All input is locally estimated pose data.
-import {clamp,damp,deadzone} from './tracking-core.js?v=0.3.9';
+import {clamp,damp,deadzone} from './tracking-core.js?v=0.4.1';
 const valid=p=>p&&Number.isFinite(p.x+p.y)&&(p.visibility??1)>=.42&&(p.presence??1)>=.42;
 const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
 export function headSignal(eyes,nose,aspect=4/3){
@@ -111,7 +111,13 @@ const usable=p=>p&&Number.isFinite(p.y+p.x)&&!p.held;
 export function updateRowGesture(s,source,pair,stamp,received=stamp){
  if(!Number.isFinite(stamp)||!Number.isFinite(received))return false;
  if(source===s.source&&stamp<=s.last)return false;
- if(!pair||pair.length!==2||!pair.every(usable)||received-stamp>520){clearWalk(s);return false;}
+ if(received-stamp>520||pair?.some(p=>p?.held||p?.circle)){clearWalk(s);return false;}
+ if(!pair||pair.length!==2||!pair.every(usable)){
+  // A completed stroke may finish briefly when the hands drop out of view.
+  // Do not create or rearm a stroke on missing input, or keep moving indefinitely.
+  if(s.speed&&received<s.until&&received-s.received<420){s.history=[];s.raised=null;s.last=stamp;return false;}
+  clearWalk(s);return false;
+ }
  if(s.source!==source||stamp-s.last>650){clearWalk(s);s.source=source;}
  s.last=stamp;s.received=received;
  const current=pair.map(p=>({x:p.x,y:p.y})).sort((a,b)=>a.x-b.x);
@@ -123,7 +129,7 @@ export function updateRowGesture(s,source,pair,stamp,received=stamp){
  if(s.stage==='ready'&&width<1.10){
   for(const h of s.history){
    const rise=current.map((p,i)=>p.y-h.p[i].y);
-   if(stamp-h.t>=45&&Math.min(...rise)>.085&&Math.max(...rise)>.12){
+   if(stamp-h.t>=24&&Math.min(...rise)>.055&&Math.max(...rise)>.085){
     s.raised={p:current,t:stamp,width};s.stage='sweep';break;
    }
   }
@@ -134,9 +140,9 @@ export function updateRowGesture(s,source,pair,stamp,received=stamp){
    const high=s.raised;
    const outward=[high.p[0].x-current[0].x,current[1].x-high.p[1].x];
    const down=current.map((p,i)=>high.p[i].y-p.y);
-   if(stamp-high.t>=45&&Math.min(...outward)>.065&&width-high.width>.18&&Math.min(...down)>.045&&Math.max(...down)>.09){
-    s.count++;s.speed=clamp(1.15+(width-high.width)*1.6,1.35,2.45);s.until=received+630;
-    s.stage='cooldown';s.cooldown=stamp+260;s.raised=null;s.history=[];return true;
+   if(stamp-high.t>=24&&Math.min(...outward)>.045&&width-high.width>.12&&Math.min(...down)>.025&&Math.max(...down)>.045){
+    s.count++;s.speed=clamp(3.1+(width-high.width)*2.2,3.35,5.0);s.until=received+880;
+    s.stage='cooldown';s.cooldown=stamp+180;s.raised=null;s.history=[];return true;
    }
    // Follow the rising hands to their apex before starting the outward sweep.
    if(current.every((p,i)=>p.y>high.p[i].y+.012)&&width<high.width+.13)s.raised={p:current,t:stamp,width};
@@ -145,6 +151,6 @@ export function updateRowGesture(s,source,pair,stamp,received=stamp){
  s.history.push({t:stamp,p:current});return false;
 }
 export function rowSpeed(s,now){
- if(now-s.received>550||now>=s.until||!s.speed)return 0;
- return s.speed*clamp((s.until-now)/180,0,1);
+ if(now-s.received>420||now>=s.until||!s.speed)return 0;
+ return s.speed*Math.min(clamp((s.until-now)/150,0,1),clamp((420-(now-s.received))/110,0,1));
 }

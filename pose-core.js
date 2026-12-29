@@ -1,6 +1,6 @@
 // Body landmarks use MediaPipe's anatomical indices, not screen order.
 // The front-camera image is NOT mirrored until display/retargeting.
-import {clamp,damp,deadzone} from './tracking-core.js?v=0.3.9';
+import {clamp,damp,deadzone} from './tracking-core.js?v=0.4.1';
 export const BODY_CONNECTIONS=[[0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],[12,14],[14,16],[16,18],[16,20],[16,22],[18,20],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[29,31],[27,31],[24,26],[26,28],[28,30],[30,32],[28,32]];
 export const ARM_IDS=[[11,13,15],[12,14,16]];
 export const confidence=p=>p&&Number.isFinite(p.x+p.y+p.z)?Math.min(p.visibility??1,p.presence??1):0;
@@ -104,11 +104,13 @@ export function bodyArm(s,i,now,sensitivity=1){
 export function poseHandSlots(landmarks,s,now,aspect=4/3){
  if(!landmarks?.length)return null;
  const anchors=ARM_IDS.map(ids=>getJoint(s,ids[2],now,350));
- if(!anchors.every(Boolean))return null;
+ if(!anchors.every(Boolean)||!ARM_IDS.every(ids=>s.observed[ids[2]])||screenDistance(anchors[0],anchors[1],aspect)<.085)return null;
  const d=landmarks.filter(l=>l?.length===21).slice(0,2);
  const cost=(l,i)=>screenDistance(l[0],anchors[i],aspect);
- if(d.length===1){const i=cost(d[0],0)<=cost(d[0],1)?0:1;if(cost(d[0],i)>.19)return null;const o=[null,null];o[i]=d[0];return o;}
+ if(d.length===1){const a=cost(d[0],0),b=cost(d[0],1),i=a<=b?0:1;if(cost(d[0],i)>.19||Math.abs(a-b)<.025)return null;const o=[null,null];o[i]=d[0];return o;}
  if(d.length!==2)return null;
- const o=cost(d[0],0)+cost(d[1],1)<=cost(d[0],1)+cost(d[1],0)?d:[d[1],d[0]];
+ const direct=cost(d[0],0)+cost(d[1],1),cross=cost(d[0],1)+cost(d[1],0);
+ if(Math.abs(direct-cross)<.05)return null;
+ const o=direct<=cross?d:[d[1],d[0]];
  return o.every((l,i)=>cost(l,i)<.24)?o:null;
 }

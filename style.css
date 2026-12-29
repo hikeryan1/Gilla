@@ -24,3 +24,5 @@
 @media(max-height:480px){.tracking{bottom:52px;width:min(44vw,420px,calc((100dvh - 155px) * 1.333));min-width:145px}.tracking-header{padding:4px 7px}.tracking-footer{padding:5px 7px;gap:2px}.tracking #trackingLabel,.tracking #bodyStatus{font-size:10px}.tracking.compact{width:min(26vw,170px)}}
 
 .tracking #rangeStatus{font-size:11px;color:#e7d9ae;line-height:1.2}
+
+#crosshair.dragging{width:18px;height:18px;border:2px solid #aff3d2;background:#1929238a;box-shadow:0 0 12px #aff3d288}.hand-status .view-drag{color:#adf4d2;border:1px solid #82cfab80}

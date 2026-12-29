@@ -60,12 +60,12 @@ const pair=(width,y)=>[{x:-width/2,y},{x:width/2,y}];
 const sample=(s,p,t,source='pose')=>updateRowGesture(s,source,p,t,t);
 function stroke(s,t=100){
  sample(s,pair(.48,-.23),t);sample(s,pair(.5,.02),t+100);
- sample(s,pair(.53,.28),t+210);sample(s,pair(.8,.23),t+310);
- return sample(s,pair(1.13,.04),t+400);
+ sample(s,pair(.53,.28),t+210);const early=sample(s,pair(.8,.23),t+310);
+ const finish=sample(s,pair(1.13,.04),t+400);return early&&!finish;
 }
 test('video-style lift, outward sweep and drop walks exactly once',()=>{
  const s=createRowGesture();assert.equal(stroke(s),true);
- assert.equal(s.count,1);assert.ok(rowSpeed(s,500)>1.3);
+ assert.equal(s.count,1);assert.ok(rowSpeed(s,500)>3.35);
  sample(s,pair(1.2,-.28),600);assert.equal(s.count,1);
  assert.equal(rowSpeed(s,1200),0);
 });
@@ -137,4 +137,22 @@ test('manual recalibration remains available even before automatic completion',(
  const s=createHeadControl(true);h(s,'mesh',{yaw:.3,pitch:.08},100);
  assert.equal(calibrateHead(s,100),1);
  assert.equal(headCalibrationStatus(s,100),'ready');assert.equal(getHeadControl(s,100).yaw,0);
+});
+
+test('a compact rowing sweep responds early and carries more distance',()=>{
+ const s=createRowGesture();
+ sample(s,pair(.45,-.10),100);sample(s,pair(.48,.02),140);
+ sample(s,pair(.50,.13),185);
+ assert.equal(sample(s,pair(.66,.078),230),true);
+ assert.ok(rowSpeed(s,230)>=3.35);
+ for(let t=300;t<=900;t+=100)sample(s,pair(.75,-.14),t);
+ assert.ok(rowSpeed(s,900)>2.5);assert.equal(rowSpeed(s,1200),0);
+});
+test('completed stroke tolerates brief missing wrists but stops after loss or holding',()=>{
+ const s=createRowGesture();stroke(s);
+ sample(s,[null,null],560);assert.ok(rowSpeed(s,570)>0);
+ assert.equal(rowSpeed(s,950),0);
+ cancelRowGesture(s);stroke(s,1000);
+ sample(s,[{...pair(.5,0)[0],held:true},pair(.5,0)[1]],1500);
+ assert.equal(rowSpeed(s,1500),0);
 });
