@@ -9,7 +9,7 @@ async function initialize(){
  for(const delegate of ['GPU','CPU']){
   try{
    model=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.43,minTrackingConfidence:.45,outputSegmentationMasks:false});
-   const c=new OffscreenCanvas(320,240),bitmap=c.transferToImageBitmap();
+   const c=new OffscreenCanvas(320,240),ctx=c.getContext('2d');ctx.fillStyle='#888';ctx.fillRect(0,0,320,240);const bitmap=c.transferToImageBitmap();
    try{model.detectForVideo(bitmap,1);}finally{bitmap.close();}
    self.postMessage({type:'ready',delegate});return;
   }catch(e){lastError=e;try{model?.close();}catch{}model=null;}

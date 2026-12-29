@@ -1,6 +1,6 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,faceSignal,headRate,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,armSteering,worldPalmMetrics,metricHandPoints} from './tracking-core.js?v=0.3.5';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,armPoseSignal,poseSteering,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.3.5';
+import {assignHands,createHandIdentity,armElbow,palmSize,faceSignal,headRate,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,armSteering,worldPalmMetrics,metricHandPoints} from './tracking-core.js?v=0.3.5.1';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,armPoseSignal,poseSteering,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.3.5.1';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -312,7 +312,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.3.5',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.3.5.1',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),40000);
    worker.onmessage=({data:m})=>{
@@ -358,7 +358,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.3.5',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.3.5.1',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;

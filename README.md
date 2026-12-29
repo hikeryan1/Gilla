@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.3.5)
+# Yellow Room — Motion Lab (prototype 0.3.5.1)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
