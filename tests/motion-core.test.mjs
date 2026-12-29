@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {meshHeadSignal,faceHeadSignal,poseHeadSignal,headSignal,createHeadControl,updateHeadControl,calibrateHead,getHeadControl,createRowGesture,updateRowGesture,rowSpeed,cancelRowGesture} from '../motion-core.js';
+import {meshHeadSignal,faceHeadSignal,poseHeadSignal,headSignal,createHeadControl,updateHeadControl,calibrateHead,headCalibrationStatus,getHeadControl,createRowGesture,updateRowGesture,rowSpeed,cancelRowGesture} from '../motion-core.js';
 const p=(x,y)=>({x,y,visibility:1});
 const eyes=[p(.42,.36),p(.58,.36)],nose=p(.50,.44);
 const n=faceHeadSignal([...eyes,nose],1);
@@ -89,4 +89,52 @@ test('holding, missing hand, stale result and source switch cancel gesture',()=>
  assert.equal(updateRowGesture(s,'pose',pair(1.15,-.1),700,1300),false);
  sample(s,pair(.48,-.2),1400);sample(s,pair(.5,.25),1500);
  assert.equal(sample(s,pair(1.15,-.1),1600,'hands'),false);
+});
+
+test('automatic head calibration waits for a stable forward-facing window',()=>{
+ const s=createHeadControl(true);
+ for(let t=100;t<=700;t+=100)h(s,'mesh',{yaw:.38,pitch:.02},t);
+ assert.equal(headCalibrationStatus(s,700),'centering');
+ assert.equal(getHeadControl(s,700).source,null);
+ for(let t=800;t<=1300;t+=100)h(s,'mesh',{yaw:.04+(t%200===0?.005:0),pitch:.03},t);
+ assert.equal(headCalibrationStatus(s,1300),'centering');
+ h(s,'mesh',{yaw:.04,pitch:.03},1400);
+ assert.equal(headCalibrationStatus(s,1400),'ready');
+ assert.equal(getHeadControl(s,1400).yaw,0);
+});
+test('automatic calibration rejects unstable observations and missing frames',()=>{
+ const s=createHeadControl(true);
+ for(let t=100;t<=1000;t+=100)h(s,'mesh',{yaw:t%200===0?.1:-.1,pitch:0},t);
+ assert.equal(getHeadControl(s,1000).source,null);
+ h(s,'mesh',null,1100);
+ for(let t=1200;t<=1700;t+=100)h(s,'mesh',{yaw:.02,pitch:0},t);
+ assert.equal(getHeadControl(s,1700).source,null);
+ h(s,'mesh',{yaw:.02,pitch:0},1800);
+ assert.equal(headCalibrationStatus(s,1800),'ready');
+});
+test('automatic calibration preserves neutral through turns and loss',()=>{
+ const s=createHeadControl(true);
+ for(let t=100;t<=700;t+=100)h(s,'mesh',{yaw:0,pitch:0},t);
+ for(let t=800;t<=5000;t+=100)h(s,'mesh',{yaw:.24,pitch:.01},t);
+ assert.ok(getHeadControl(s,5000).yaw>.2);
+ h(s,'mesh',null,5100);
+ assert.equal(headCalibrationStatus(s,5100),'reacquiring');
+ assert.equal(getHeadControl(s,5100).yaw,0);
+ h(s,'mesh',{yaw:.24,pitch:.01},5300);
+ assert.ok(getHeadControl(s,5300).yaw>.2);
+ for(let t=5400;t<=5900;t+=100)h(s,'mesh',{yaw:0,pitch:0},t);
+ assert.equal(getHeadControl(s,5900).yaw,0);
+});
+test('new tracker waits rather than calibrating during an already tracked turn',()=>{
+ const s=createHeadControl(true);
+ for(let t=100;t<=700;t+=100)h(s,'pose',{yaw:0,pitch:.5},t);
+ for(let t=800;t<=1500;t+=100){h(s,'pose',{yaw:.18,pitch:.5},t);h(s,'mesh',{yaw:.2,pitch:0},t);}
+ assert.equal(getHeadControl(s,1500).source,'pose');
+ for(let t=1600;t<=2400;t+=100){h(s,'pose',{yaw:0,pitch:.5},t);h(s,'mesh',{yaw:.01,pitch:0},t);}
+ assert.equal(getHeadControl(s,2400).source,'mesh');
+});
+test('manual recalibration remains available even before automatic completion',()=>{
+ const s=createHeadControl(true);h(s,'mesh',{yaw:.3,pitch:.08},100);
+ assert.equal(calibrateHead(s,100),1);
+ assert.equal(headCalibrationStatus(s,100),'ready');assert.equal(getHeadControl(s,100).yaw,0);
 });

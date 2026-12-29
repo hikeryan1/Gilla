@@ -1,5 +1,5 @@
 // Pure head-look and two-hand locomotion. All input is locally estimated pose data.
-import {clamp,damp,deadzone} from './tracking-core.js?v=0.3.7';
+import {clamp,damp,deadzone} from './tracking-core.js?v=0.3.8';
 const valid=p=>p&&Number.isFinite(p.x+p.y)&&(p.visibility??1)>=.42&&(p.presence??1)>=.42;
 const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
 export function headSignal(eyes,nose,aspect=4/3){
@@ -39,29 +39,62 @@ export function meshHeadSignal(points,aspect=4/3,matrix=null){
  if(!valid(up)||!valid(down)||!Number.isFinite(up.z+down.z))return null;
  return {yaw:(yaw[(yaw.length-1)>>1]+yaw[yaw.length>>1])/2,pitch:-Math.atan2(up.z-down.z,Math.hypot((up.x-down.x),(up.y-down.y)/aspect))};
 }
-export function createHeadControl(){return {mesh:null,face:null,pose:null};}
+// Wait for a stable, forward-facing sample window before enabling automatic
+// steering. Keep the established neutral during intentional turns or occlusion.
+const HEAD_SOURCES=['mesh','face','pose'];
+export function createHeadControl(auto=false){return {auto,mesh:null,face:null,pose:null};}
+const fresh=(r,now)=>r?.valid&&now-r.received<430&&now-r.stamp<650;
+const ready=(r,now)=>fresh(r,now)&&!!r.baseline;
+function neutralCandidate(state,source,signal,filtered,stamp,received,old){
+ const yawLimit=source==='mesh'?.24:.17;
+ if(Math.abs(signal.yaw)>yawLimit)return null;
+ // A new detector must not set its neutral during a deliberate turn recognized
+ // by a previously calibrated detector.
+ const reference=HEAD_SOURCES.find(s=>s!==source&&ready(state[s],received));
+ if(reference){
+  const r=state[reference],mesh=reference==='mesh';
+  if(Math.abs(r.filtered.yaw-r.baseline.yaw)>(mesh?.085:.055)||Math.abs(r.filtered.pitch-r.baseline.pitch)>.11)return null;
+ }
+ const c=old?.candidate;
+ const tolerance=source==='mesh'?.065:.045;
+ if(!c||!old.valid||stamp-old.stamp>500||Math.abs(signal.yaw-c.anchor.yaw)>tolerance||Math.abs(signal.pitch-c.anchor.pitch)>.085){
+  return {anchor:{...signal},since:stamp,sumYaw:filtered.yaw,sumPitch:filtered.pitch,count:1};
+ }
+ return {...c,sumYaw:c.sumYaw+filtered.yaw,sumPitch:c.sumPitch+filtered.pitch,count:c.count+1};
+}
 export function updateHeadControl(state,source,signal,stamp,received=stamp){
  if(!Number.isFinite(stamp)||!Number.isFinite(received))return;
  const old=state[source];if(old&&stamp<=old.stamp)return;
  if(!signal||!Number.isFinite(signal.yaw+signal.pitch)||received-stamp>550){
-  if(old)state[source]={...old,stamp,valid:false};return;
+  if(old)state[source]={...old,stamp,valid:false,candidate:null};return;
  }
  const dt=old?clamp((stamp-old.stamp)/1000,.012,.35):.1;
  const filtered=old?.valid?{yaw:damp(old.filtered.yaw,signal.yaw,dt,18),pitch:damp(old.filtered.pitch,signal.pitch,dt,16)}:{...signal};
- const baseline=old?.baseline||{...filtered};
- // Compensate tiny neutral drift, never recenter an intended turn.
- if(old?.valid&&Math.abs(filtered.yaw-baseline.yaw)<.037&&Math.abs(filtered.pitch-baseline.pitch)<.04){
-  baseline.yaw=damp(baseline.yaw,filtered.yaw,dt,.28);baseline.pitch=damp(baseline.pitch,filtered.pitch,dt,.28);
+ let baseline=old?.baseline||(!state.auto?{...filtered}:null),candidate=null;
+ if(!baseline&&state.auto){
+  candidate=neutralCandidate(state,source,signal,filtered,stamp,received,old);
+  if(candidate&&stamp-candidate.since>=550&&candidate.count>=3){
+   baseline={yaw:candidate.sumYaw/candidate.count,pitch:candidate.sumPitch/candidate.count};candidate=null;
+  }
  }
- state[source]={filtered,baseline,stamp,received,valid:true};
+ // Adapt tiny, near-neutral drift only; deliberate head turns remain commands.
+ if(baseline&&old?.valid&&old.baseline&&Math.abs(filtered.yaw-baseline.yaw)<(source==='mesh'?.037:.015)&&Math.abs(filtered.pitch-baseline.pitch)<.04){
+  baseline={yaw:damp(baseline.yaw,filtered.yaw,dt,.28),pitch:damp(baseline.pitch,filtered.pitch,dt,.28)};
+ }
+ state[source]={filtered,baseline,candidate,stamp,received,valid:true};
 }
-const fresh=(r,now)=>r?.valid&&now-r.received<430&&now-r.stamp<650;
 export function calibrateHead(state,now){
- let n=0;for(const source of ['mesh','face','pose']){const r=state[source];if(fresh(r,now)){r.baseline={...r.filtered};n++;}else if(r)state[source]=null;}
+ let n=0;for(const source of HEAD_SOURCES){const r=state[source];if(fresh(r,now)){r.baseline={...r.filtered};r.candidate=null;n++;}else if(r)state[source]=null;}
  return n;
 }
+export function headCalibrationStatus(state,now){
+ if(HEAD_SOURCES.some(s=>ready(state[s],now)))return 'ready';
+ if(HEAD_SOURCES.some(s=>fresh(state[s],now)))return 'centering';
+ if(HEAD_SOURCES.some(s=>state[s]?.baseline))return 'reacquiring';
+ return 'waiting';
+}
 export function getHeadControl(state,now,sensitivity=.85){
- const source=fresh(state.mesh,now)?'mesh':fresh(state.face,now)?'face':fresh(state.pose,now)?'pose':null;
+ const source=HEAD_SOURCES.find(s=>ready(state[s],now))||null;
  if(!source)return {yaw:0,pitch:0,source:null};
  const {filtered:f,baseline:b}=state[source],g=clamp(sensitivity,.35,1.6);
  const mesh=source==='mesh',x=deadzone(f.yaw-b.yaw,mesh?.045:.022),y=deadzone(b.pitch-f.pitch,mesh?.065:.045);

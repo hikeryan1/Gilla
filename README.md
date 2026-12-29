@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.3.7)
+# Yellow Room — Motion Lab (prototype 0.3.8)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -14,13 +14,13 @@ Internet access is required to load the pinned Three.js, cannon-es, and MediaPip
 
 ## Controls
 
-Camera: select Start with camera, allow camera permission, face forward, and keep shoulders, elbows and hands in view. Relax your arms during automatic calibration; press Calibrate to reset the steering neutral manually. Lower-body visibility is optional. When visible, up to 33 full-body landmarks are tracked and shown in green. There is a separate 21-point model for each hand. Both work locally in browser memory and no video is uploaded or recorded. Sit comfortably and keep movements small.
+Camera: select Start with camera, allow camera permission, face forward, and keep shoulders, elbows and hands in view. Relax your arms while facing straight ahead briefly. Auto calibration waits for stable head samples, preserves neutral during intentional turns and brief tracking gaps, and gently compensates for near-neutral drift. Press Recalibrate to explicitly reset steering neutral. The larger uncropped preview has a Smaller/Larger toggle. Lower-body visibility is optional. When visible, up to 33 full-body landmarks are tracked and shown in green. There is a separate 21-point model for each hand. Both work locally in browser memory and no video is uploaded or recorded. Sit comfortably and keep movements small.
 
 - Virtual shoulder, elbow and wrist positions are driven by full-body pose and fused with the independently detected hand landmarks. Torso-relative position and scale compensate for leaning, changing camera distance and moving in frame.
 - Make a fist or pinch near a movable object to grab; open your hand to release.
 - Make a small movement before releasing to toss objects.
 - Gently bring both open palms together to test clapping. The counter reports recognized claps; very brief occlusion can be estimated from a recent converging pair.
-- Raise both free hands in front of you, then sweep outward and downward together to walk forward. Repeat the small rowing circle. One-hand movements, claps, and grabs do not trigger walking. Head steering is now the default: face straight ahead and Calibrate. Turn your head gently to steer the room, return to neutral to stop. Tilt up/down for a limited vertical look offset. Turn speed is capped; arm motion never turns the view. An independent dense 478-point face landmark tracker uses 3D face orientation, with simpler face detection and full-body head landmarks as fallbacks. The HUD reports the active source and steering direction.
+- Raise both free hands in front of you, then sweep outward and downward together to walk forward. Repeat the small rowing circle. One-hand movements, claps, and grabs do not trigger walking. Head steering is now the default: face straight ahead briefly for auto calibration. Turn your head gently to steer the room, return to neutral to stop. Tilt up/down for a limited vertical look offset. Turn speed is capped; arm motion never turns the view. An independent dense 478-point face landmark tracker uses 3D face orientation, with simpler face detection and full-body head landmarks as fallbacks. The HUD reports the active source and steering direction.
 - WASD or arrow keys move; Q/E turn; Space jumps. Drag the view to look. F grabs/releases with the right hand in non-camera mode; on touch use directional buttons and GRAB.
 - Reset room restores all physics bodies. Help contains optional gesture and head movement toggles and hand sensitivity.
 
