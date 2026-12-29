@@ -67,3 +67,26 @@ test('stops when inference stalls; reset cancels pending view movement',()=>{
  begin(s,0,600);updateCircleDrag(s,[obs(.2),null],670);
  cancelCircleDrag(s);assert.deepEqual(consumeCircleDrag(s,671,.016),{yaw:0,pitch:0});
 });
+
+test('default horizontal drag can turn a full 360 degrees with about 1.25 shoulder widths',()=>{
+ const s=createCircleDrag();begin(s);
+ let yaw=0;
+ for(let i=1;i<=8;i++){
+  const t=130+i*65;updateCircleDrag(s,[obs(i*.16),null],t,t);
+  yaw+=consumeCircleDrag(s,t,.065).yaw;
+ }
+ for(let i=1;i<=7;i++)yaw+=consumeCircleDrag(s,650+i*16,.016).yaw;
+ assert.ok(yaw>2*Math.PI, 'yaw='+yaw);
+});
+test('turn sensitivity is adjustable and higher horizontal gain does not amplify tiny jitter',()=>{
+ const drag=(gain)=>{
+  const s=createCircleDrag();begin(s);updateCircleDrag(s,[obs(.15),null],170,170,gain);
+  return s.pendingYaw;
+ };
+ assert.ok(drag(1.15)>drag(.40)*2);
+ const s=createCircleDrag();begin(s);
+ for(let i=0;i<10;i++){
+  const t=150+i*35;updateCircleDrag(s,[obs(i%2===0?.005:-.005),null],t,t,2.2);
+  assert.equal(consumeCircleDrag(s,t,.035).yaw,0);
+ }
+});

@@ -1,6 +1,6 @@
 // One-hand thumb/index circle acts as a mouse-like grab of the view.
 // Gesture classification and drag math are independent of the renderer.
-import {clamp,palmSize} from './tracking-core.js?v=0.4.2';
+import {clamp,palmSize} from './tracking-core.js?v=0.4.3';
 function circleGeometry(points,aspect,latched,metric=false){
  if(points?.length!==21||!points.every(p=>Number.isFinite(p.x+p.y)&&(!metric||Number.isFinite(p.z))))return false;
  const d=(a,b)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y,metric?a.z-b.z:0);
@@ -23,7 +23,7 @@ export function cancelCircleDrag(s){Object.assign(s,createCircleDrag());}
 const valid=p=>p&&p.circle&&!p.held&&Number.isFinite(p.x+p.y);
 const copy=p=>({x:p.x,y:p.y,space:p.space});
 const delta=(v,d)=>Math.abs(v)<=d?0:Math.sign(v)*(Math.abs(v)-d);
-export function updateCircleDrag(s,pair,stamp,received=stamp,sensitivity=.85){
+export function updateCircleDrag(s,pair,stamp,received=stamp,sensitivity=1.15){
  if(!Number.isFinite(stamp)||!Number.isFinite(received)||stamp<=s.lastStamp)return false;
  if(received-stamp>350){cancelCircleDrag(s);return false;}
  if(s.owner!==null){
@@ -37,12 +37,13 @@ export function updateCircleDrag(s,pair,stamp,received=stamp,sensitivity=.85){
   const dx=p.x-previous.x,dy=p.y-previous.y;
   if(Math.hypot(dx,dy)>.68){s.lastPoint=copy(p);s.pendingYaw=s.pendingPitch=0;return true;}
   // Preserve tiny motion in the anchor until it exceeds the jitter threshold.
-  const x=delta(dx,.006),y=delta(dy,.006);
+  const x=delta(dx,.010),y=delta(dy,.006);
   if(x)s.lastPoint.x=p.x;
   if(y)s.lastPoint.y=p.y;
-  const g=clamp(sensitivity,.35,1.6);
-  s.pendingYaw=clamp(s.pendingYaw+clamp(x*1.85*g,-.36,.36),-.65,.65);
-  s.pendingPitch=clamp(s.pendingPitch+clamp(-y*1.38*g,-.28,.28),-.45,.45);
+  // Horizontal travel is intentionally much faster; vertical aim stays precise.
+  const g=clamp(sensitivity,.25,2.20);
+  s.pendingYaw=clamp(s.pendingYaw+clamp(x*4.9*g,-1.20,1.20),-1.80,1.80);
+  s.pendingPitch=clamp(s.pendingPitch+clamp(-y*1.05*clamp(g,.35,1.55),-.28,.28),-.45,.45);
   return true;
  }
  const eligible=[0,1].filter(i=>valid(pair?.[i]));
@@ -59,7 +60,7 @@ export function updateCircleDrag(s,pair,stamp,received=stamp,sensitivity=.85){
 }
 export function consumeCircleDrag(s,now,dt){
  if(s.owner===null||now-s.received>300){if(s.owner!==null)cancelCircleDrag(s);return {yaw:0,pitch:0};}
- const f=1-Math.exp(-Math.max(0,dt)*40);
+ const f=1-Math.exp(-Math.max(0,dt)*44);
  const yaw=s.pendingYaw*f,pitch=s.pendingPitch*f;
  s.pendingYaw-=yaw;s.pendingPitch-=pitch;
  return {yaw,pitch};

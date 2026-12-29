@@ -1,10 +1,10 @@
 // Two-hand front-to-back motion. All samples are locally estimated AI landmarks.
 // Positive depth is toward the player's torso (away from the front camera).
-import {clamp} from './tracking-core.js?v=0.4.2';
+import {clamp} from './tracking-core.js?v=0.4.3';
 const finite=Number.isFinite;
 const width=p=>Math.abs(p[1].x-p[0].x);
 const usable=p=>p&&finite(p.x+p.y+p.depth)&&!p.held&&!p.circle;
-export function createPushGesture(){return {source:null,history:[],last:-Infinity,received:-Infinity,speed:0,until:-Infinity,stage:'ready',back:null,count:0,progress:0};}
+export function createPushGesture(){return {source:null,history:[],last:-Infinity,received:-Infinity,speed:0,until:-Infinity,stage:'reach',peak:null,candidate:null,count:0,progress:0};}
 export function cancelPushGesture(s){const count=s.count;Object.assign(s,createPushGesture(),{count});}
 export function handPushSample(wrist,size,frame,aspect,flags={}){
  if(!wrist||!finite(wrist.x+wrist.y+size)||size<.003)return null;
@@ -30,54 +30,83 @@ export function posePushSample(frame,wrist,shoulder,elbow,worldWrist,worldShould
  }
  return {x:(frame.center.x-wrist.x)*frame.aspect*scale,y:(frame.center.y-wrist.y)*scale,depth,bend,metric:worldOK,...flags};
 }
-// Independent pose and hand-size tracks can recognize the same stroke. The
-// player uses their maximum speed, never the sum. No upward/circular prep.
+// An intentional stroke must have two phases: forward reach, then synchronized
+// backward return. A single depth jump or an initially extended hand never walks.
+function compatible(a,b,amount,hand){
+ const aw=width(a),bw=width(b);
+ if(aw<.17||bw<Math.max(.17,aw*.60)||bw>aw*1.65||
+    Math.sign(a[0].x-a[1].x)!==Math.sign(b[0].x-b[1].x))return false;
+ const lateral=Math.max(...b.map((p,i)=>Math.abs(p.x-a[i].x)));
+ const vertical=Math.max(...b.map((p,i)=>Math.abs(p.y-a[i].y)));
+ if(lateral>Math.max(.23,amount*1.6)||vertical>Math.max(.26,amount*1.6))return false;
+ // A rotating palm can look smaller without moving away from the camera.
+ if(hand&&b.some((p,i)=>finite(p.projection)&&finite(a[i].projection)&&Math.abs(p.projection-a[i].projection)>.15))return false;
+ return true;
+}
+const average=d=>(d[0]+d[1])*.5;
+const symmetric=(d,min,mean)=>Math.min(...d)>=min&&average(d)>=mean&&Math.max(...d)<=Math.min(...d)*2.7+.04;
+function phaseReset(s){s.history=[];s.peak=null;s.candidate=null;s.stage='reach';s.progress=0;}
+export function posePushAvailable(lastSeen,now){return finite(lastSeen)&&now-lastSeen<400;}
 export function updatePushGesture(s,source,pair,stamp,received=stamp){
  if(!finite(stamp)||!finite(received)||source===s.source&&stamp<=s.last)return false;
- if(received-stamp>480||pair?.some(p=>p?.held||p?.circle)){cancelPushGesture(s);return false;}
+ if(received-stamp>440||pair?.some(p=>p?.held||p?.circle)){cancelPushGesture(s);return false;}
  if(!pair||pair.length!==2||!pair.every(usable)){
-  s.history=[];s.progress=0;
-  if(received-s.received>360)cancelPushGesture(s);
+  // Missing landmarks destroy gesture history, so reacquisition cannot
+  // manufacture a reach/return from a different hand identity or depth.
+  if(received-s.received>240)cancelPushGesture(s);
+  else phaseReset(s);
   return false;
  }
- if(s.source!==source||stamp-s.last>550){cancelPushGesture(s);s.source=source;}
+ if(s.source!==source||stamp-s.last>450){cancelPushGesture(s);s.source=source;}
  s.last=stamp;s.received=received;
- const p=pair.map(v=>({...v})),w=width(p),hand=source.startsWith('hands');
- const min=hand?.055:.065,mean=hand?.095:.115;
- // Reject hands close together, crossed or overlapping. Allow normal perspective
- // narrowing as both arms retract, but not an inward clap-like sweep.
- if(w<.15){s.history=[];s.progress=0;return false;}
- if(s.stage==='return'){
-  const back=s.back;
-  if(!back){s.stage='ready';}
-  else{
-   for(let i=0;i<2;i++)back[i]=Math.max(back[i],p[i].depth);
-   if(p.every((v,i)=>back[i]-v.depth>(hand?.075:.10))){
-    s.stage='ready';s.back=null;s.history=[{p,t:stamp}];s.progress=0;
-   }
-   return false;
+ const p=pair.map(v=>({...v})),w=width(p),hand=source.startsWith('hands'),noTorso=source==='hands-camera';
+ const reachMin=noTorso?.11:hand?.085:.095,reachMean=noTorso?.15:hand?.12:.14;
+ const backMin=noTorso?.11:hand?.085:.10,backMean=noTorso?.16:hand?.125:.15;
+ if(w<.17){phaseReset(s);s.speed=0;s.until=-Infinity;return false;}
+ if(s.stage==='armed'){
+  const h=s.peak;
+  if(!h||stamp-h.t>1400){phaseReset(s);s.history=[{p,t:stamp}];return false;}
+  const d=p.map((v,i)=>v.depth-h.p[i].depth),avg=average(d);
+  if(!compatible(h.p,p,Math.abs(avg),hand)){
+   phaseReset(s);s.speed=0;s.until=-Infinity;return false;
   }
- }
- s.history=s.history.filter(h=>stamp-h.t<=720);s.progress=0;
- for(const h of s.history){
-  const elapsed=stamp-h.t,oldW=width(h.p);
-  if(elapsed<32||w<Math.max(.15,oldW*.57)||Math.sign(p[0].x-p[1].x)!==Math.sign(h.p[0].x-h.p[1].x))continue;
-  const d=p.map((v,i)=>v.depth-h.p[i].depth),avg=(d[0]+d[1])*.5;
-  if(Math.min(...d)<min*.55||Math.max(...d)>Math.min(...d)*3.5+.04)continue;
-  // Depth must dominate a vertical-only sweep. Sideways drag and squat-like
-  // body movement cannot become a stroke just from jitter in the depth estimate.
-  const lateral=Math.max(...p.map((v,i)=>Math.abs(v.x-h.p[i].x))),vertical=Math.max(...p.map((v,i)=>Math.abs(v.y-h.p[i].y)));
-  if(lateral>Math.max(.40,avg*3.2)||vertical>Math.max(.44,avg*4.0))continue;
+  // Follow the most extended actual pair, keeping a real sampled baseline.
+  if(avg<-.018&&Math.max(...d)<.035){
+   s.peak={p,t:stamp};s.candidate=null;s.progress=0;return false;
+  }
   const bent=!hand&&p.every((v,i)=>finite(v.bend)&&finite(h.p[i].bend)&&v.bend-h.p[i].bend>.10);
-  const gate=bent?.82:1;
-  s.progress=Math.max(s.progress,clamp(Math.min(Math.min(...d)/(min*gate),avg/(mean*gate)),0,1));
-  if(Math.min(...d)<min*gate||avg<mean*gate)continue;
-  s.count++;s.speed=clamp(3.8+avg*3.5,4.0,5.6);s.until=received+820;
-  s.stage='return';s.back=p.map(v=>v.depth);s.history=[];s.progress=1;return true;
+  const gate=bent?.88:1;
+  s.progress=clamp(Math.min(Math.min(...d)/(backMin*gate),avg/(backMean*gate)),0,1);
+  const qualifies=stamp-h.t>=45&&symmetric(d,backMin*gate,backMean*gate);
+  if(!qualifies){s.candidate=null;return false;}
+  if(!s.candidate){s.candidate={t:stamp,d};return false;}
+  // Confirm on a distinct observation, not repeated animation frames. A brief
+  // hold at the end of a real stroke is valid, but a one-frame spike is not.
+  if(stamp-s.candidate.t<24)return false;
+  if(Math.min(...d.map((v,i)=>v-s.candidate.d[i]))<-.045){s.candidate=null;return false;}
+  s.count++;s.speed=clamp(4.0+avg*3.5,4.2,5.6);s.until=received+690;
+  phaseReset(s);s.history=[{p,t:stamp}];return true;
+ }
+ // A forward reach never moves the player. It only arms one subsequent push.
+ s.history=s.history.filter(h=>stamp-h.t<=750);s.progress=0;
+ for(const h of s.history){
+  if(stamp-h.t<45)continue;
+  const d=p.map((v,i)=>h.p[i].depth-v.depth),avg=average(d);
+  if(!compatible(h.p,p,Math.abs(avg),hand)||!symmetric(d,reachMin,reachMean))continue;
+  // The reach itself needs corroboration too: either a preceding partial
+  // reach or a second frame at extension. A single forward-depth glitch
+  // followed by normal hands otherwise looks like a complete walking cycle.
+  const corroborated=s.history.some(q=>{
+   if(q.t-h.t<20||stamp-q.t<24) return false;
+   const qd=q.p.map((v,i)=>h.p[i].depth-v.depth);
+   return symmetric(qd,reachMin*.43,reachMean*.43)&&compatible(h.p,q.p,Math.abs(average(qd)),hand);
+  });
+  if(!corroborated)continue;
+  s.stage='armed';s.peak={p,t:stamp};s.history=[];return false;
  }
  s.history.push({p,t:stamp});return false;
 }
 export function pushSpeed(s,now){
- if(now-s.received>360||now>=s.until||!s.speed)return 0;
- return s.speed*Math.min(clamp((s.until-now)/140,0,1),clamp((360-(now-s.received))/95,0,1));
+ if(now-s.received>240||now>=s.until||!s.speed)return 0;
+ return s.speed*Math.min(clamp((s.until-now)/120,0,1),clamp((240-(now-s.received))/75,0,1));
 }
