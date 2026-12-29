@@ -1,10 +1,10 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.4.3';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.4.3';
-import {createPushGesture,cancelPushGesture,updatePushGesture,pushSpeed,handPushSample,posePushSample,posePushAvailable} from './push-core.js?v=0.4.3';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.4.3';
-import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.4.3';
-import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.4.3';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.4.4';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.4.4';
+import {createSweepGesture,resetSweepGesture,updateSweepGesture,sweepSpeed,sweepArmed,raisedSweepPair,handSweepSample,poseSweepSample} from './sweep-core.js?v=0.4.4';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.4.4';
+import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.4.4';
+import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.4.4';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -88,7 +88,7 @@ function boot(){
  for(let i=0;i<3;i++)physicalBox(-9,.15*(i+1),5-i*.85,2.5,.3*(i+1),.85,tableMat,{walkBlock:true});
  const player={pos:V(2.85,0,3.35),vy:0,grounded:true,vel:V(),yaw:0,pitch:-.12};
  let circleDrag=createCircleDrag(),circleSeen=-Infinity,lastCalibrationStatus='';
- const walkPose=createPushGesture(),walkHands=createPushGesture();let poseWalkSeen=-Infinity;
+ const walk=createSweepGesture();
  const handMat=[mat(0x465b62,.54),mat(0x515b45,.54)], fingerMat=[mat(0x93a9ac,.53),mat(0xafb68d,.53)],armMat=mat(0x30382e,.8);
  const chains=[[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]];
  const segments=chains.flatMap(ch=>ch.slice(1).map((v,i)=>[ch[i],v]));
@@ -131,7 +131,7 @@ function boot(){
  function clearGrip(h){
   h.closed=false;h.lastClosed=false;h.gripState={value:false,candidate:false,since:0,samples:0};
  }
- function resetWalking(){cancelPushGesture(walkPose);cancelPushGesture(walkHands);}
+ function resetWalking(){resetSweepGesture(walk);}
  function calibrate(){
   if(!activeCamera)return;
   const now=performance.now(),bodyCount=calibrateBody(body,now);let count=0;
@@ -169,6 +169,7 @@ function boot(){
   trackingLatency=damp(trackingLatency,Number.isFinite(res.latency)?res.latency:Math.max(0,now-capture),.05,10);
   const previous=hands.map(h=>({point:h.previousPoint,time:h.seen,velocity:h.imageVelocity,held:!!h.held}));
   const lookPair=[null,null],walkPair=[null,null],walkFrame=body.frame&&Math.abs(capture-body.frame.time)<250?body.frame:null;
+  const sweepFrame=body.frame&&Math.abs(capture-body.frame.time)<550?body.frame:null;
   // Always update temporal identity, even when pose anchors supply the slots.
   const identitySlots=assignHands(res.multiHandLandmarks,res.multiHandedness,previous,now,handIdentity);
   const slots=poseHandSlots(res.multiHandLandmarks,body,capture,aspect)||identitySlots;
@@ -221,8 +222,11 @@ function boot(){
    const spanForDrag=walkFrame?Math.max(.12,walkFrame.span):.40;
    lookPair[i]={x:(wrist.x-(walkFrame?.center.x??.5))*aspect/spanForDrag,y:(wrist.y-(walkFrame?.center.y??.5))/spanForDrag,space:walkFrame?'torso':'camera',circle,held:!!h.held};
    h.closed=stableGrip(h.gripState,!circle&&grip(lms,h.closed),now);
-   // Palm-scale depth is a fallback independent of rendered wrist position.
-   walkPair[i]=handPushSample(wrist,size,walkFrame,aspect,{held:!!h.held,circle,projection:metrics?.projection??null});
+   // Use raw wrist position for fast sweeps, with a fresh body elbow anchor
+   // where available. The detailed finger model need not keep seeing hands
+   // after a deliberate sweep has started.
+   const ei=i===0?13:14,elbow=body.observed[ei]&&Math.abs(capture-body.seen[ei])<180?body.points[ei]:null;
+   walkPair[i]=handSweepSample(wrist,size,sweepFrame,aspect,elbow,{held:!!h.held});
 
    if(!h.closed)h.openSeen=now;
    const motion=!first&&age<300&&!h.closed&&!h.held&&h.previousMeasured?strokeSpeed(h.previousMeasured,measured,dt):0;
@@ -235,25 +239,25 @@ function boot(){
    }else h.imageVelocity={x:0,y:0};
    h.previousPoint={x:wrist.x,y:wrist.y};h.sampleTime=capture;h.seen=now;
   }
-  const preparingLook=lookPair.some(p=>p?.circle);
-  if(!overlayOpen()&&$('dragLook').checked){
+  const circles=lookPair.filter(p=>p?.circle).length;
+  // Curved fingers on both hands during the sweep can look like a circle.
+  // Reserve the one-hand view clutch for a separate, unambiguous gesture.
+  const twoHandPrep=$('gestureMove').checked&&circleDrag.owner===null&&
+   (raisedSweepPair(walkPair)||sweepArmed(walk,now));
+  const preparingLook=circles===1&&!twoHandPrep;
+  if(!overlayOpen()&&$('dragLook').checked&&!twoHandPrep){
    if(preparingLook)circleSeen=now;
    updateCircleDrag(circleDrag,lookPair,capture,now,Number($('lookSensitivity').value));
   }else{cancelCircleDrag(circleDrag);circleSeen=-Infinity;}
   const looking=preparingLook||circleDrag.owner!==null||now-circleSeen<170;
   const canGesture=!overlayOpen()&&!looking&&!hands.some(h=>h.held);
-  if(canGesture&&$('gestureMove').checked){
-   // Palm size is a fallback, never a competing walking command while both
-   // body wrists are reliably observed. Switching trackers starts a fresh cycle.
-   if(posePushAvailable(poseWalkSeen,now))cancelPushGesture(walkHands);
-   else updatePushGesture(walkHands,walkFrame?'hands-torso':'hands-camera',walkPair,capture,now);
-  }else resetWalking();
-  const pushing=pushSpeed(walkPose,now)>0||pushSpeed(walkHands,now)>0||
-   Math.max(walkPose.progress,walkHands.progress)>.55;
+  if(canGesture&&$('gestureMove').checked)updateSweepGesture(walk,'hands',walkPair,capture,now);
+  else resetWalking();
+  const pushing=sweepSpeed(walk,now)>0||(sweepArmed(walk,now)&&walk.progress>.65);
   if(canGesture&&$('clapEnabled').checked&&!pushing)clapFeedback(updateClap(clapState,palms[0],palms[1],now,aspect),now);
   else{clapState.armed=false;clapState.lastPair=null;clapState.anchor=null;}
   drawLandmarks(slots);
-  if(++frameCount===1){status(trackerName+' tracking active');prompt('Make a thumb-index circle and drag to turn. Reach both hands forward, then push back to walk.');}
+  if(++frameCount===1){status(trackerName+' tracking active');prompt('Make a thumb-index circle and drag to turn. Lift both hands forward; sweep them out and back to walk.');}
   if(now-lastLabel>200){
    refreshTrackingLabel(now);
    lastLabel=now;
@@ -266,9 +270,9 @@ function boot(){
   const label=$('calibrationStatus');if(label.textContent!==calibrationText)label.textContent=calibrationText;
   label.dataset.state=calibration;lastCalibrationStatus=calibration;
   const look=!$('dragLook').checked?'Manual view':circleDrag.owner!==null&&now-circleDrag.received<300?(circleDrag.owner===0?'Left':'Right')+' circle · DRAGGING':circleDrag.candidate!==null?'Circle detected…':'Circle thumb + index to look';
-  const pushing=Math.max(pushSpeed(walkPose,now),pushSpeed(walkHands,now))>0;
-  const ready=now-Math.max(walkPose.received,walkHands.received)<520;
-  $('walkStatus').textContent=!$('gestureMove').checked?'Walk: off':circleDrag.owner!==null?'Walk: view drag active':pushing?'Walking · backward push' :[walkPose,walkHands].some(w=>w.stage==='armed'&&now-w.received<240)?'Walk: push both hands back':ready?'Walk: reach both hands forward':'Walk: show both hands';
+  const pushing=sweepSpeed(walk,now)>0,armed=sweepArmed(walk,now);
+  const ready=now-walk.lastPacket<520;
+  $('walkStatus').textContent=!$('gestureMove').checked?'Walk: off':circleDrag.owner!==null?'Walk: view drag active':pushing?'Walking · sweep '+walk.count:armed?'Walk: sweep out + back':ready?'Walk: lift both hands':'Walk: show both hands';
   $('rangeStatus').textContent=(video.videoWidth?video.videoWidth+'×'+video.videoHeight:'Camera')+(wideZoom?' · widest zoom':' · native view')+(isFullFrame(lastRange)?' · full-frame search':' · distance assist');
   $('trackingLabel').textContent='Body '+joints+'/33 · Hands '+count+'/2 · '+Math.round(trackingHz)+' Hz · '+Math.round(trackingLatency)+' ms';
   $('bodyStatus').textContent=(poseMode==='loading'?'Body AI loading…':poseMode==='off'?'Body AI unavailable · hand fallback':joints?'Body tracking · '+Math.round(poseLatency)+' ms': 'Show shoulders / arms')+' · '+look;
@@ -278,14 +282,20 @@ function boot(){
   updateBody(body,landmarks,world,stamp,video.videoWidth/(video.videoHeight||1)||4/3);
   poseLatency=poseLatency?poseLatency*.82+latency*.18:latency;
   const now=performance.now(),aspect=video.videoWidth/(video.videoHeight||1)||4/3;
+  // The rendered skeleton is smoothed, but the gesture needs the newest
+  // observed joints; a 120 ms sweep must not wait for render smoothing.
+  const good=(p,min=.39)=>p&&Number.isFinite(p.x+p.y+p.z)&&Math.min(p.visibility??1,p.presence??1)>=min&&p.x>-.10&&p.x<1.10&&p.y>-.10&&p.y<1.10;
+  const a=landmarks?.[11],b=landmarks?.[12];
+  const frame=body.frame&&Math.abs(body.frame.time-stamp)<180&&good(a,.43)&&good(b,.43)?
+   {...body.frame,center:{x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2}}:null;
   const pair=[0,1].map(i=>{
-   const wrist=i===0?15:16,shoulder=i===0?11:12,elbow=i===0?13:14,frame=body.frame;
-   if(!frame||Math.abs(frame.time-stamp)>220||!body.observed[wrist]||!body.observed[11]||!body.observed[12])return null;
-   return posePushSample(frame,body.points[wrist],body.points[shoulder],body.observed[elbow]?body.points[elbow]:null,body.world[wrist],body.world[shoulder],body.observed[elbow]?body.world[elbow]:null,{held:!!hands[i].held});
+   const wi=i===0?15:16,si=i===0?11:12,ei=i===0?13:14;
+   if(!frame)return null;
+   const wr=good(landmarks?.[wi])?landmarks[wi]:null,el=good(landmarks?.[ei],.37)?landmarks[ei]:null;
+   const metric=j=>world?.[j]&&Number.isFinite(world[j].x+world[j].y+world[j].z)&&Math.min(world[j].visibility??1,world[j].presence??1)>=.38?world[j]:null;
+   return poseSweepSample(frame,wr,landmarks[si],el,wr?metric(wi):null,metric(si),el?metric(ei):null,{held:!!hands[i].held});
   });
-  const reliable=pair.every(Boolean)&&now-stamp<=440;
-  if(reliable){poseWalkSeen=now;cancelPushGesture(walkHands);}
-  if(!overlayOpen()&&circleDrag.owner===null&&now-circleSeen>=170&&$('gestureMove').checked&&!hands.some(h=>h.held))updatePushGesture(walkPose,reliable?'pose-'+pair.map(p=>p.metric?'metric':'image').join('-'):(walkPose.source||'pose'),reliable?pair:null,stamp,now);
+  if(!overlayOpen()&&circleDrag.owner===null&&now-circleSeen>=170&&$('gestureMove').checked&&!hands.some(h=>h.held))updateSweepGesture(walk,'pose',pair,stamp,now);
   else resetWalking();
   drawLandmarks(hands.map(h=>h.observed&&performance.now()-h.seen<420?h.raw:null));
   refreshTrackingLabel(performance.now());
@@ -303,7 +313,7 @@ function boot(){
    ctx.fillStyle='#eafff5';for(const p of lms){ctx.beginPath();ctx.arc(p.x*canvas.width,p.y*canvas.height,2.8,0,Math.PI*2);ctx.fill();}
   }
  }
- const HANDS_URL=CDN+'@mediapipe/hands@0.4.3675469240/';
+ const HANDS_URL=CDN+'@mediapipe/hands@0.4.4675469240/';
  function loadLibrary(url,name,timeout=22000){
   if(window[name])return Promise.resolve();
   return new Promise((resolve,reject)=>{
@@ -327,7 +337,7 @@ function boot(){
   ++poseGeneration;clearTimeout(poseLoadTimer);poseLoadTimer=null;
   if(poseWorker){poseWorker.terminate();poseWorker=null;}
   if(poseModel){try{poseModel.close();}catch{}poseModel=null;}
-  poseBusy=false;poseMode='off';poseLastSubmit=-Infinity;poseStarted=0;poseLatency=0;poseWalkSeen=-Infinity;body=createBodyState();
+  poseBusy=false;poseMode='off';poseLastSubmit=-Infinity;poseStarted=0;poseLatency=0;body=createBodyState();
  }
  async function poseFallback(generation,reason){
   if(!activeCamera||generation!==poseGeneration)return;
@@ -353,7 +363,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.4.3',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.4.4',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -370,10 +380,11 @@ function boot(){
   // Body tracking and finger tracking have independent latest-frame queues, never backlogs.
   if(poseMode==='worker'&&poseWorker){
    if(poseBusy&&now-poseStarted>3500){void poseFallback(poseGeneration,'Body inference timed out');return;}
-   const interval=trackingLatency>140?110:poseLatency>80?72:42;
+   const armed=sweepArmed(walk,now);
+   const interval=armed?(trackingLatency>150?75:poseLatency>80?48:28):(trackingLatency>140?110:poseLatency>80?72:42);
    if(poseBusy||now-poseLastSubmit<interval)return;
    const worker=poseWorker,generation=poseGeneration;poseBusy=true;poseStarted=poseLastSubmit=now;
-   const w=Math.min(video.videoWidth||480,poseLatency>140?480:poseLatency>75?640:768),h=Math.round((video.videoHeight||360)*w/(video.videoWidth||480));
+   const w=Math.min(video.videoWidth||480,poseLatency>140?480:poseLatency>75||armed?640:768),h=Math.round((video.videoHeight||360)*w/(video.videoWidth||480));
    createImageBitmap(video,{resizeWidth:w,resizeHeight:h,resizeQuality:'low'}).catch(()=>createImageBitmap(video)).then(bitmap=>{
     if(!activeCamera||generation!==poseGeneration||worker!==poseWorker){bitmap.close();return;}
     worker.postMessage({type:'frame',timestamp:now,bitmap},[bitmap]);
@@ -399,7 +410,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.4.3',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.4.4',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -449,7 +460,7 @@ function boot(){
    $('calibrationStatus').textContent='Waiting for hands';$('calibrationStatus').dataset.state='waiting';status('Loading and warming up fast background AI…');
    try{await startFastWorker();}
    catch(err){console.warn('Background worker fallback:',err);closeHandWorker();status('Loading compatibility AI…');try{await startLegacy();}catch(e){console.warn('Finger tracking unavailable; body tracking will still start',e);if(handsModel){try{await handsModel.close();}catch{}handsModel=null;}trackerName='Body AI';}}
-   activeCamera=true;mode='camera';closePose();cancelCircleDrag(circleDrag);circleSeen=-Infinity;lastCalibrationStatus='';startPose();resetWalking();rangeState=createRangeState();lastRange=legacyCaptureRegion=FULL_FRAME;frameCount=0;trackingHz=trackingLatency=0;lastHandPacket=-Infinity;lastLabel=0;manualGrip=false;clapState=createClapState();clapUntil=0;handIdentity=createHandIdentity();
+   activeCamera=true;mode='camera';closePose();cancelCircleDrag(circleDrag);circleSeen=-Infinity;lastCalibrationStatus='';startPose();resetWalking();walk.count=0;rangeState=createRangeState();lastRange=legacyCaptureRegion=FULL_FRAME;frameCount=0;trackingHz=trackingLatency=0;lastHandPacket=-Infinity;lastLabel=0;manualGrip=false;clapState=createClapState();clapUntil=0;handIdentity=createHandIdentity();
    for(const h of hands){release(h,false);h.seen=-Infinity;h.observed=false;h.reference=0;h.lastSize=0;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createHandPose();h.depth=createWristDepth();h.neutral=null;h.steerPoint=null;h.elbowLocal=null;h.shoulderLocal=null;h.depthFactor=1;h.previousPoint=null;h.imageVelocity={x:0,y:0};h.previousMeasured=null;h.sampleTime=-Infinity;h.measureVel.set(0,0,0);h.openSeen=-Infinity;h.init=false;h.stroke=0;clearGrip(h);}
    cameraQuality(true);$('walkStatus').hidden=false;$('clapCount').hidden=!$('clapEnabled').checked;$('clapCount').textContent='Claps: 0';
    $('cameraBtn').textContent='Stop camera';$('calibrateBtn').disabled=false;$('intro').hidden=true;started=true;status('Motion AI · finding body & hands');prompt('Keep your hands and shoulders visible. Circle thumb and index to drag the view.');
@@ -462,7 +473,10 @@ function boot(){
     // pose wrist is briefly occluded.
     for(const h of hands)if(h.observed&&now-h.seen<250&&h.previousPoint)anchors.push(h.previousPoint);
     const count=hands.filter(h=>h.observed&&now-h.seen<400).length;
-    return pixelRegion(chooseTrackingRegion(rangeState,body.frame,anchors,now,aspect,count),video.videoWidth,video.videoHeight);
+    // A fast outward sweep can outrun the previous crop. Search the complete
+    // sensor during the raised phase so both arms can exit in any direction.
+    const region=sweepArmed(walk,now)?FULL_FRAME:chooseTrackingRegion(rangeState,body.frame,anchors,now,aspect,count);
+    return pixelRegion(region,video.videoWidth,video.videoHeight);
    }
    async function captureBitmap(){
     const r=captureRegion(),width=Math.min(r.sw,rangeState.distant?handInputWidth(trackingLatency):Math.min(768,handInputWidth(trackingLatency))),height=Math.max(1,Math.round(r.sh*width/r.sw));
@@ -531,7 +545,7 @@ function boot(){
  $('resetBtn').onclick=()=>{
   for(const h of hands)release(h,false);manualGrip=false;
   for(const o of objects){o.body.position.set(o.start.x,o.start.y,o.start.z);o.body.quaternion.set(0,0,0,1);o.body.velocity.set(0,0,0);o.body.angularVelocity.set(0,0,0);o.body.aabbNeedsUpdate=true;o.body.wakeUp();}
-  player.pos.set(2.85,0,3.35);player.vel.set(0,0,0);player.vy=0;player.yaw=0;player.pitch=-.12;cancelCircleDrag(circleDrag);circleSeen=-Infinity;resetWalking();clapState=createClapState();clapUntil=0;$('clapCount').textContent='Claps: 0';prompt('Room reset.');
+  player.pos.set(2.85,0,3.35);player.vel.set(0,0,0);player.vy=0;player.yaw=0;player.pitch=-.12;cancelCircleDrag(circleDrag);circleSeen=-Infinity;resetWalking();walk.count=0;clapState=createClapState();clapUntil=0;$('clapCount').textContent='Claps: 0';prompt('Room reset.');
  };
  function toggleManual(){
   if(mode==='camera'||!started||overlayOpen())return;
@@ -558,10 +572,10 @@ function boot(){
   player.yaw+=look.yaw;player.pitch=clamp(player.pitch+look.pitch,-1.1,1);
   const facing=player.yaw,dir=V(Math.sin(facing)*-forward+Math.cos(facing)*side,0,-Math.cos(facing)*forward-Math.sin(facing)*side);
   if(dir.lengthSq()>0)dir.normalize().multiplyScalar(3.2);
-  // Body AI owns walking while available. The hand-only fallback is allowed
-  // only if body tracking is unavailable; neither can double a stroke.
+  // The pose and detailed hand models share a single sweep event and a
+  // bounded movement pulse. A second result cannot double the same step.
   if(activeCamera&&circleDrag.owner===null&&now-circleSeen>=170&&$('gestureMove').checked&&!hands.some(h=>h.held)){
-   const speed=posePushAvailable(poseWalkSeen,now)?pushSpeed(walkPose,now):pushSpeed(walkHands,now);
+   const speed=sweepSpeed(walk,now);
    if(speed>0)dir.add(V(-Math.sin(facing)*speed,0,-Math.cos(facing)*speed));
   }else if(activeCamera)resetWalking();
   dir.clampLength(0,activeCamera?5.6:3.2);
