@@ -92,9 +92,9 @@ export function strokeSpeed(previous,current,dt){
 
 export function adaptivePoint(old,next,dt){
   const distance=Math.hypot(next.x-old.x,next.y-old.y,next.z-old.z);
-  if(distance<.006)return {...old};
+  if(distance<.004)return {...old};
   const speed=distance/Math.max(dt,.025);
-  const rate=clamp(15+speed*7,15,58);
+  const rate=clamp(20+speed*8,20,66);
   return {
     x:damp(old.x,next.x,dt,rate),
     y:damp(old.y,next.y,dt,rate),
@@ -159,4 +159,64 @@ export function updateClap(state,left,right,now,aspect=4/3){
   if(p&&now-p.time>260){state.armed=false;state.lastPair=null;}
  }
  return {clapped,estimated,contact,count:state.count};
+}
+
+// Keep the virtual wrists in the usable part of the viewport even when a real hand
+// moves off the camera's edge. The raw tracking target remains available for steering.
+export function visibleHandPoint(point,aspect,fov=71){
+  const z=clamp(point.z,-2.7,-.53),depth=-z,slope=Math.tan(fov*Math.PI/360);
+  const maxX=Math.max(.10,depth*slope*Math.max(.35,aspect)*.87-.045);
+  const maxY=Math.max(.12,depth*slope*.83-.075);
+  return {x:clamp(point.x,-maxX,maxX),y:clamp(point.y,-maxY,maxY),z};
+}
+
+export function restingHandTarget(side,last,age,tracked){
+  const rest={x:side*.47,y:-.48,z:-1.04};
+  if(!last||!Number.isFinite(age))return rest;
+  if(tracked&&age<=220)return {...last};
+  const t=clamp((age-220)/520,0,1),ease=t*t*(3-2*t);
+  return {x:last.x+(rest.x-last.x)*ease,y:last.y+(rest.y-last.y)*ease,z:last.z+(rest.z-last.z)*ease};
+}
+
+// Both hands should steer together, not when reaching for different objects.
+// A larger, deliberate displacement is needed when only one actual hand is visible.
+export function armSteering(samples,gain=1){
+  const fresh=samples.filter(s=>s?.fresh);
+  const eligible=fresh.filter(s=>s.open&&!s.held&&s.point&&s.neutral);
+  if(!eligible.length||eligible.length!==fresh.length)return {yaw:0,pitch:0};
+  const d=eligible.map(s=>({x:s.point.x-s.neutral.x,y:s.point.y-s.neutral.y}));
+  let x=0,y=0;
+  if(d.length>1){
+    const agree=(a,b)=>Math.sign(a)===Math.sign(b)&&Math.min(Math.abs(a),Math.abs(b))>.10?(a+b)/2:0;
+    // Converging hands are an interaction/clap, not a steering gesture.
+    const pairSpace=Math.abs(eligible[0].point.x-eligible[1].point.x);
+    if(pairSpace<.22)return {yaw:0,pitch:0};
+    x=deadzone(agree(d[0].x,d[1].x),.16);
+    y=deadzone(agree(d[0].y,d[1].y),.20);
+    // A deliberate strong one-arm steering gesture also works while the other hand is neutral.
+    const one=(a,b,threshold)=>Math.abs(a)>.52&&Math.abs(b)<.13?deadzone(a,threshold):Math.abs(b)>.52&&Math.abs(a)<.13?deadzone(b,threshold):0;
+    if(!x)x=one(d[0].x,d[1].x,.49);
+    if(!y)y=one(d[0].y,d[1].y,.54);
+  }else{
+    x=deadzone(d[0].x,.36);
+    y=deadzone(d[0].y,.38);
+  }
+  // In Three.js a negative yaw is a turn to the player's right.
+  return {yaw:x===0?0:clamp(-x*2.0*gain,-1.65,1.65),pitch:y===0?0:clamp(y*1.4*gain,-1.05,1.05)};
+}
+
+export function worldPalmMetrics(world){
+  if(!world||world.length!==21||world.some(p=>!Number.isFinite(p.x+p.y+p.z)))return null;
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+  const length=(dist(world[0],world[9])+dist(world[5],world[17]))*.5;
+  if(length<.012||length>.25)return null;
+  const projected=palmSize(world,1);
+  return {length,projection:clamp(projected/length,.58,1)};
+}
+
+// Metric 3D landmarks preserve finger shape when the palm rotates edge-on.
+export function metricHandPoints(world,scale=.16){
+  const metrics=worldPalmMetrics(world);if(!metrics)return null;
+  const w=world[0],k=scale/metrics.length;
+  return world.map(p=>({x:(w.x-p.x)*k,y:(w.y-p.y)*k,z:clamp((p.z-w.z)*k,-.19,.19)}));
 }

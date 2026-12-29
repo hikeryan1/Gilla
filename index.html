@@ -9,7 +9,7 @@
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">MOTION LAB · V0.3.3</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">MOTION LAB · V0.3.4</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Calibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -25,12 +25,12 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.3.3</div>
+  <div class="eyebrow">PROTOTYPE 0.3.4</div>
   <h1>Yellow Room.</h1>
   <p>Test virtual hands, movement and physics in a room built for experimentation.</p>
   <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Stay seated and face forward. One visible hand is enough; your shoulders do not need to be in view.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for an object, make a fist to grab, and open your hand to release. Gently bring both palms together to test clapping.</small></div></div>
-  <div class="instruction"><span>03</span><div><b>Move with small gestures</b><small>Make small open-hand pull or downward strokes to move forward. Head turns steer your view; return to neutral to stop.</small></div></div>
+  <div class="instruction"><span>03</span><div><b>Move with small gestures</b><small>Pull open hands backward to move. Move your open hands together left/right or up/down to steer the view; return to neutral to stop.</small></div></div>
   <button id="startCamera" class="primary">Start with camera</button>
   <button id="startKeyboard" class="secondary">Continue without camera</button>
   <p class="privacy">Camera video is processed locally in your browser. No recording or upload. AI runs on-device, with a background model when supported. Camera is optional; sit comfortably with clear space around your hands.</p>
@@ -40,14 +40,16 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Camera controls</h3><ul><li>Show one hand or your face and select Calibrate. To realign arms, hold both hands apart on their own sides and select Calibrate.</li><li>Close a fist or pinch near an object to grab; open to release.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Clap gently with both hands in frame; the clap counter confirms contact. Brief occlusion may be estimated.</li><li>Make short open-hand backward or downward strokes to move. Gently turn your head to steer; face forward to stop turning.</li></ul>
+  <h3>Camera controls</h3><ul><li>Show one hand or your face and select Calibrate. To realign arms, hold both hands apart on their own sides and select Calibrate.</li><li>Close a fist or pinch near an object to grab; open to release.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Clap gently with both hands in frame; the clap counter confirms contact. Brief occlusion may be estimated.</li><li>Make short open-hand backward or downward strokes to move. Move both open hands together left/right to turn or up/down to look. One hand can also steer with a larger movement; return to neutral to stop. Arms stay visible while tracking recovers.</li></ul>
   <h3>Keyboard & touch</h3><ul><li>WASD / arrows — move · Q/E — turn · Space — jump</li><li>Drag the scene to look around; F or Grab to pick up / release an object when camera is off.</li><li>Tap Reset room to restore all objects.</li></ul>
   <label class="option"><input id="gestureMove" type="checkbox" checked> Enable arm-stroke movement</label>
-  <label class="option"><input id="headLook" type="checkbox" checked> Enable head-controlled view</label>
+  <label class="option"><input id="armLook" type="checkbox" checked> Arm-directed camera steering</label>
+  <label class="option"><input id="headLook" type="checkbox"> Optional head steering (restart camera after enabling)</label>
+  <label>Camera steering sensitivity <input id="lookSensitivity" type="range" min="0.5" max="1.5" step="0.05" value="1"></label>
   <label>Sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
 </section>
-<script type="module" src="./game.js?v=0.3.3"></script>
+<script type="module" src="./game.js?v=0.3.4"></script>
 </body>
 </html>

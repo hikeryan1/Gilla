@@ -60,7 +60,7 @@ self.onmessage=async(event)=>{
    const c=categories[0];return {label:c?.categoryName||c?.displayName,score:c?.score||0};
   });
   self.postMessage({type:'result',sequence:m.sequence,timestamp:m.timestamp,latency:performance.now()-start,
-   multiHandLandmarks:result.landmarks||[],multiHandedness:labels});
+   multiHandLandmarks:result.landmarks||[],multiHandWorldLandmarks:result.worldLandmarks||[],multiHandedness:labels});
  }catch(error){self.postMessage({type:'error',message:String(error?.message||error)});}
  finally{bitmap?.close();}
 };

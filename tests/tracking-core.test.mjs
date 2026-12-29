@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assignHands,createHandIdentity,armElbow,adaptivePoint,stableGrip,faceSignal,headRate,strokeSpeed,predictPoint,createClapState,updateClap} from '../tracking-core.js';
+import {assignHands,createHandIdentity,armElbow,adaptivePoint,stableGrip,faceSignal,headRate,strokeSpeed,predictPoint,createClapState,updateClap,visibleHandPoint,restingHandTarget,armSteering,worldPalmMetrics,metricHandPoints} from '../tracking-core.js';
 const hand=(x,y=.5)=>Array.from({length:21},(_,i)=>({x:x+i*.001,y:y+i*.002,z:0}));
 const previous=[null,null];
 test('one hand needs neither face nor shoulders',()=>{
@@ -17,7 +17,7 @@ test('hand assignment is independent of detection order and short label flicker'
 });
 test('very small tracking noise is suppressed and purposeful motion converges',()=>{
  const origin={x:0,y:0,z:-1.12};
- assert.deepEqual(adaptivePoint(origin,{...origin,x:.005},.033),origin);
+ assert.deepEqual(adaptivePoint(origin,{...origin,x:.002},.033),origin);
  let point=origin;
  for(let n=0;n<30;n++)point=adaptivePoint(point,{x:1,y:.2,z:-1.7},.033);
  assert.ok(point.x>.95&&point.z< -1.65);
@@ -103,4 +103,42 @@ test('two elbow joints stay on their original side even when wrists meet or cros
   assert.ok(armElbow(-1,{x:-.37,y:-.47,z:.06},{x,y:-.2,z:-1.4}).x<-.25);
   assert.ok(armElbow(1,{x:.37,y:-.47,z:.06},{x,y:-.2,z:-1.4}).x>.25);
  }
+});
+
+test('untracked arms have a resting pose and transition continuously after a brief gap',()=>{
+ const target={x:-1.2,y:.1,z:-2};
+ assert.deepEqual(restingHandTarget(-1,target,110,true),target);
+ const mid=restingHandTarget(-1,target,480,false);
+ assert.ok(mid.x>-1.2&&mid.x<-.47);
+ assert.deepEqual(restingHandTarget(-1,target,2000,false),{x:-.47,y:-.48,z:-1.04});
+ assert.deepEqual(restingHandTarget(1,null,Infinity,false),{x:.47,y:-.48,z:-1.04});
+});
+test('viewport bounds keep hand targets in front and inside the visible field',()=>{
+ const p=visibleHandPoint({x:3,y:-3,z:-.53},.75,71);
+ assert.ok(p.x<.30&&p.y>-.4&&p.z<0);
+ const valid={x:.3,y:-.2,z:-1.4};
+ assert.deepEqual(visibleHandPoint(valid,1.5),valid);
+});
+const sample=(x,y,nx,ny,open=true,held=false,fresh=true)=>({fresh,open,held,point:{x,y},neutral:{x:nx,y:ny}});
+test("arm steering follows the player's intended left/right/up/down shifts",()=>{
+ const right=[sample(.2,-.4,-.5,-.4),sample(1.2,-.4,.5,-.4)];
+ assert.ok(armSteering(right).yaw<0);
+ const left=[sample(-1.1,-.4,-.5,-.4),sample(-.1,-.4,.5,-.4)];
+ assert.ok(armSteering(left).yaw>0);
+ assert.ok(armSteering([sample(-.5,.2,-.5,-.4),sample(.5,.2,.5,-.4)]).pitch>0);
+ assert.ok(armSteering([sample(-.5,-1,-.5,-.4),sample(.5,-1,.5,-.4)]).pitch<0);
+ assert.deepEqual(armSteering([sample(-.5,-.4,-.5,-.4),sample(.5,-.4,.5,-.4)]),{yaw:0,pitch:0});
+});
+test('clapping, lost tracking and holding objects do not turn the camera',()=>{
+ assert.deepEqual(armSteering([sample(-.03,-.4,-.5,-.4),sample(.03,-.4,.5,-.4)]),{yaw:0,pitch:0});
+ assert.deepEqual(armSteering([sample(.2,-.4,-.5,-.4,true,true),sample(1.2,-.4,.5,-.4)]),{yaw:0,pitch:0});
+ assert.deepEqual(armSteering([sample(.4,-.4,-.5,-.4,true,false,false)]),{yaw:0,pitch:0});
+ assert.ok(armSteering([sample(1.2,-.4,.5,-.4)]).yaw<0);
+ assert.ok(armSteering([sample(-.5,-.4,-.5,-.4),sample(1.25,-.4,.5,-.4)]).yaw<0);
+});
+test('3D metric palm landmarks keep plausible finger scale and estimate foreshortening',()=>{
+ const world=Array.from({length:21},(_,i)=>({x:(i%4)*.015,y:Math.floor(i/4)*.016,z:i*.002}));
+ const metric=worldPalmMetrics(world);assert.ok(metric&&metric.projection>=.58&&metric.projection<=1);
+ const shape=metricHandPoints(world);assert.equal(shape.length,21);assert.ok(Math.abs(shape[0].x)+Math.abs(shape[0].y)+Math.abs(shape[0].z)<1e-8);
+ assert.equal(metricHandPoints(null),null);
 });
