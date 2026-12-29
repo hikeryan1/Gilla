@@ -1,6 +1,6 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,faceSignal,headRate,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,armSteering,worldPalmMetrics,metricHandPoints} from './tracking-core.js?v=0.3.5.1';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,armPoseSignal,poseSteering,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.3.5.1';
+import {assignHands,createHandIdentity,armElbow,palmSize,faceSignal,headRate,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,armSteering,worldPalmMetrics,metricHandPoints} from './tracking-core.js?v=0.3.5.2';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,armPoseSignal,poseSteering,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.3.5.2';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -312,12 +312,12 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.3.5.1',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.3.5.2',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
-   poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),40000);
+   poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
     if(!activeCamera||poseWorker!==worker||generation!==poseGeneration)return;
-    if(m.type==='ready'){clearTimeout(poseLoadTimer);poseMode='worker';poseBusy=false;refreshTrackingLabel(performance.now());}
+    if(m.type==='ready'){clearTimeout(poseLoadTimer);poseMode='worker';poseBusy=false;poseLatency=m.benchmarkMs||0;refreshTrackingLabel(performance.now());}
     else if(m.type==='result'){poseBusy=false;updatePose(m.landmarks,m.world,m.timestamp,m.latency);}
     else if(m.type==='error')fail(m.message);
    };
@@ -332,7 +332,7 @@ function boot(){
    const interval=trackingLatency>120?125:poseLatency>80?95:50;
    if(poseBusy||now-poseLastSubmit<interval)return;
    const worker=poseWorker,generation=poseGeneration;poseBusy=true;poseStarted=poseLastSubmit=now;
-   const w=Math.min(video.videoWidth||480,480),h=Math.round((video.videoHeight||360)*w/(video.videoWidth||480));
+   const w=Math.min(video.videoWidth||480,poseLatency>100?320:480),h=Math.round((video.videoHeight||360)*w/(video.videoWidth||480));
    createImageBitmap(video,{resizeWidth:w,resizeHeight:h,resizeQuality:'low'}).catch(()=>createImageBitmap(video)).then(bitmap=>{
     if(!activeCamera||generation!==poseGeneration||worker!==poseWorker){bitmap.close();return;}
     worker.postMessage({type:'frame',timestamp:now,bitmap},[bitmap]);
@@ -358,7 +358,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.3.5.1',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.3.5.2',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;

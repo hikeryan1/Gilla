@@ -3,20 +3,20 @@
 <script>
 (async()=>{
  const result=document.getElementById('result'),detail=document.getElementById('detail');
- let worker,timer,delegate;
+ let worker,timer,delegate,benchmark;
  const finish=(label,message)=>{clearTimeout(timer);result.textContent=label;detail.textContent=message;worker?.terminate();};
  try{
-  worker=new Worker('../pose-worker.js?v=0.3.5.1');
-  timer=setTimeout(()=>finish('Timeout','The game uses a compatibility fallback.'),65000);
+  worker=new Worker('../pose-worker.js?v=0.3.5.2');
+  timer=setTimeout(()=>finish('Timeout','The game uses a compatibility fallback.'),80000);
   worker.onerror=e=>finish('Worker error',e.message);
   worker.onmessage=async({data:m})=>{
    if(m.type==='error'){finish('Model error',m.message);return;}
    if(m.type==='ready'){
-    delegate=m.delegate;result.textContent='Model loaded, testing…';
+    delegate=m.delegate;benchmark=m.benchmark;result.textContent='Model loaded, testing…';
     const c=document.createElement('canvas');c.width=320;c.height=240;c.getContext('2d').fillRect(0,0,320,240);
     try{const bitmap=await createImageBitmap(c);worker.postMessage({type:'frame',timestamp:performance.now(),bitmap},[bitmap]);}catch(e){finish('Frame error',String(e));}
    }
-   if(m.type==='result')finish('PASS: body AI processed a synthetic frame',delegate+' · '+Math.round(m.latency)+' ms · '+m.landmarks.length+' landmarks (0 expected on blank frame)');
+   if(m.type==='result')finish('PASS: body AI processed a synthetic frame',delegate+' · benchmark '+JSON.stringify(benchmark)+' · '+Math.round(m.latency)+' ms · '+m.landmarks.length+' landmarks (0 expected on blank frame)');
   };
   worker.postMessage({type:'init'});
  }catch(e){finish('Worker unavailable',String(e));}

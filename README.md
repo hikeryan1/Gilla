@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.3.5.1)
+# Yellow Room — Motion Lab (prototype 0.3.5.2)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -26,7 +26,7 @@ Camera: select Start with camera, allow camera permission, face forward, and kee
 
 ## Limitations / next test
 
-A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; the separate Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. The body worker adapts its frame rate and can fall back to a main-thread model if needed. The green preview skeleton shows visible body joints; legs and feet are tracked when in frame, but are not yet used for avatar locomotion. Anatomical wrist anchors help prevent handedness swaps. Torso center and foreshortening-adjusted shoulder span adapt during movement, while deliberate steering does not reset neutral. Shoulder/elbow retargeting, gesture gating, bounded prediction and confidence-aware recovery keep visible arms stable. Finger tracking is still required for reliable grabs and claps; when it is missing the body model can preserve approximate arm positioning. No hidden joints are treated as reliable inputs. Device performance and monocular occlusion remain limiting factors; physical webcam testing on iPad and PC is needed.
+A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; the separate Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. The body worker benchmarks GPU versus CPU when necessary, adapts input resolution and frame rate and can fall back to a main-thread model if needed. The green preview skeleton shows visible body joints; legs and feet are tracked when in frame, but are not yet used for avatar locomotion. Anatomical wrist anchors help prevent handedness swaps. Torso center and foreshortening-adjusted shoulder span adapt during movement, while deliberate steering does not reset neutral. Shoulder/elbow retargeting, gesture gating, bounded prediction and confidence-aware recovery keep visible arms stable. Finger tracking is still required for reliable grabs and claps; when it is missing the body model can preserve approximate arm positioning. No hidden joints are treated as reliable inputs. Device performance and monocular occlusion remain limiting factors; physical webcam testing on iPad and PC is needed.
 
 ## Third-party libraries
 

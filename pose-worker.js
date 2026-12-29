@@ -5,16 +5,31 @@ let model=null;
 async function initialize(){
  const {FilesetResolver,PoseLandmarker}=await import(VISION+'vision_bundle.mjs');
  const files=await FilesetResolver.forVisionTasks(VISION+'wasm');
- let lastError;
- for(const delegate of ['GPU','CPU']){
+ const benchmark={};
+ async function warm(delegate){
+  const instance=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.43,minTrackingConfidence:.45,outputSegmentationMasks:false});
   try{
-   model=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.43,minTrackingConfidence:.45,outputSegmentationMasks:false});
    const c=new OffscreenCanvas(320,240),ctx=c.getContext('2d');ctx.fillStyle='#888';ctx.fillRect(0,0,320,240);const bitmap=c.transferToImageBitmap();
-   try{model.detectForVideo(bitmap,1);}finally{bitmap.close();}
-   self.postMessage({type:'ready',delegate});return;
-  }catch(e){lastError=e;try{model?.close();}catch{}model=null;}
+   let ms;
+   try{
+    instance.detectForVideo(bitmap,1);
+    const start=performance.now();instance.detectForVideo(bitmap,2);ms=performance.now()-start;
+   }finally{bitmap.close();}
+   benchmark[delegate]=Math.round(ms);return {instance,ms,delegate};
+  }catch(e){instance.close();throw e;}
  }
- throw lastError;
+ let choice;
+ try{choice=await warm('GPU');}catch(e){choice=await warm('CPU');}
+ if(choice.delegate==='GPU'&&choice.ms>110){
+  const gpuMs=choice.ms;choice.instance.close();choice=null;
+  try{
+   const cpu=await warm('CPU');
+   if(cpu.ms<=gpuMs*1.15)choice=cpu;
+   else{cpu.instance.close();choice=await warm('GPU');}
+  }catch(e){choice=await warm('GPU');}
+ }
+ model=choice.instance;
+ self.postMessage({type:'ready',delegate:choice.delegate,benchmarkMs:Math.round(choice.ms),benchmark});
 }
 self.onmessage=async({data:m})=>{
  if(m.type==='init'){try{await initialize();}catch(e){self.postMessage({type:'error',message:String(e?.message||e)});}return;}
