@@ -61,19 +61,71 @@ export function strokeSpeed(previous,current,dt){
 
 export function adaptivePoint(old,next,dt){
   const distance=Math.hypot(next.x-old.x,next.y-old.y,next.z-old.z);
-  if(distance<.014)return {...old};
+  if(distance<.006)return {...old};
   const speed=distance/Math.max(dt,.025);
-  const rate=clamp(6+speed*2.8,6,22);
+  const rate=clamp(15+speed*7,15,58);
   return {
     x:damp(old.x,next.x,dt,rate),
     y:damp(old.y,next.y,dt,rate),
-    z:damp(old.z,next.z,dt,Math.max(4,rate*.68))
+    z:damp(old.z,next.z,dt,Math.max(10,rate*.80))
   };
 }
 
 export function stableGrip(state,raw,now){
   if(raw!==state.candidate){state.candidate=raw;state.since=now;state.samples=1;}
   else state.samples++;
-  if(state.samples>=2 && now-state.since>=35)state.value=state.candidate;
+  if(state.samples>=2 && now-state.since>=16)state.value=state.candidate;
   return state.value;
+}
+
+
+// A short, bounded forward estimate compensates for frame capture/inference latency.
+// Prediction drops away when the last observation becomes stale.
+export function predictPoint(point,velocity,seconds,maxOffset=.13){
+ const h=clamp(seconds,0,.075);
+ const v={x:velocity.x*h,y:velocity.y*h,z:velocity.z*h};
+ const length=Math.hypot(v.x,v.y,v.z),k=length>maxOffset?maxOffset/length:1;
+ return {x:point.x+v.x*k,y:point.y+v.y*k,z:point.z+v.z*k};
+}
+export function createClapState(){
+ return {armed:false,lastPair:null,lastClap:-Infinity,nearTime:-Infinity,approachUntil:-Infinity,count:0};
+}
+export function clapPalm(l,aspect=4/3,open=true,depth=null){
+ if(!l||l.length!==21)return null;
+ const indices=[0,5,9,13,17];let x=0,y=0;
+ for(const i of indices){x+=l[i].x;y+=l[i].y;}
+ const size=palmSize(l,aspect);
+ if(!Number.isFinite(size)||size<.005)return null;
+ return {x:x/indices.length,y:y/indices.length,size,open,depth};
+}
+export function updateClap(state,left,right,now,aspect=4/3){
+ let clapped=false,estimated=false,contact=false;
+ const emit=(guess)=>{
+  if(state.armed&&now-state.lastClap>215){
+   state.armed=false;state.lastClap=now;state.count++;clapped=true;estimated=guess;
+  }
+ };
+ if(left&&right){
+  const avg=Math.max(.025,(left.size+right.size)/2);
+  const distance=Math.hypot((left.x-right.x)*aspect,left.y-right.y)/avg;
+  const compatibleDepth=left.depth==null||right.depth==null||Math.abs(left.depth-right.depth)<.85;
+  const open=left.open&&right.open;
+  const previous=state.lastPair;
+  const dt=previous?Math.max(.012,(now-previous.time)/1000):0;
+  const closing=previous&&dt<.28?(previous.distance-distance)/dt:0;
+  if(distance>2.15&&open&&compatibleDepth){state.armed=true;state.nearTime=-Infinity;state.approachUntil=-Infinity;}
+  if(state.armed&&open&&compatibleDepth&&distance<2.1&&closing>1.3)state.approachUntil=now+260;
+  if(state.armed&&open&&compatibleDepth&&distance<1.70&&now<state.approachUntil)state.nearTime=now;
+  contact=compatibleDepth&&distance<1.1;
+  if(contact&&open&&(now<state.approachUntil||previous&&previous.distance>1.1&&dt<.25))emit(false);
+  state.lastPair={distance,time:now,open,compatibleDepth,closing};
+ }else{
+  // Both palms were converging and almost touching; overlap can hide one or both.
+  const p=state.lastPair;
+  if(state.armed&&p&&p.open&&p.compatibleDepth&&p.distance<1.7&&now-p.time<=160&&now-state.nearTime<=190&&now<state.approachUntil){
+   emit(true);contact=true;
+  }
+  if(p&&now-p.time>260){state.armed=false;state.lastPair=null;}
+ }
+ return {clapped,estimated,contact,count:state.count};
 }
