@@ -36,3 +36,7 @@ test('extended side, forward and bent arm positions preserve actual bone directi
   else assert.ok(rig.wrist.x>1);
  }
 });
+test('clear straight screen silhouette suppresses a moderate erroneous depth bend',()=>{
+ const image=[p(0,0),p(.25,0),p(.50,0)],world=[p(0,0,0),p(.25,0,.11),p(.50,0,0)];
+ const d=armDirections(world,image);assert.equal(d.straight,true);assert.deepEqual(d.upper,d.lower);
+});

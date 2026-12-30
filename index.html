@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Yellow Room — Motion Lab</title>
-<link rel="stylesheet" href="./style.css?v=0.5.4"/>
+<link rel="stylesheet" href="./style.css?v=0.5.5"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">MOTION LAB · V0.5.4</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show hips &amp; knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">MOTION LAB · V0.5.5</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show hips &amp; knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -26,10 +26,10 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.5.4</div>
+  <div class="eyebrow">PROTOTYPE 0.5.5</div>
   <h1>Yellow Room.</h1>
   <p>Test virtual hands, movement and physics in a room built for experimentation.</p>
-  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Face the camera and keep your head through knees visible, including both hips and knees. Keep your feet still briefly for automatic calibration. Use small, comfortable motions while looking at your screen.</small></div></div>
+  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Face the camera and keep your shoulders, hands, hips and knees visible (head optional). Keep your feet still briefly for automatic calibration. Use small, comfortable motions while looking at your screen.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for an object, make a fist to grab, and open your hand to release. Gently bring both palms together to test clapping.</small></div></div>
   <div class="instruction"><span>03</span><div><b>Move with small gestures</b><small>With the other hand relaxed, touch thumb and index finger to make a circle, then drag to look. Open it to stop. Walking uses alternating leg lifts instead of hand gestures. Start with your feet still, then make small steps in place with clear space around you.</small></div></div>
   <button id="startPair" class="primary">Connect iPhone tracker</button>
@@ -48,6 +48,7 @@
   <label class="option"><input id="clapEnabled" type="checkbox" checked> Recognize claps separately</label>
   <label class="option"><input id="dragLook" type="checkbox" checked> Circle-and-drag camera steering</label>
   <label>Turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.15"></label>
+  <label>Walking distance <input id="strideScale" type="range" min="0.5" max="2" step="0.1" value="1"></label>
   <label>Sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
@@ -61,11 +62,12 @@
   <p>Enter this private code on the phone:</p>
   <div id="pairCode" class="pair-code">—</div>
   <button id="copyPair" class="secondary">Copy pairing link</button>
+  <button id="approvePair" class="primary" hidden>Approve phone</button>
   <p id="pairStatus" role="status">Starting…</p>
   <p class="privacy">The connection uses a public signaling service to find the other device. Only motion coordinates are sent between devices; no camera video is shared. Pair only your own devices.</p>
   <button id="cancelPair" class="secondary">Cancel</button>
  </div>
 </section>
-<script type="module" src="./game.js?v=0.5.4"></script>
+<script type="module" src="./game.js?v=0.5.5"></script>
 </body>
 </html>

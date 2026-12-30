@@ -1,7 +1,7 @@
-import {measuredArmTriangle} from './arm-rig-core.js?v=0.5.4';
+import {measuredArmTriangle} from './arm-rig-core.js?v=0.5.5';
 // Body landmarks use MediaPipe's anatomical indices, not screen order.
 // The front-camera image is NOT mirrored until display/retargeting.
-import {clamp,damp,deadzone} from './tracking-core.js?v=0.5.4';
+import {clamp,damp,deadzone} from './tracking-core.js?v=0.5.5';
 export const BODY_CONNECTIONS=[[0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],[12,14],[14,16],[16,18],[16,20],[16,22],[18,20],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[29,31],[27,31],[24,26],[26,28],[28,30],[30,32],[28,32]];
 export const ARM_IDS=[[11,13,15],[12,14,16]];
 export const confidence=p=>p&&Number.isFinite(p.x+p.y+p.z)?Math.min(p.visibility??1,p.presence??1):0;
@@ -99,7 +99,7 @@ export function bodyArm(s,i,now,sensitivity=1){
  const [shoulder,elbow,wrist]=p.map((v,j)=>mapBodyPoint(s.frame,v,s.world[ids[j]],sensitivity));
  // Shoulders belong closer to the avatar camera; elbows/wrists use the actual pose.
  shoulder.z=-.20;elbow.z=clamp(elbow.z+.20,-1.9,-.22);wrist.z=clamp(wrist.z,-2.5,-.53);
- return {shoulder,elbow,wrist,triangle:measuredArmTriangle(p,ids.map(id=>s.world[id]),s.frame.aspect),screenWrist:p[2],time:Math.min(...ids.map(id=>s.seen[id])),fresh:ids.every(id=>now-s.seen[id]<420)};
+ return {shoulder,elbow,wrist,triangle:measuredArmTriangle(p,ids.map(id=>s.world[id]),s.frame.aspect),imageTriangle:measuredArmTriangle(p,null,s.frame.aspect),screenWrist:p[2],time:Math.min(...ids.map(id=>s.seen[id])),fresh:ids.every(id=>now-s.seen[id]<420)};
 }
 // Pair detailed hand detections with anatomical pose wrists. Avoid screen-side swaps when crossed.
 export function poseHandSlots(landmarks,s,now,aspect=4/3){

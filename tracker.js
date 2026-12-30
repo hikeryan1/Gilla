@@ -1,7 +1,7 @@
-import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.5.4';
-import {openLink} from './pair-link.js?v=0.5.4';
-import {visibleLegJoints} from './leg-core.js?v=0.5.4';
-import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.4';
+import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.5.5';
+import {openLink} from './pair-link.js?v=0.5.5';
+import {visibleLegJoints} from './leg-core.js?v=0.5.5';
+import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.5';
 const $=id=>document.getElementById(id),video=$('video');
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const ASSETS='https://storage.googleapis.com/mediapipe-models/';
@@ -11,12 +11,12 @@ let link=null,stream=null,version=0,running=false,starting=false,wake=null,heart
 const engines=['hand','pose'].map(kind=>({kind,worker:null,model:null,legacy:false,state:'off',busy:false,since:0,due:0,seq:0,count:0,rate:0,last:0,timer:null}));
 const status=s=>$('status').textContent=s;
 const active=token=>running&&token===version;
-function controls(){const busy=!!link;$('connect').disabled=busy;$('code').disabled=busy;$('start').disabled=!link?.connected||running||starting;$('stop').disabled=!busy;}
+function controls(){const busy=!!link;$('connect').disabled=busy;$('code').disabled=busy;$('start').disabled=!link?.connected||running||starting;$('stop').disabled=!busy;$('lens').disabled=running||starting;$('previewToggle').hidden=!running;}
 const code=new URL(location.href).searchParams.get('code');if(validCode(code))$('code').value=normalizeCode(code);
 function closeEngine(e){clearTimeout(e.timer);e.worker?.terminate();e.worker=null;try{Promise.resolve(e.model?.close()).catch(()=>{});}catch{}e.model=null;e.legacy=false;e.busy=false;e.state='off';e.count=e.rate=e.last=e.seq=e.legs=0;e.due=0;e.region=null;e.canvas=null;}
 function stopCapture(){
  ++version;distance=createDistanceState();running=starting=false;mainBusy=false;for(const e of engines)closeEngine(e);
- stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;
+ stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;video.classList.remove('preview-off');
  clearInterval(heartbeat);heartbeat=null;wake?.release().catch(()=>{});wake=null;
  $('stats').textContent='Camera off';controls();
 }
@@ -24,7 +24,7 @@ function disconnect(message='Disconnected. Enter a room code to reconnect.'){
  if(link?.connected)link.send({v:PROTOCOL,t:'stop'});const old=link;link=null;old?.close();stopCapture();status(message);controls();
 }
 $('connect').onclick=()=>{
- const c=normalizeCode($('code').value);if(!validCode(c)){status('Check the 12-character code displayed on the iPad.');return;}
+ const c=normalizeCode($('code').value);if(!validCode(c)){status('Check the 6-character code displayed on the iPad.');return;}
  let session;
  session=openLink({code:c,onState:(state,message)=>{
   if(link!==session)return;
@@ -33,7 +33,7 @@ $('connect').onclick=()=>{
  }});
  link=session;controls();void session.start();
 };
-$('stop').onclick=()=>disconnect();
+$('stop').onclick=()=>disconnect();$('previewToggle').onclick=()=>{const off=video.classList.toggle('preview-off');$('previewToggle').textContent=off?'Show preview':'Hide preview';};
 async function requestWake(){try{if(running&&document.visibilityState==='visible'&&navigator.wakeLock&&!wake){const w=await navigator.wakeLock.request('screen');if(!running){await w.release();return;}wake=w;w.addEventListener('release',()=>{if(wake===w)wake=null;});}}catch{}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){disconnect('Tracker paused because this page was hidden. Pair again to resume.');}else void requestWake();});
 addEventListener('pagehide',()=>disconnect());
@@ -87,7 +87,7 @@ function startEngine(e,token){
  e.state='loading';
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void fallback(e,token);return;}
  try{
-  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.4',import.meta.url));e.worker=w;
+  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.5',import.meta.url));e.worker=w;
   const fail=()=>{if(active(token)&&e.worker===w)void fallback(e,token);};
   e.timer=setTimeout(fail,60000);
   w.onerror=fail;w.onmessage=({data:m})=>{
@@ -152,12 +152,25 @@ $('start').onclick=async()=>{
  if(!link?.connected||running||starting)return;starting=true;const token=++version;controls();status('Requesting camera permission…');
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera access needs HTTPS and permission.');
-  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:60}}});
+  const facing=$('lens').value;
+  const constraints={facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440},aspectRatio:{ideal:4/3},frameRate:{ideal:30,max:60}};
+  if(navigator.mediaDevices.getSupportedConstraints?.().resizeMode)constraints.resizeMode={ideal:'none'};
+  let s=await navigator.mediaDevices.getUserMedia({audio:false,video:constraints});
+  // A distinct ultra-wide camera is exposed only on some browser/device combinations.
+  if(facing==='environment'&&token===version){
+   try{const devices=await navigator.mediaDevices.enumerateDevices();const wide=devices.find(d=>d.kind==='videoinput'&&/ultra.?wide|0[.,]5x/i.test(d.label));
+    if(wide&&wide.deviceId!==s.getVideoTracks()[0].getSettings?.().deviceId){
+     s.getTracks().forEach(t=>t.stop());
+     try{s=await navigator.mediaDevices.getUserMedia({audio:false,video:{...constraints,deviceId:{exact:wide.deviceId}}});}
+     catch{s=await navigator.mediaDevices.getUserMedia({audio:false,video:constraints});}
+    }
+   }catch(err){if(!s.getVideoTracks().some(t=>t.readyState==='live'))throw err;}
+  }
   if(token!==version||!link?.connected){s.getTracks().forEach(t=>t.stop());return;}
   stream=s;const track=s.getVideoTracks()[0];
   try{const z=track.getCapabilities?.().zoom;if(z&&Number.isFinite(z.min))await track.applyConstraints({advanced:[{zoom:z.min}]});}catch{}
   if(token!==version)return;
-  video.srcObject=s;video.hidden=false;await video.play();if(token!==version)return;
+  video.srcObject=s;video.hidden=false;$('previewToggle').textContent='Hide preview';await video.play();if(token!==version)return;
   running=true;starting=false;controls();lastFrame=-1;lastStats=0;
   track.onended=()=>{if(active(token))disconnect('Camera ended. Pair again to restart.');};
   link.send({v:PROTOCOL,t:'camera',w:video.videoWidth,h:video.videoHeight});

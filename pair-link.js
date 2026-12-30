@@ -1,4 +1,4 @@
-import {PROTOCOL,roomId,normalizeCode,roomCode} from './pair-core.js?v=0.5.4';
+import {PROTOCOL,roomId,normalizeCode,roomCode} from './pair-core.js?v=0.5.5';
 let library;
 function loadPeer(){
  if(window.Peer)return Promise.resolve(window.Peer);
@@ -13,7 +13,7 @@ function loadPeer(){
  return library;
 }
 export function openLink({host=false,code=host?roomCode():'',onState=()=>{},onData=()=>{}}={}){
- code=normalizeCode(code);const id=roomId(code);let peer=null,conn=null,closed=false,connected=false,timeout=null;
+ code=normalizeCode(code);const id=roomId(code);let peer=null,conn=null,closed=false,connected=false,opened=false,timeout=null;
  const notify=(state,message)=>{if(!closed)onState(state,message);};
  const clear=()=>{clearTimeout(timeout);timeout=null;};
  function fail(message){if(closed)return;clear();connected=false;notify('error',message);close();}
@@ -22,10 +22,16 @@ export function openLink({host=false,code=host?roomCode():'',onState=()=>{},onDa
   conn=c;clear();timeout=setTimeout(()=>fail('Device connection timed out. Check both devices are online and try a new code.'),25000);
   c.on('open',()=>{
    if(closed||conn!==c)return;
-   clear();connected=true;notify('connected',host?'Phone connected':'iPad connected');
-   if(!host)c.send({v:PROTOCOL,t:'hello'});
+   clear();opened=true;
+   timeout=setTimeout(()=>fail('Pairing approval timed out. Generate a new code.'),45000);
+   if(host)notify('approval','Phone requests connection. Approve only your own phone.');
+   else notify('approval','Waiting for approval on the iPad…');
   });
-  c.on('data',m=>{if(!closed&&conn===c&&connected)onData(m);});
+  c.on('data',m=>{
+   if(closed||conn!==c||!opened)return;
+   if(!host&&!connected&&m?.v===PROTOCOL&&m.t==='approved'){clear();connected=true;notify('connected','iPad connected');return;}
+   if(connected)onData(m);
+  });
   c.on('close',()=>{if(!closed&&conn===c)fail('Other device disconnected. Pair again.');});
   c.on('error',e=>{if(!closed&&conn===c)fail(e.message||'Device connection failed.');});
  }
@@ -43,10 +49,10 @@ export function openLink({host=false,code=host?roomCode():'',onState=()=>{},onDa
    });
    peer.on('open',()=>{
     if(closed)return;clear();
-    if(host)notify('waiting','Ready. Enter this code on the iPhone.');
+    if(host){notify('waiting','Ready. Enter this code on the iPhone.');timeout=setTimeout(()=>fail('Code expired. Generate a new code.'),180000);}
     else attach(peer.connect(id,{reliable:true,serialization:'json',metadata:{v:PROTOCOL,code}}));
    });
   }catch(e){fail(e.message||'Unable to connect.');}
  }
- return {code,start,close,get connected(){return connected;},send(m){if(!connected||!conn?.open)return false;try{if(['hand','pose'].includes(m?.t)&&(conn.dataChannel?.bufferedAmount||0)>12000)return false;conn.send(m);return true;}catch{return false;}}};
+ return {code,start,close,approve(){if(!host||closed||!opened||connected||!conn?.open)return false;try{conn.send({v:PROTOCOL,t:'approved'});clear();connected=true;notify('connected','Phone connected');return true;}catch{fail('Approval failed. Pair again.');return false;}},get connected(){return connected;},send(m){if(!connected||!conn?.open)return false;try{if(['hand','pose'].includes(m?.t)&&(conn.dataChannel?.bufferedAmount||0)>12000)return false;conn.send(m);return true;}catch{return false;}}};
 }

@@ -41,12 +41,18 @@ export function retargetElbow(source,shoulder,wrist){
 
 // Convert measured bone directions to stable-length avatar segments.
 // Unlike a screen-space target, a raised wrist may go outside the view.
-export function armDirections(source){
+export function armDirections(source,image){
  if(source?.length!==3||!source.every(good))return null;
  const a=sub(source[1],source[0]),b=sub(source[2],source[1]);
  if(len(a)<.001||len(b)<.001)return null;
  let upper=unit(a),lower=unit(b);
- const straight=dot(upper,lower)>.965;
+ // If camera-plane evidence is strongly straight and metric depth is
+ // only mildly bent, do not let uncertain monocular depth invent a curve.
+ const ia=image?.length===3?sub(image[1],image[0]):null,ib=image?.length===3?sub(image[2],image[1]):null;
+ const flat=q=>V(q.x,q.y,0);
+ const screenStraight=ia&&ib&&len(flat(ia))>.012&&len(flat(ib))>.012&&dot(unit(flat(ia)),unit(flat(ib)))>.985&&len(flat(ia))/len(flat(ib))>.53&&len(flat(ia))/len(flat(ib))<1.9;
+ const straight=dot(upper,lower)>.94||screenStraight&&dot(upper,lower)>.22;
+ if(straight&&screenStraight){const chord=unit(sub(source[2],source[0])),screen=unit(flat(add(ia,ib))),lateral=Math.hypot(chord.x,chord.y);upper=unit(V(screen.x*lateral,screen.y*lateral,chord.z));lower={...upper};}
  if(straight){upper=unit(add(upper,lower));lower={...upper};}
  return {upper,lower,straight};
 }

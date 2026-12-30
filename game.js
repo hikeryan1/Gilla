@@ -1,13 +1,13 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.4';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.4';
-import {createLegWalk,resetLegWalk,updateLegWalk,consumeLegDistance,legWalkLabel} from './leg-core.js?v=0.5.4';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.4';
-import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.4';
-import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.4';
-import {openLink} from './pair-link.js?v=0.5.4';
-import {decode,PROTOCOL} from './pair-core.js?v=0.5.4';
-import {armDirections,articulatedArm} from './arm-rig-core.js?v=0.5.4';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.5';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.5';
+import {createLegWalk,resetLegWalk,updateLegWalk,consumeLegDistance,legWalkLabel} from './leg-core.js?v=0.5.5';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.5';
+import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.5';
+import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.5';
+import {openLink} from './pair-link.js?v=0.5.5';
+import {decode,PROTOCOL} from './pair-core.js?v=0.5.5';
+import {armDirections,articulatedArm} from './arm-rig-core.js?v=0.5.5';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -343,7 +343,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.5.4',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.5.5',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -390,7 +390,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.5.4',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.5.5',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -436,7 +436,7 @@ function boot(){
    try{const zoom=track.getCapabilities?.().zoom;if(zoom&&Number.isFinite(zoom.min)){await track.applyConstraints({advanced:[{zoom:zoom.min}]});const actual=track.getSettings?.().zoom;wideZoom=Number.isFinite(actual)&&Math.abs(actual-zoom.min)<.02;}}catch(err){console.info('Camera zoom not exposed:',err);}
    video.srcObject=stream;await video.play();
    $('cameraFrame').style.aspectRatio=video.videoWidth&&video.videoHeight?video.videoWidth+' / '+video.videoHeight:'4 / 3';
-   $('tracking').hidden=false;$('tracking').classList.remove('compact');$('previewSize').textContent='Smaller';$('previewSize').setAttribute('aria-pressed','false');
+   $('tracking').hidden=false;$('tracking').classList.add('compact');$('previewSize').textContent='Larger';$('previewSize').setAttribute('aria-pressed','true');
    $('calibrationStatus').textContent='Waiting for hands';$('calibrationStatus').dataset.state='waiting';status('Loading and warming up fast background AI…');
    try{await startFastWorker();}
    catch(err){console.warn('Background worker fallback:',err);closeHandWorker();status('Loading compatibility AI…');try{await startLegacy();}catch(e){console.warn('Finger tracking unavailable; body tracking will still start',e);if(handsModel){try{await handsModel.close();}catch{}handsModel=null;}trackerName='Body AI';}}
@@ -524,7 +524,7 @@ function boot(){
   activeCamera=true;remote=true;remotePaused=true;remoteLast=-Infinity;remoteSeq={};mode='camera';started=true;
   trackerName='iPhone AI';poseMode='remote';frameCount=0;trackingHz=trackingLatency=0;lastHandPacket=-Infinity;lastLabel=0;poseLatency=0;lastRange=FULL_FRAME;manualGrip=false;
   $('intro').hidden=true;$('pairPanel').hidden=true;$('tracking').hidden=false;
-  $('trackingTitle').textContent='iPhone motion preview';$('cameraFrame').classList.add('remote-preview');$('cameraFrame').style.aspectRatio='4 / 3';
+  $('tracking').classList.add('compact');$('previewSize').textContent='Larger';$('previewSize').setAttribute('aria-pressed','true');$('trackingTitle').textContent='Motion preview';$('cameraFrame').classList.add('remote-preview');$('cameraFrame').style.aspectRatio='4 / 3';
   $('pairBtn').textContent='Disconnect phone';$('cameraBtn').textContent='Stop tracker';$('calibrateBtn').disabled=false;$('walkStatus').hidden=false;
   $('clapCount').hidden=!$('clapEnabled').checked;$('clapCount').textContent='Claps: 0';walk.count=0;cameraQuality(false);
   pauseRemote('iPhone connected · start camera on phone');
@@ -551,12 +551,12 @@ function boot(){
   if(remote){cancelPair();return;}
   if(activeCamera)stopCamera();
   if(pairLink)cancelPair();
-  keys.clear();$('pairPanel').hidden=false;$('pairStatus').textContent='Opening connection…';
+  keys.clear();$('approvePair').hidden=true;$('pairPanel').hidden=false;$('pairStatus').textContent='Opening connection…';
   let session;
   try{
    session=openLink({host:true,onState:(state,message)=>{
     if(pairLink!==session)return;
-    $('pairStatus').textContent=message;
+    $('pairStatus').textContent=message;$('approvePair').hidden=state!=='approval';
     if(state==='connected'){startRemote();}
     else if(state==='error'){
      if(remote){stopCamera();status(message);prompt('Connect the phone again to resume motion.');}
@@ -564,14 +564,14 @@ function boot(){
     }
    },onData:remoteData});
    pairLink=session;
-   $('pairCode').textContent=session.code.match(/.{1,4}/g).join(' ');
+   $('pairCode').textContent=session.code;
    const url=new URL('./tracker.html',location.href);url.searchParams.set('code',session.code);
    $('trackerLink').href=url.href;$('copyPair').disabled=false;
    $('copyPair').onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$('pairStatus').textContent='Link copied. Open it on your iPhone.';}catch{$('pairStatus').textContent='Open tracker.html on your iPhone and enter the code above.';}};
    void session.start();
   }catch(e){$('pairStatus').textContent=e.message||'Could not create pairing room.';}
  }
- $('startPair').onclick=openPair;$('pairBtn').onclick=openPair;$('cancelPair').onclick=cancelPair;
+ $('approvePair').onclick=()=>pairLink?.approve();$('startPair').onclick=openPair;$('pairBtn').onclick=openPair;$('cancelPair').onclick=cancelPair;
   function keyboardStart(){if(startingCamera)return;started=true;$('intro').hidden=true;status('Keyboard / touch mode');prompt('Look at an object and press F to grab it.');}
  $('startCamera').onclick=enableCamera;$('startKeyboard').onclick=keyboardStart;
  $('cameraBtn').onclick=()=>{if(activeCamera){stopCamera();status('Keyboard / touch mode');prompt('Camera is off. Press F to grab.');}else enableCamera();};
@@ -615,7 +615,7 @@ function boot(){
   if(dir.lengthSq()>0)dir.normalize().multiplyScalar(3.2);
   // Consume only distance earned by observed upward knee motion.
   // Keyboard inertia is independent: leg tracking cannot leave residual velocity.
-  const legDistance=activeCamera&&$('gestureMove').checked?consumeLegDistance(walk,now,dt):0;
+  const legDistance=activeCamera&&$('gestureMove').checked?consumeLegDistance(walk,now,dt,Number($('strideScale').value)):0;
   dir.clampLength(0,3.2);
   player.vel.lerp(dir,1-Math.exp(-dt*(activeCamera?38:9)));
   const motion=player.vel.clone().multiplyScalar(dt);
@@ -656,7 +656,7 @@ function boot(){
   if(activeCamera&&fresh&&age<130){
    renderTarget=predictPoint(h.target,h.measureVel,Math.min(.060,Math.max(0,(now-h.sampleTime)/1000)),h.held?.065:.10);
   }
-  const fallbackShoulder=V(h.side*.37,-.50,-.58),directions=arm&&now-arm.time<320?armDirections(arm.triangle):null;
+  const fallbackShoulder=V(h.side*.37,-.50,-.58),directions=arm&&now-arm.time<320?armDirections(arm.triangle,arm.imageTriangle):null;
   let rig=null;
   const shoulderTarget=fallbackShoulder.clone();
   if(directions){

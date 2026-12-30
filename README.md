@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.5.4)
+# Yellow Room — Motion Lab (prototype 0.5.5)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -41,14 +41,16 @@ Run `node --test tests/*.test.mjs` for tracking, pairing, gesture and leg-locomo
 
 1. On the iPad, open the game and choose **Connect iPhone tracker**.
 2. On the iPhone, open `tracker.html` on the same HTTPS site. Enter the private code shown on the iPad, or open the copied pairing link.
-3. Tap **Connect to iPad**. When connected, tap **Start camera tracking** and grant camera permission on the phone. Keep the tracker page open.
+3. Tap **Connect to iPad**, then approve the connection on the iPad. When connected, tap **Start camera tracking** and grant camera permission on the phone. Keep the tracker page open.
 4. The iPad runs the game, showing a landmark-only motion preview. The phone runs the same hand and body models, with worker-first and Safari compatibility fallbacks.
 5. Disconnect on either device to stop the session. If fresh motion packets stop arriving, the iPad cancels gesture movement and safely releases objects.
 
 PeerJS 1.5.5 supplies public signaling for a WebRTC data connection. The camera itself stays on the iPhone; only quantized pose/hand coordinates, frame dimensions, sequence numbers and control messages travel. No camera feed or audio is transmitted or recorded. Internet access and a compatible normal network are required; public signaling availability and device-to-device WebRTC connectivity are not guaranteed. This is an experimental single-phone, single-player mode, not a full multi-camera motion capture system.
 
-Version 0.5.4: feet can be outside frame; movement uses alternating knee lift only. Arm rendering transfers the observed shoulder/elbow/wrist triangle to the displayed endpoints, preserving straightness and bend direction without independently clamping the elbow.
+Version 0.5.2: feet can be outside frame; movement uses alternating knee lift only. Arm rendering transfers the observed shoulder/elbow/wrist triangle to the displayed endpoints, preserving straightness and bend direction without independently clamping the elbow.
 
-Version 0.5.4: phone uses adaptive source-pixel crops for distant body and hand inference, remaps landmarks to full-frame space, and periodically searches for missing detections. Clear knee lifts start on the first high-confidence onset; marginal lifts still require confirmation. Camera and network latency remain hardware-dependent.
+Version 0.5.3: phone uses adaptive source-pixel crops for distant body and hand inference, remaps landmarks to full-frame space, and periodically searches for missing detections. Clear knee lifts start on the first high-confidence onset; marginal lifts still require confirmation. Camera and network latency remain hardware-dependent.
 
 Version 0.5.4: walking earns limited distance proportional to actual upward knee excursion, rather than a fixed-duration movement pulse; rendered arm segments follow measured directions with fixed lengths and no forced wrist viewport clamp while pose is available.
+
+Version 0.5.5: compact default preview, six-character expiring pairing code and explicit iPad approval, rear camera choice and native wide-aspect request, faster adjustable stride distance, and screen-confirmed straight arm/finger reconstruction. Head landmarks are not required; the pose model still requires a visible torso.

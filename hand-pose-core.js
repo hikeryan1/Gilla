@@ -1,7 +1,7 @@
 // Fused local hand retargeting. Screen coordinates preserve the measured
 // silhouette, metric landmarks supply depth, and calibrated segment lengths
 // limit implausible stretching. No pose or camera data leaves the browser.
-import {clamp,damp,palmSize,metricHandPoints,visibleHandPoint} from './tracking-core.js?v=0.5.4';
+import {clamp,damp,palmSize,metricHandPoints,visibleHandPoint} from './tracking-core.js?v=0.5.5';
 const PARENTS=[-1,0,1,2,3,0,5,6,7,0,9,10,11,0,13,14,15,0,17,18,19];
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const valid=p=>p&&Number.isFinite(p.x+p.y+p.z);
@@ -55,6 +55,19 @@ export function updateHandPose(state,image,world,aspect=4/3,stamp=0,contact=fals
    const k=expected*.43/length;
    fused[i]=add(fused[j],seg,k);
   }
+ }
+ // Project clearly open fingers onto their measured base-to-tip line.
+ // Preserve curled fingers and the thumb/index circle gesture.
+ for(const [base,mid,distal,tip] of [[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]]){
+  if(contact&&base===5)continue;
+  const ids=[base,mid,distal,tip],flat=p=>({x:p.x,y:p.y,z:0});
+  const lens=ids.slice(1).map((id,i)=>dist(flat(screen[id]),flat(screen[ids[i]])));
+  const total=lens.reduce((a,b)=>a+b,0),chord=dist(flat(screen[base]),flat(screen[tip]));
+  if(total<.045||chord/total<.965)continue;
+  const path=ids.slice(1).reduce((sum,id,i)=>sum+dist(fused[id],fused[ids[i]]),0),end=dist(fused[base],fused[tip]);
+  if(path<.03||end/path<.72)continue;
+  const direction=sub(fused[tip],fused[base],1/Math.max(.001,end));
+  let length=0;for(let i=1;i<4;i++){length+=lens[i-1];fused[ids[i]]=add(fused[base],direction,end*length/total);}
  }
  if(contact){
   // A detected thumb/index circle should visibly touch rather than leaving

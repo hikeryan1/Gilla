@@ -38,3 +38,9 @@ test('remapping cropped image coordinates preserves metric world data and sensor
  assert.ok(Math.abs(x.landmarks[0].x-.4)<.001);assert.ok(Math.abs(x.landmarks[0].y-.4)<.001);assert.ok(Math.abs(x.landmarks[0].z-.04)<.001);assert.equal(x.world,world);
  assert.deepEqual(restoreDetection('hand',{multiHandLandmarks:[lm],multiHandWorldLandmarks:[world]},r).multiHandLandmarks,[restorePoints(lm,r)]);
 });
+test('head outside the frame is not required for torso and leg framing',()=>{
+ const s=createDistanceState(),p=pose();for(let i=0;i<=10;i++)p[i]={x:.5,y:-.1,z:0,visibility:0};
+ assert.ok(rememberPose(s,p,100,4/3));assert.ok(s.distant);
+ const r=detectionRegion(s,'pose',120,4);assert.ok(!isFullFrame(r));
+ for(const i of [23,24,25,26])assert.ok(p[i].y>=r.y&&p[i].y<=r.y+r.h);
+});

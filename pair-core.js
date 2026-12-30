@@ -1,14 +1,14 @@
 // Transport only numeric pose/hand landmarks, never video or audio.
 export const PROTOCOL=1;
-export const PREFIX='gilla-motion-v1-';
+export const PREFIX='gilla-motion-v2-';
 export const FULL={x:0,y:0,w:1,h:1};
 const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function roomCode(random=crypto){
- const b=random.getRandomValues(new Uint8Array(12));return Array.from(b,n=>ALPHABET[n&31]).join('');
+ const b=random.getRandomValues(new Uint8Array(6));return Array.from(b,n=>ALPHABET[n&31]).join('');
 }
 export function normalizeCode(s){return String(s??'').toUpperCase().replace(/[\s-]/g,'');}
-export function validCode(s){return /^[A-HJ-NP-Z2-9]{12}$/.test(normalizeCode(s));}
-export function roomId(s){if(!validCode(s))throw Error('Enter the 12-character room code.');return PREFIX+normalizeCode(s);}
+export function validCode(s){return /^[A-HJ-NP-Z2-9]{6}$/.test(normalizeCode(s));}
+export function roomId(s){if(!validCode(s))throw Error('Enter the 6-character room code.');return PREFIX+normalizeCode(s);}
 const num=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
 const q=v=>Math.round(v*10000)/10000;
 function packPoints(points,n){

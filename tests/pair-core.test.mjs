@@ -4,7 +4,7 @@ import {roomCode,roomId,normalizeCode,validCode,packet,decode,PROTOCOL} from '..
 const points=n=>Array.from({length:n},(_,i)=>({x:i*.02,y:.4,z:-.07,visibility:.8}));
 test('room codes are high entropy, normalize safely and reject invalid characters',()=>{
  const code=roomCode({getRandomValues:b=>{b.fill(31);return b;}});
- assert.equal(code,'999999999999');assert.ok(validCode(code));assert.equal(normalizeCode('abcd efgh-jklm'),'ABCDEFGHJKLM');assert.equal(roomId(code),'gilla-motion-v1-'+code);assert.throws(()=>roomId('000000000000'));
+ assert.equal(code,'999999');assert.ok(validCode(code));assert.equal(normalizeCode('abcd efgh-jklm'),'ABCDEFGHJKLM');assert.equal(roomId(code),'gilla-motion-v2-'+code);assert.throws(()=>roomId('000000'));
 });
 test('hand transport preserves full finger and world coordinates with capture age',()=>{
  const p=packet('hand',{timestamp:950,multiHandLandmarks:[points(21)],multiHandWorldLandmarks:[points(21)],multiHandedness:[{label:'Left',score:.9}]},1,1280,960,1000);

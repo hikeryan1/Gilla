@@ -61,3 +61,8 @@ test('wrist fit preserves more lateral motion without going outside viewport',()
  assert.ok(fitted.x>original.x&&fitted.z<original.z);
  assert.deepEqual(visibleHandPoint(fitted,1.3),fitted);
 });
+test('clearly extended index has collinear rendered joints despite moderate depth jitter',()=>{
+ const s=createHandPose(),w=world();w[6].z=.008;w[7].z=-.008;
+ updateHandPose(s,image(),w,1,100);
+ const p=sampleHandPose(s,100,false);const path=dist(p[5],p[6])+dist(p[6],p[7])+dist(p[7],p[8]);assert.ok(Math.abs(path-dist(p[5],p[8]))<1e-6);
+});

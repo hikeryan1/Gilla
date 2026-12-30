@@ -102,7 +102,7 @@ test('a single high knee lift earns bounded distance without walking on hold or 
  tick(350,.04);tick(400,.06);tick(450,.08);
  const atPeak=travel;
  for(let t=500;t<=1000;t+=50)tick(t,.08);
- assert.ok(travel<=.42);assert.ok(travel-atPeak<.18);
+ assert.ok(travel<=.72);assert.ok(travel-atPeak<.32);
  const held=travel;for(let t=1050;t<1300;t+=50)tick(t,.08*(1300-t)/250);
  assert.ok(Math.abs(travel-held)<.001);assert.equal(s.count,1);
 });
@@ -113,7 +113,7 @@ test('smaller actual knee excursion moves less than a larger one',()=>{
   return dist;
  }
  const small=measured(.033),large=measured(.11);
- assert.ok(small>0);assert.ok(large>small*1.5);assert.ok(large<=.42);
+ assert.ok(small>0);assert.ok(large>small*1.5);assert.ok(large<=.72);
 });
 test('movement budget is discarded when knees return to neutral or tracking disappears',()=>{
  const s=calibrated();update(s,body({left:.08}),325);assert.ok(s.pending>0);
@@ -121,4 +121,9 @@ test('movement budget is discarded when knees return to neutral or tracking disa
  update(s,body({right:.08}),495);assert.ok(s.pending>0);
  const invalid=body();invalid[24].visibility=0;update(s,invalid,535);
  assert.equal(consumeLegDistance(s,535,1/60),0);
+});
+test('walking distance slider scales actual movement without adding extra step events',()=>{
+ const a=calibrated(),b=calibrated();for(const s of [a,b])update(s,body({left:.07}),325);
+ const normal=consumeLegDistance(a,325,1/60,1),long=consumeLegDistance(b,325,1/60,2);
+ assert.ok(normal>0);assert.ok(Math.abs(long-normal*2)<1e-8);assert.equal(a.count,b.count);
 });

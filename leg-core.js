@@ -28,10 +28,10 @@ function lose(s,visible,stamp){
 function earn(s,lift,now){
  const peak=clamp(lift,0,.60);
  if(peak<=s.peak+.006)return;
- const distance=Math.min(.42,Math.max(0,peak-.018)*1.35);
+ const distance=Math.min(.72,Math.max(0,peak-.012)*2.65);
  const delta=Math.max(0,distance-s.stepDistance);
  s.peak=peak;s.stepDistance=distance;
- if(delta>0){s.pending=Math.min(.42,s.pending+delta);s.lastProgress=now;}
+ if(delta>0){s.pending=Math.min(.72,s.pending+delta);s.lastProgress=now;}
 }
 export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
  if(!Number.isFinite(stamp)||!Number.isFinite(now)||stamp<=s.lastStamp||now-stamp>450)return false;
@@ -89,18 +89,18 @@ export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
   s.candidateSamples++;
   if(s.candidateSamples<2||stamp-s.candidateTime<12)return false;
  }
- if(now-s.lastStep<120||s.lastSide===side&&now-s.lastStep<950){s.latched=side;s.peak=1;s.stepDistance=.42;s.candidate=null;return false;}
+ if(now-s.lastStep<120||s.lastSide===side&&now-s.lastStep<950){s.latched=side;s.peak=1;s.stepDistance=.72;s.candidate=null;return false;}
  s.lastSide=side;s.lastStep=now;s.latched=side;s.candidate=null;s.candidateSamples=0;s.count++;
  s.peak=0;s.stepDistance=0;earn(s,kneeLift,now);s.phase='step';return true;
 }
 export function legWalkSpeed(s,now){
- if(!s.ready||!s.valid||now-s.lastSeen>180||now-s.lastStamp>300||now-s.lastProgress>145||s.pending<=0)return 0;
- return Math.min(4.2,s.pending*35);
+ if(!s.ready||!s.valid||now-s.lastSeen>180||now-s.lastStamp>300||now-s.lastProgress>180||s.pending<=0)return 0;
+ return Math.min(6.2,s.pending*40);
 }
-export function consumeLegDistance(s,now,dt){
+export function consumeLegDistance(s,now,dt,scale=1){
  const speed=legWalkSpeed(s,now);
  if(!speed){s.pending=0;return 0;}
- const distance=Math.min(s.pending,speed*clamp(dt,0,.06));s.pending-=distance;return distance;
+ const distance=Math.min(s.pending,speed*clamp(dt,0,.06));s.pending-=distance;return distance*clamp(scale,.5,2);
 }
 export function legWalkLabel(s,now){
  if(!s.valid||now-s.lastSeen>360||now-s.lastStamp>420)return 'Show hips & knees';

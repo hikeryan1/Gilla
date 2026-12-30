@@ -32,3 +32,12 @@
 #pairPanel{z-index:40}
 #cameraFrame.remote-preview{background:#11201e}
 #cameraFrame.remote-preview video{visibility:hidden}
+
+/* Compact by default in play; the user can enlarge for setup. */
+.tracking.compact{width:clamp(108px,15vw,160px);min-width:0;bottom:75px}
+.tracking.compact .tracking-header{padding:4px 5px;font-size:10px;gap:3px}
+.tracking.compact .tracking-header button{padding:3px 5px;font-size:9px}
+.tracking.compact .tracking-footer{padding:4px 5px;gap:2px}
+.tracking.compact #trackingLabel,.tracking.compact #bodyStatus,.tracking.compact #calibrationStatus,.tracking.compact #rangeStatus{font-size:9px;line-height:1.2}
+@media(pointer:coarse){.tracking.compact{bottom:146px}}
+@media(max-height:480px){.tracking.compact{bottom:52px}}
