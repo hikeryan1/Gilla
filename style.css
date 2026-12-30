@@ -49,3 +49,9 @@
 .travel-control{pointer-events:auto;display:grid;grid-template-columns:1fr auto;gap:3px 8px;font-size:11px;color:#f2e6ac;padding:5px 0 1px;max-width:170px}.travel-control[hidden]{display:none}.travel-control input{grid-column:1/-1;width:100%;margin:2px 0;accent-color:#f2ca51;touch-action:pan-x}.travel-control output{font-variant-numeric:tabular-nums;font-weight:700;color:#f9d65c}
 
 #deviceLookBtn[aria-pressed="true"]{background:#f9d35c;color:#28271d;border-color:#f9d35c}#recenterLookBtn{border-color:#f9d35c66}
+
+/* Movement lab: keep the room readable, with a compact virtual hop control. */
+body:has(script[src*="movement-lab"]) .touch{display:flex}
+body:has(script[src*="movement-lab"]) .touch .direction{visibility:hidden}
+body:has(script[src*="movement-lab"]) .touch .touch-grab{margin-left:auto;background:#252b20dd;border-color:#e7d086;color:#fff7dd}
+@media(pointer:coarse){body:has(script[src*="movement-lab"]) .touch .direction{visibility:visible}}
