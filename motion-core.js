@@ -1,5 +1,5 @@
 // Pure head-look and two-hand locomotion. All input is locally estimated pose data.
-import {clamp,damp,deadzone} from './tracking-core.js?v=0.5.0';
+import {clamp,damp,deadzone} from './tracking-core.js?v=0.5.1';
 const valid=p=>p&&Number.isFinite(p.x+p.y)&&(p.visibility??1)>=.42&&(p.presence??1)>=.42;
 const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
 export function headSignal(eyes,nose,aspect=4/3){

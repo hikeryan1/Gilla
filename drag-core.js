@@ -1,6 +1,6 @@
 // One-hand thumb/index circle acts as a mouse-like grab of the view.
 // Gesture classification and drag math are independent of the renderer.
-import {clamp,palmSize} from './tracking-core.js?v=0.5.0';
+import {clamp,palmSize} from './tracking-core.js?v=0.5.1';
 function circleGeometry(points,aspect,latched,metric=false){
  if(points?.length!==21||!points.every(p=>Number.isFinite(p.x+p.y)&&(!metric||Number.isFinite(p.z))))return false;
  const d=(a,b)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y,metric?a.z-b.z:0);

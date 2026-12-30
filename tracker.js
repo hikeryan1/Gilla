@@ -1,16 +1,17 @@
-import {openLink} from './pair-link.js?v=0.5.0';
-import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.0';
+import {openLink} from './pair-link.js?v=0.5.1';
+import {visibleLegJoints} from './leg-core.js?v=0.5.1';
+import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.1';
 const $=id=>document.getElementById(id),video=$('video');
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const ASSETS='https://storage.googleapis.com/mediapipe-models/';
-const HANDS='https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.5.0675469240/';
+const HANDS='https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.4675469240/';
 let link=null,stream=null,version=0,running=false,starting=false,wake=null,heartbeat=null,lastFrame=-1,lastStats=0,mainBusy=false,vision=null;
 const engines=['hand','pose'].map(kind=>({kind,worker:null,model:null,legacy:false,state:'off',busy:false,since:0,due:0,seq:0,count:0,rate:0,last:0,timer:null}));
 const status=s=>$('status').textContent=s;
 const active=token=>running&&token===version;
 function controls(){const busy=!!link;$('connect').disabled=busy;$('code').disabled=busy;$('start').disabled=!link?.connected||running||starting;$('stop').disabled=!busy;}
 const code=new URL(location.href).searchParams.get('code');if(validCode(code))$('code').value=normalizeCode(code);
-function closeEngine(e){clearTimeout(e.timer);e.worker?.terminate();e.worker=null;try{Promise.resolve(e.model?.close()).catch(()=>{});}catch{}e.model=null;e.legacy=false;e.busy=false;e.state='off';e.count=e.rate=e.last=e.seq=0;e.due=0;}
+function closeEngine(e){clearTimeout(e.timer);e.worker?.terminate();e.worker=null;try{Promise.resolve(e.model?.close()).catch(()=>{});}catch{}e.model=null;e.legacy=false;e.busy=false;e.state='off';e.count=e.rate=e.last=e.seq=e.legs=0;e.due=0;}
 function stopCapture(){
  ++version;running=starting=false;mainBusy=false;for(const e of engines)closeEngine(e);
  stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;
@@ -36,13 +37,16 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){d
 addEventListener('pagehide',()=>disconnect());
 function sendResult(e,r,token){
  if(!active(token))return;
+ if(e.kind==='pose')e.legs=visibleLegJoints(r.landmarks);
  e.count=e.kind==='hand'?(r.multiHandLandmarks?.length||0):(r.landmarks?.filter(p=>(p.visibility??1)>.4).length||0);
  const now=performance.now();if(e.last){const hz=1000/Math.max(1,now-e.last);e.rate=e.rate?e.rate*.8+hz*.2:hz;}e.last=now;
  link?.send(packet(e.kind,r,++e.seq,video.videoWidth,video.videoHeight,now));
 }
 function stats(){
  $('stats').textContent=engines.map(e=>e.kind==='hand'?'Hands '+e.count+'/2 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':''):'Body '+e.count+'/33 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':'')).join(' | ');
- if(engines.some(e=>e.state==='worker'||e.state==='compatible'))status('Tracking and sending motion to the iPad.');
+ const pose=engines.find(e=>e.kind==='pose');
+ if(pose.state==='worker'||pose.state==='compatible'){const n=performance.now()-pose.last<400?(pose.legs||0):0;$('stats').textContent+=' | Legs '+n+'/6';status(n===6?'Full leg tracking · ready for walking calibration on iPad.':'Keep both hips, knees and ankles visible. Hands alone cannot walk.');}
+ else if(engines.some(e=>e.state==='worker'||e.state==='compatible'))status('Body model is not ready yet. Walking requires leg tracking.');
  else if(engines.every(e=>e.state==='unavailable'))status('Both tracking models failed to load. Check internet access and reconnect.');
  else status('Loading hand and full-body AI…');
 }
@@ -79,7 +83,7 @@ function startEngine(e,token){
  e.state='loading';
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void fallback(e,token);return;}
  try{
-  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.0',import.meta.url));e.worker=w;
+  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.1',import.meta.url));e.worker=w;
   const fail=()=>{if(active(token)&&e.worker===w)void fallback(e,token);};
   e.timer=setTimeout(fail,60000);
   w.onerror=fail;w.onmessage=({data:m})=>{
@@ -94,7 +98,7 @@ function scanWorker(e,now,token){
  if(e.state!=='worker')return;
  if(e.busy){if(now-e.since>5000)void fallback(e,token);return;}
  if(now<e.due)return;
- const w=e.worker;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?38:60);
+ const w=e.worker;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?45:45);
  const width=Math.min(video.videoWidth,e.kind==='hand'?960:768),height=Math.max(1,Math.round(video.videoHeight*width/video.videoWidth));
  createImageBitmap(video,{resizeWidth:width,resizeHeight:height,resizeQuality:'low'}).catch(()=>createImageBitmap(video)).then(bitmap=>{
   if(!active(token)||e.worker!==w){bitmap.close();return;}
