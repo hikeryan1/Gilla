@@ -40,8 +40,13 @@ function sweep(start,delta,b){
 // pose changes without letting wrists teleport through walls.
 export function moveContact(start,target,radius,boxes){
  if(!start||!target||!Number.isFinite(start.x+start.y+start.z+target.x+target.y+target.z))return {point:target,contacts:[]};
- const p=padding(radius),bounds=boxes.map(b=>expanded(b,p));let at={...start},contacts=[];
- for(let i=0;i<5;i++){const hit=bounds.map(b=>penetration(at,b)).filter(Boolean).sort((a,b)=>a.depth-b.depth)[0];if(!hit)break;at=add(at,hit.normal,hit.depth+EPS);contacts.push({...hit,point:{...at},into:0});}
+ const p=padding(radius),bounds=[];
+ const min=vec(),max=vec();
+ for(const a of axes){min[a]=Math.min(start[a],target[a])-p[a]-.18;max[a]=Math.max(start[a],target[a])+p[a]+.18;}
+ for(const b of boxes)if(b.min.x<=max.x&&b.max.x>=min.x&&b.min.y<=max.y&&b.max.y>=min.y&&b.min.z<=max.z&&b.max.z>=min.z)bounds.push(expanded(b,p));
+ if(!bounds.length)return {point:{...target},contacts:[]};
+ let at={...start},contacts=[];
+ for(let i=0;i<5;i++){let hit=null;for(const b of bounds){const p=penetration(at,b);if(p&&(!hit||p.depth<hit.depth))hit=p;}if(!hit)break;at=add(at,hit.normal,hit.depth+EPS);contacts.push({...hit,point:{...at},into:0});}
  let remaining=sub(target,at);
  for(let i=0;i<4&&length(remaining)>.00005;i++){
   let closest=null;

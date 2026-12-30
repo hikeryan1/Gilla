@@ -1,6 +1,6 @@
 // Two-hand front-to-back motion. All samples are locally estimated AI landmarks.
 // Positive depth is toward the player's torso (away from the front camera).
-import {clamp} from './tracking-core.js?v=0.7.1';
+import {clamp} from './tracking-core.js?v=0.7.2';
 const finite=Number.isFinite;
 const width=p=>Math.abs(p[1].x-p[0].x);
 const usable=p=>p&&finite(p.x+p.y+p.depth)&&!p.held&&!p.circle;

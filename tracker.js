@@ -1,7 +1,8 @@
-import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.7.1';
-import {openLink} from './pair-link.js?v=0.7.1';
-import {visibleLegJoints} from './leg-core.js?v=0.7.1';
-import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.7.1';
+import {inferenceLimit} from './performance-core.js?v=0.7.2';
+import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.7.2';
+import {openLink} from './pair-link.js?v=0.7.2';
+import {visibleLegJoints} from './leg-core.js?v=0.7.2';
+import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.7.2';
 const $=id=>document.getElementById(id),video=$('video');
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const ASSETS='https://storage.googleapis.com/mediapipe-models/';
@@ -13,7 +14,7 @@ const status=s=>$('status').textContent=s;
 const active=token=>running&&token===version;
 function controls(){const busy=!!link;$('connect').disabled=busy;$('code').disabled=busy;$('start').disabled=!link?.connected||running||starting;$('stop').disabled=!busy;$('lens').disabled=running||starting;$('previewToggle').hidden=!running;}
 const code=new URL(location.href).searchParams.get('code');if(validCode(code))$('code').value=normalizeCode(code);
-function closeEngine(e){clearTimeout(e.timer);e.worker?.terminate();e.worker=null;try{Promise.resolve(e.model?.close()).catch(()=>{});}catch{}e.model=null;e.legacy=false;e.busy=false;e.state='off';e.count=e.rate=e.last=e.seq=e.legs=0;e.due=0;e.region=null;e.canvas=null;}
+function closeEngine(e){clearTimeout(e.timer);e.worker?.terminate();e.worker=null;try{Promise.resolve(e.model?.close()).catch(()=>{});}catch{}e.model=null;e.legacy=false;e.busy=false;e.state='off';e.count=e.rate=e.last=e.seq=e.legs=0;e.due=0;e.region=null;e.canvas=null;e.inferenceMs=0;}
 function stopCapture(){
  ++version;distance=createDistanceState();running=starting=false;mainBusy=false;for(const e of engines)closeEngine(e);
  stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;video.classList.remove('preview-off');
@@ -42,7 +43,7 @@ function sendResult(e,r,token){
  r=restoreDetection(e.kind,r,e.region);
  if(e.kind==='pose'){e.legs=visibleLegJoints(r.landmarks);rememberPose(distance,r.landmarks,r.timestamp,video.videoWidth/(video.videoHeight||1));}
  e.count=e.kind==='hand'?(r.multiHandLandmarks?.length||0):(r.landmarks?.filter(p=>(p.visibility??1)>.4).length||0);
- const now=performance.now();if(e.last){const hz=1000/Math.max(1,now-e.last);e.rate=e.rate?e.rate*.8+hz*.2:hz;}e.last=now;
+ const now=performance.now();const lag=Math.max(0,now-r.timestamp);e.inferenceMs=e.inferenceMs?e.inferenceMs*.82+lag*.18:lag;if(e.last){const hz=1000/Math.max(1,now-e.last);e.rate=e.rate?e.rate*.8+hz*.2:hz;}e.last=now;
  link?.send(packet(e.kind,r,++e.seq,video.videoWidth,video.videoHeight,now));
 }
 function stats(){
@@ -87,7 +88,7 @@ function startEngine(e,token){
  e.state='loading';
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void fallback(e,token);return;}
  try{
-  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.7.1',import.meta.url));e.worker=w;
+  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.7.2',import.meta.url));e.worker=w;
   const fail=()=>{if(active(token)&&e.worker===w)void fallback(e,token);};
   e.timer=setTimeout(fail,60000);
   w.onerror=fail;w.onmessage=({data:m})=>{
@@ -105,7 +106,7 @@ function frameCrop(e,now){
  e.region=r.region;
  // Preserve more native pixels on distant subjects while avoiding huge
  // inference inputs. The model sees a magnified region, not fabricated detail.
- const limit=e.kind==='hand'?960:960;
+ const limit=inferenceLimit(e.kind,distance.distant,e.inferenceMs);
  const scale=Math.min(1,limit/Math.max(r.sw,r.sh));
  return {...r,width:Math.max(1,Math.round(r.sw*scale)),height:Math.max(1,Math.round(r.sh*scale))};
 }
@@ -118,7 +119,7 @@ function scanWorker(e,now,token){
  if(e.state!=='worker')return;
  if(e.busy){if(now-e.since>5000)void fallback(e,token);return;}
  if(now<e.due)return;
- const w=e.worker;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?25:18);
+ const w=e.worker;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?28:33);
  const r=frameCrop(e,now);
  createImageBitmap(video,r.sx,r.sy,r.sw,r.sh,{resizeWidth:r.width,resizeHeight:r.height,resizeQuality:'low'}).catch(()=>createImageBitmap(croppedCanvas(e,r))).then(bitmap=>{
   if(!active(token)||e.worker!==w){bitmap.close();return;}
@@ -126,7 +127,7 @@ function scanWorker(e,now,token){
  }).catch(()=>{if(active(token)&&e.worker===w)void fallback(e,token);});
 }
 async function scanMain(e,now,token){
- mainBusy=true;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?40:25);
+ mainBusy=true;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?38:40);
  try{
   const r=frameCrop(e,now),image=croppedCanvas(e,r);
   if(e.legacy)await e.model.send({image});
@@ -153,7 +154,7 @@ $('start').onclick=async()=>{
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera access needs HTTPS and permission.');
   const facing=$('lens').value;
-  const constraints={facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440},aspectRatio:{ideal:4/3},frameRate:{ideal:30,max:60}};
+  const constraints={facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440},aspectRatio:{ideal:4/3},frameRate:{ideal:30,max:30}};
   if(navigator.mediaDevices.getSupportedConstraints?.().resizeMode)constraints.resizeMode={ideal:'none'};
   let s=await navigator.mediaDevices.getUserMedia({audio:false,video:constraints});
   // A distinct ultra-wide camera is exposed only on some browser/device combinations.
