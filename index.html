@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Gilla — Motion Sandbox</title>
-<link rel="stylesheet" href="./style.css?v=0.6.2"/>
+<link rel="stylesheet" href="./style.css?v=0.7.0"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">GILLA · V0.6.2</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: show hips & knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">GILLA · V0.7.0</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: show hips & knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -26,14 +26,15 @@
   
   <button id="touchJump" class="touch-grab" aria-label="Virtual jump">JUMP</button>
   <button id="touchGrab" class="touch-grab">GRAB</button>
+  <button id="interactBtn" class="touch-grab">USE</button>
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.6.2</div>
+  <div class="eyebrow">PROTOTYPE 0.7.0</div>
   <h1>Gilla.</h1>
   <p>Explore an eerie yellow room with motion-controlled hands and leg-powered movement.</p>
   <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep your shoulders, hands, hips and knees visible. Stay in one place and keep the screen in sight. Use small, comfortable movements.</small></div></div>
-  <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for an object, make a fist to grab, and open your hand to release. Gently bring both palms together to test clapping.</small></div></div>
+  <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for a virtual object, close your hand to grab and open to release. Both hands can hold the same object; pass it by opening one hand.</small></div></div>
   <div class="instruction"><span>03</span><div><b>Move and look</b><small>Point one index finger with the other fingers folded and slide it slightly to turn. Alternate small knee motions in place to move forward.</small></div></div>
   <button id="startPair" class="primary">Connect iPhone tracker</button>
   <button id="startCamera" class="secondary">Start with camera</button>
@@ -46,6 +47,9 @@
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
   <h3>Motion controls</h3><ul><li>Point one index finger with the other fingers folded. Slide the fingertip sideways to turn, or vertically to look up/down. Holding still stops turning. No head turning or screen dragging.</li><li>Alternate small knee motions in place to move forward. Each detected step travels several virtual units at the default setting. Hands never trigger walking.</li><li>Make a fist near a virtual object to grab. Gently extend your hand and open it to toss the virtual object; opening while still releases it without a toss. No actual object is needed.</li><li>Use the Jump button for virtual jumping without physically jumping. Automatic airborne detection needs both ankles and torso visible; crouching remains available when body tracking is reliable.</li><li>Keyboard or touch movement remains available as backup; camera rotation requires a tracked hand.</li></ul>
+  <p>Hands stop at virtual surfaces and push loose props. Touch the orange virtual button with your index fingertip to open the test door, or tap USE / press E nearby.</p>
+  <label class="option"><input id="bodyVisible" type="checkbox" checked> Show body when looking down</label>
+  <button id="viewBtn" class="secondary">Avatar preview</button>
   <label class="option"><input id="gestureMove" type="checkbox" checked> Enable leg-powered movement</label>
   <label class="option"><input id="clapEnabled" type="checkbox" checked> Recognize claps separately</label>
   <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.05"></label>
@@ -69,6 +73,6 @@
   <button id="cancelPair" class="secondary">Cancel</button>
  </div>
 </section>
-<script type="module" src="./game.js?v=0.6.2"></script>
+<script type="module" src="./game.js?v=0.7.0"></script>
 </body>
 </html>

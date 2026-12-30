@@ -1,6 +1,6 @@
 // Phone-side adaptive reframing. Crop the actual source pixels before inference,
 // then restore all image landmarks to the original sensor coordinate space.
-import {FULL_FRAME,isFullFrame,pixelRegion} from './range-core.js?v=0.6.2';
+import {FULL_FRAME,isFullFrame,pixelRegion} from './range-core.js?v=0.7.0';
 export {FULL_FRAME,isFullFrame,pixelRegion};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const good=p=>p&&Number.isFinite(p.x+p.y+p.z)&&Math.min(p.visibility??1,p.presence??1)>=.38&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
