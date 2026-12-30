@@ -51,7 +51,12 @@ export function armDirections(source,image){
  const ia=image?.length===3?sub(image[1],image[0]):null,ib=image?.length===3?sub(image[2],image[1]):null;
  const flat=q=>V(q.x,q.y,0);
  const screenStraight=ia&&ib&&len(flat(ia))>.012&&len(flat(ib))>.012&&dot(unit(flat(ia)),unit(flat(ib)))>.985&&len(flat(ia))/len(flat(ib))>.53&&len(flat(ia))/len(flat(ib))<1.9;
- const straight=dot(upper,lower)>.94||screenStraight&&dot(upper,lower)>.22;
+ const chord=sub(source[2],source[0]),axis=unit(chord);
+ // Forward extension foreshortens in 2D. Trust a strong, nearly extended
+ // metric depth chord even if the projected elbow looks slightly bent.
+ const forward=axis.z<-.65&&-chord.z/(len(a)+len(b))>.62&&len(chord)/(len(a)+len(b))>.82&&upper.z<-.25&&lower.z<-.25;
+ const straight=forward||dot(upper,lower)>.94||screenStraight&&dot(upper,lower)>.22;
+ if(forward)return {upper:axis,lower:{...axis},straight:true};
  if(straight&&screenStraight){const chord=unit(sub(source[2],source[0])),screen=unit(flat(add(ia,ib))),lateral=Math.hypot(chord.x,chord.y);upper=unit(V(screen.x*lateral,screen.y*lateral,chord.z));lower={...upper};}
  if(straight){upper=unit(add(upper,lower));lower={...upper};}
  return {upper,lower,straight};

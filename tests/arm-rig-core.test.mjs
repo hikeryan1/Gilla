@@ -40,3 +40,7 @@ test('clear straight screen silhouette suppresses a moderate erroneous depth ben
  const image=[p(0,0),p(.25,0),p(.50,0)],world=[p(0,0,0),p(.25,0,.11),p(.50,0,0)];
  const d=armDirections(world,image);assert.equal(d.straight,true);assert.deepEqual(d.upper,d.lower);
 });
+test('foreshortened forward reach preserves straight depth extension',()=>{
+ const d=armDirections([p(0,0,0),p(.09,0,-.30),p(0,0,-.60)],[p(0,0),p(.03,0),p(.015,0)]);
+ assert.equal(d.straight,true);assert.ok(d.upper.z<-.99);assert.deepEqual(d.upper,d.lower);
+});

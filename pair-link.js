@@ -1,4 +1,4 @@
-import {PROTOCOL,roomId,normalizeCode,roomCode} from './pair-core.js?v=0.5.5';
+import {PROTOCOL,roomId,normalizeCode,roomCode} from './pair-core.js?v=0.5.6';
 let library;
 function loadPeer(){
  if(window.Peer)return Promise.resolve(window.Peer);
