@@ -6,10 +6,10 @@ const FRESH=215;
 const wrist=()=>({last:null,seen:-Infinity,phase:'idle',progress:0,credited:0,returnAmount:0,lastDrive:-Infinity,contact:0,lowSince:-Infinity,settle:false});
 const jump=()=>({phase:'idle',since:-Infinity,anchor:null,readyAt:-Infinity,firstDrop:-Infinity,queued:-Infinity,usedAt:-Infinity,settleUntil:-Infinity,lowAt:null});
 export function createMotionController(){
- return {sources:{hand:[null,null],pose:[null,null]},sourceStamp:{hand:-Infinity,pose:-Infinity},hands:[wrist(),wrist()],jump:jump(),count:0,serial:0,pending:0,speed:0,targetSpeed:0,lastStroke:-Infinity,lastPacket:-Infinity,lastObservation:-Infinity,lastSide:null,mask:0,readyMask:0,sourcesUsed:[null,null]};
+ return {sources:{hand:[null,null],pose:[null,null]},sourceStamp:{hand:-Infinity,pose:-Infinity},hands:[wrist(),wrist()],jump:jump(),count:0,serial:0,totalEarned:0,pending:0,speed:0,targetSpeed:0,lastStroke:-Infinity,lastPacket:-Infinity,lastObservation:-Infinity,lastSide:null,mask:0,readyMask:0,sourcesUsed:[null,null]};
 }
 export function stopMotion(s){s.pending=s.speed=s.targetSpeed=0;}
-export function resetMotion(s){const count=s.count,serial=s.serial;Object.assign(s,createMotionController());s.count=count;s.serial=serial;}
+export function resetMotion(s){const count=s.count,serial=s.serial,totalEarned=s.totalEarned;Object.assign(s,createMotionController());s.count=count;s.serial=serial;s.totalEarned=totalEarned;}
 const valid=p=>p&&Number.isFinite(p.x+p.height+p.depth);
 function fresh(p,now,max=FRESH){return valid(p)&&now-p.arrival<=max&&now-p.stamp<=360;}
 function resetWrist(h,settle=false){const contact=h.contact;Object.assign(h,wrist(),{settle,contact});}
@@ -163,7 +163,8 @@ export function updateMotionController(s,source,pair,stamp,now=stamp,options={})
  const gain=clamp(options.gain??1.8,.2,4);
  let earned=0,rate=0;
  for(const c of strokes){earned+=c.distance*3.8*gain;rate+=clamp(c.velocity,.08,3.5)*4.4*Math.sqrt(gain);}
- s.pending=clamp(s.pending+earned,0,Math.min(4.2,gain*1.8));
+ const before=s.pending;
+ s.pending=clamp(s.pending+earned,0,Math.min(4.2,gain*1.8));s.totalEarned+=Math.max(0,s.pending-before);
  s.targetSpeed=clamp(Math.max(s.targetSpeed,rate),.2,9.2);
  s.lastSide=strokes.length===2?'both':strokes[0].i;s.lastStroke=now;
 }

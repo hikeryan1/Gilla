@@ -1,7 +1,7 @@
 // Fused local hand retargeting. Screen coordinates preserve the measured
 // silhouette, metric landmarks supply depth, and calibrated segment lengths
 // limit implausible stretching. No pose or camera data leaves the browser.
-import {clamp,damp,palmSize,metricHandPoints,visibleHandPoint} from './tracking-core.js?v=0.7.8';
+import {clamp,damp,palmSize,metricHandPoints,visibleHandPoint} from './tracking-core.js?v=0.7.9';
 const PARENTS=[-1,0,1,2,3,0,5,6,7,0,9,10,11,0,13,14,15,0,17,18,19];
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const valid=p=>p&&Number.isFinite(p.x+p.y+p.z);
