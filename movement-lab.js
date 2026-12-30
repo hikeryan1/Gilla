@@ -2,7 +2,7 @@
 import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.8.3';
 import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.8.3';
 import {horizontalPalm} from './row-drive-core.js?v=0.8.3';
-import {createHop,resetHop,stopHop,hopSample,updateHop,stepHop,hopLabel,manualHop} from './hop-core.js?v=0.8.4';
+import {createHop,resetHop,stopHop,hopSample,updateHop,stepHop,hopLabel,manualHop} from './hop-core.js?v=0.8.5';
 import {motionFrame,motionHandSample,motionPoseSamples} from './motion-input-core.js?v=0.8.3';
 import {drivePalmOpen} from './arm-drive-core.js?v=0.8.3';
 import {createSpatialBody,updateSpatialBody,createSpatialHand,observeSpatialHand,sampleSpatialHand,poseSpatialReach,resetSpatialHand,matchSpatialHands} from './spatial-hand-core.js?v=0.8.3';
@@ -33,8 +33,8 @@ try {
 }
 function boot(){
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), clamp=THREE.MathUtils.clamp;
- const scene=new THREE.Scene();scene.background=new THREE.Color(0x776829);scene.fog=new THREE.Fog(0x71602b,16,38);
- const camera=new THREE.PerspectiveCamera(71,innerWidth/innerHeight,.035,65);
+ const scene=new THREE.Scene();scene.background=new THREE.Color(0x776829);scene.fog=new THREE.Fog(0x71602b,25,70);
+ const camera=new THREE.PerspectiveCamera(71,innerWidth/innerHeight,.035,95);
  camera.rotation.order='YXZ';
  const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
  let renderBudget=createRenderBudget(innerWidth,innerHeight,devicePixelRatio);renderer.setPixelRatio(renderBudget.scale);renderer.setSize(innerWidth,innerHeight);
@@ -44,14 +44,14 @@ function boot(){
  const mat=(color,roughness=.78)=>new THREE.MeshStandardMaterial({color,roughness});
  const wall=mat(0xe6c34f),floor=mat(0xc4a13a),ceiling=mat(0xf3d77d);
  function box(x,y,z,w,h,d,m){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);scene.add(mesh);return mesh;}
- // Empty 40m movement lab; the grid makes changes in speed and height visible.
- box(0,-.15,0,40,.30,40,floor);box(0,5.2,0,40,.4,40,ceiling);
- for(const n of [-20.15,20.15]){box(n,2.5,0,.3,5,40,wall);box(0,2.5,n,40,5,.3,wall);}
- const grid=new THREE.GridHelper(40,40,0x8a7435,0xa78b3e);grid.position.y=.005;scene.add(grid);
+ // Empty 80m movement lab; the grid makes changes in speed and height visible.
+ box(0,-.15,0,80,.30,80,floor);box(0,5.2,0,80,.4,80,ceiling);
+ for(const n of [-40.15,40.15]){box(n,2.5,0,.3,5,80,wall);box(0,2.5,n,80,5,.3,wall);}
+ const grid=new THREE.GridHelper(80,80,0x8a7435,0xa78b3e);grid.position.y=.005;scene.add(grid);
  scene.add(new THREE.HemisphereLight(0xfff1d0,0xc7b788,2.0));
  const key=new THREE.DirectionalLight(0xffffff,1.1);key.position.set(-4,8,6);scene.add(key);
  const light=new THREE.MeshBasicMaterial({color:0xfff3cb});
- for(let x=-16;x<=16;x+=8)for(let z=-16;z<=16;z+=8)box(x,4.98,z,2.0,.04,.65,light);
+ for(let x=-32;x<=32;x+=16)for(let z=-32;z<=32;z+=16)box(x,4.98,z,2.0,.04,.65,light);
  const player={pos:V(0,0,7.5),vel:V(),yaw:0,pitch:-.20};
  let joystick=createIndexSteer(),pointSeen=-Infinity,lastCalibrationStatus='';
  const deviceLook=createDeviceLook();let lookRequest=0,lookPending=false,lookTimeout=null;
@@ -137,7 +137,7 @@ function boot(){
   }
   resetIndexSteer(joystick);pointSeen=-Infinity;resetWalking();
   if(!bodyCount&&!count){prompt('Keep your shoulders and hands visible for calibration.');return;}
-  prompt('Calibrated. Make a short backward or downward palm stroke at any comfortable height. Keep your feet still.');
+  prompt('Calibrated. Make small comfortable palm strokes. Repeated strokes build virtual speed. Keep your feet still.');
  }
  function dist2(a,b){return Math.hypot((a.x-b.x)*(captureAspect()),a.y-b.y);}
  function grip(l,was){
@@ -275,7 +275,7 @@ function boot(){
   // Turning reserves only the pointing hand; the other hand can propel the avatar.
   acceptMotion('hand',rowPair,capture,now);
   drawLandmarks(slots);
-  if(++frameCount===1){status(trackerName+' tracking active');prompt((deviceLookActive(deviceLook)?'Turn your tablet gently to look. ':'Point one index finger and slide gently to look. ' )+'Make a short backward or downward palm stroke at any comfortable height. Keep your feet still.');}
+  if(++frameCount===1){status(trackerName+' tracking active');prompt((deviceLookActive(deviceLook)?'Turn your tablet gently to look. ':'Point one index finger and slide gently to look. ' )+'Make small comfortable palm strokes. Repeated strokes build virtual speed. Keep your feet still.');}
   if(now-lastLabel>200){
    refreshTrackingLabel(now);
    lastLabel=now;
@@ -698,17 +698,17 @@ function boot(){
   player.vel.lerp(dir,1-Math.exp(-dt*24));
   // Keyboard/touch is a backup; tracked strokes use the ballistic core only.
   const ox=player.pos.x,oz=player.pos.z,nx=ox+travel.x+player.vel.x*dt,nz=oz+travel.z+player.vel.z*dt;
-  player.pos.x=clamp(nx,-19.40,19.40);player.pos.z=clamp(nz,-19.40,19.40);
+  player.pos.x=clamp(nx,-39.40,39.40);player.pos.z=clamp(nz,-39.40,39.40);
   if(player.pos.x!==nx)walk.vx=0;if(player.pos.z!==nz)walk.vz=0;
   player.pos.y=travel.height;bodyWalking=false;
-  const movementLabel=walk.active?'Hop · '+travel.speed.toFixed(1)+' m/s':walk.count+' virtual pushes';if($('walkStatus').textContent!==movementLabel)$('walkStatus').textContent=movementLabel;
+  const movementLabel=travel.speed.toFixed(1)+' m/s · '+walk.count+' pushes';if($('walkStatus').textContent!==movementLabel)$('walkStatus').textContent=movementLabel;
   leanOffset.set(0,0,0);
   avatarOrigin.copy(player.pos).add(V(0,eyeHeight,0)).add(leanOffset.clone().applyAxisAngle(UP,player.yaw));bodyOrigin.copy(avatarOrigin);bodyQ.setFromAxisAngle(UP,player.yaw);
   avatarQ.copy(bodyQ);
   if(fullView){
    const offset=V(0,1.55,4.4).applyAxisAngle(UP,player.yaw);
    camera.position.copy(avatarOrigin).add(offset);
-   camera.position.x=clamp(camera.position.x,-19.55,19.55);camera.position.z=clamp(camera.position.z,-19.55,19.55);
+   camera.position.x=clamp(camera.position.x,-39.55,39.55);camera.position.z=clamp(camera.position.z,-39.55,39.55);
    camera.lookAt(avatarOrigin.clone().add(V(0,-.65,0)));
   }else{
    camera.position.copy(avatarOrigin).add(activeCamera?V(0,.015,-.035).applyQuaternion(bodyQ):V());

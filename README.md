@@ -1,8 +1,8 @@
-# Movement lab v0.8.4
+# Movement lab v0.8.5
 
-The main page is now a deliberately empty 40 × 40 m yellow movement test, with only the avatar, floor grid, camera pairing and controls. The previous v0.8.3 sandbox remains at [sandbox.html](sandbox.html).
+The main page is now a deliberately empty 80 × 80 m yellow movement test, with only the avatar, floor grid, camera pairing and controls. The previous v0.8.3 sandbox remains at [sandbox.html](sandbox.html).
 
-- Open palms can make small backward or downward strokes at any comfortable hand height. One hand, alternating hands, or simultaneous pushes create short velocity-scaled virtual forward arcs; one stroke does not continuously launch the avatar.
+- Open palms can make small backward or downward strokes at any comfortable hand height. One hand, alternating hands, or simultaneous pushes create short velocity-scaled virtual forward arcs; a single stroke now travels much farther. Fresh repeated strokes add immediate horizontal impulse, with one bounded continuation across a landing when a new mid-air stroke was detected. Speed is capped at 12.5 virtual m/s and no new strokes means the avatar comes to rest.
 - The avatar wrists follow the existing shoulder-relative 3D tracker and fixed-length arm solver without virtual floor planting or viewport constraints. Hands naturally leave the view when lowered or moved aside.
 - Use iPhone pairing and iPad Device look, index steering, or screen drag. Test the virtual arc with Space or HOP without camera access. Keep feet stationary.
 - The movement detector uses raw timestamped wrist samples and pose fallback. The rendering loop integrates the arc in bounded substeps without loading the rigid-body engine or props. Camera depth is estimated, and live device responsiveness still requires testing.
