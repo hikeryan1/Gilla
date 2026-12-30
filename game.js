@@ -1,26 +1,26 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.7.5';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.7.5';
-import {createRowDrive,resetRowDrive,stopRowMotion,updateRowDrive,consumeRowDrive,rowDriveLabel,rowReadyMask,rowContactMask,bridgePalmSample,horizontalPalm,createWallPush,virtualWallPush,virtualWallHolds} from './row-drive-core.js?v=0.7.5';
-import {floorStanceWeight,updateFloorAnchor} from './ground-push-core.js?v=0.7.5';
-import {createPalmJump,resetPalmJump,updatePalmJump,consumePalmJump,palmJumpLabel} from './palm-jump-core.js?v=0.7.5';
-import {drivePalmOpen} from './arm-drive-core.js?v=0.7.5';
-import {createNaturalHand,updateNaturalHand,sampleNaturalHand} from './natural-hand-core.js?v=0.7.5';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.7.5';
-import {indexPose,createIndexSteer,resetIndexSteer,updateIndexSteer,consumeIndexSteer} from './index-steer-core.js?v=0.7.5';
-import {createWristDepth,wristDepth} from './hand-pose-core.js?v=0.7.5';
-import {openLink} from './pair-link.js?v=0.7.5';
-import {decode,PROTOCOL} from './pair-core.js?v=0.7.5';
-import {createStableArm,trackedArmGoal,smoothArmWrist,solveStableArm,continuousDirections} from './stable-arm-core.js?v=0.7.5';
-import {createRenderBudget,stepRenderBudget,inferenceLimit} from './performance-core.js?v=0.7.5';
-import {createBodyMotion,resetBodyMotion,updateBodyMotion,crouchAmount} from './body-motion-core.js?v=0.7.5';
-import {handsOverlap,recordThrowMotion,measuredThrowVelocity,metricGrip} from './interaction-core.js?v=0.7.5';
-import {fullBodyPoints,torsoLean} from './full-body-core.js?v=0.7.5';
-import {boxBounds,distanceToBox,moveContact,pushImpulse,rotatedHalf,updatePress} from './contact-core.js?v=0.7.5';
-import {lowerBodyPose,upperBodyPose,wristInBodyFrame} from './avatar-body-core.js?v=0.7.5';
-import {createClimb,resetClimb,updateClimb,climbAnchor,climbing,consumeClimb,releaseClimb,roomWallHolds} from './climb-core.js?v=0.7.5';
-import {createMotionPredictor,updateMotionPredictor,predictMotion,updatePalmCalibration} from './adaptive-motion-core.js?v=0.7.5';
-import {circlePose} from './drag-core.js?v=0.7.5';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.7.6';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.7.6';
+import {createRowDrive,resetRowDrive,stopRowMotion,updateRowDrive,consumeRowDrive,rowDriveLabel,rowReadyMask,rowContactMask,bridgePalmSample,horizontalPalm,createWallPush,virtualWallPush,virtualWallHolds} from './row-drive-core.js?v=0.7.6';
+import {floorStanceWeight,updateFloorAnchor} from './ground-push-core.js?v=0.7.6';
+import {createPalmJump,resetPalmJump,confirmPalmJump,updatePalmJump,consumePalmJump,palmJumpDescending,poseJumpPair} from './palm-jump-core.js?v=0.7.6';
+import {drivePalmOpen} from './arm-drive-core.js?v=0.7.6';
+import {createNaturalHand,updateNaturalHand,sampleNaturalHand} from './natural-hand-core.js?v=0.7.6';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.7.6';
+import {indexPose,createIndexSteer,resetIndexSteer,updateIndexSteer,consumeIndexSteer} from './index-steer-core.js?v=0.7.6';
+import {createWristDepth,wristDepth} from './hand-pose-core.js?v=0.7.6';
+import {openLink} from './pair-link.js?v=0.7.6';
+import {decode,PROTOCOL} from './pair-core.js?v=0.7.6';
+import {createStableArm,trackedArmGoal,smoothArmWrist,solveStableArm,continuousDirections} from './stable-arm-core.js?v=0.7.6';
+import {createRenderBudget,stepRenderBudget,inferenceLimit} from './performance-core.js?v=0.7.6';
+import {createBodyMotion,resetBodyMotion,updateBodyMotion,crouchAmount} from './body-motion-core.js?v=0.7.6';
+import {handsOverlap,recordThrowMotion,measuredThrowVelocity,metricGrip} from './interaction-core.js?v=0.7.6';
+import {fullBodyPoints,torsoLean} from './full-body-core.js?v=0.7.6';
+import {boxBounds,distanceToBox,moveContact,pushImpulse,rotatedHalf,updatePress} from './contact-core.js?v=0.7.6';
+import {lowerBodyPose,upperBodyPose,wristInBodyFrame} from './avatar-body-core.js?v=0.7.6';
+import {createClimb,resetClimb,updateClimb,climbAnchor,climbing,consumeClimb,releaseClimb,roomWallHolds} from './climb-core.js?v=0.7.6';
+import {createMotionPredictor,updateMotionPredictor,predictMotion,updatePalmCalibration} from './adaptive-motion-core.js?v=0.7.6';
+import {circlePose} from './drag-core.js?v=0.7.6';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -158,7 +158,7 @@ function boot(){
  }
  const player={pos:V(2.85,0,3.35),vy:0,grounded:true,vel:V(),yaw:0,pitch:-.12};
  let joystick=createIndexSteer(),pointSeen=-Infinity,lastCalibrationStatus='';
- const walk=createRowDrive(),palmJump=createPalmJump(),bodyMotion=createBodyMotion(),climb=createClimb(),wallMomentum=V();let eyeHeight=1.65,jumpRequested=false,floorBlend=0,floorReady=0,floorContact=0,floorSeen=-Infinity;
+ const walk=createRowDrive(),palmJump=createPalmJump(),poseJump=createPalmJump(),bodyMotion=createBodyMotion(),climb=createClimb(),wallMomentum=V();let eyeHeight=1.65,jumpRequested=false,lastGestureJump=-Infinity,floorBlend=0,floorReady=0,floorContact=0,floorSeen=-Infinity;
  const avatarQ=new THREE.Quaternion(),avatarOrigin=V(2.85,1.65,3.35),bodyQ=new THREE.Quaternion(),bodyOrigin=V(2.85,1.65,3.35);let fullView=false,avatarPose=null;const leanOffset=V();let gaitPhase=0,bodyCrouch=0,bodyWalking=false;
  const handMat=[mat(0xc8d5d5,.64),mat(0xd4d3b5,.64)],fingerMat=[mat(0xd4dddd,.59),mat(0xdddcc7,.59)],armMat=mat(0xa5b8b4,.78);
  for(const m of [...handMat,...fingerMat,armMat]){m.emissive.setHex(0x425252);m.emissiveIntensity=.23;}
@@ -280,7 +280,7 @@ function boot(){
  function clearGrip(h){
   h.closed=false;h.lastClosed=false;h.gripState={value:false,candidate:false,since:0,samples:0};
  }
- function resetWalking(){resetRowDrive(walk);resetPalmJump(palmJump);wallMomentum.set(0,0,0);floorReady=floorContact=0;floorSeen=-Infinity;for(const h of hands){h.wallPush=createWallPush();h.floorAnchor=null;h.rowSample=null;}resetBodyMotion(bodyMotion);resetClimb(climb);jumpRequested=false;}
+ function resetWalking(){resetRowDrive(walk);resetPalmJump(palmJump);resetPalmJump(poseJump);wallMomentum.set(0,0,0);floorReady=floorContact=0;floorSeen=-Infinity;for(const h of hands){h.wallPush=createWallPush();h.floorAnchor=null;h.rowSample=null;}resetBodyMotion(bodyMotion);resetClimb(climb);jumpRequested=false;lastGestureJump=-Infinity;}
  function calibrate(){
   if(!activeCamera)return;
   const now=performance.now(),bodyCount=calibrateBody(body,now);let count=0;
@@ -325,6 +325,7 @@ function boot(){
   trackingLatency=damp(trackingLatency,Number.isFinite(res.latency)?res.latency:Math.max(0,now-capture),.05,10);
   const previous=hands.map(h=>({point:h.previousPoint,time:h.seen,velocity:h.imageVelocity,held:!!h.held}));
   const lookPair=[null,null],rowPair=[null,null],jumpPair=[null,null],walkFrame=body.frame&&Math.abs(capture-body.frame.time)<250?body.frame:null;
+  const jumpFrame=body.frame&&Math.abs(capture-body.frame.time)<850?body.frame:null;
   // Always update temporal identity, even when pose anchors supply the slots.
   const identitySlots=assignHands(res.multiHandLandmarks,res.multiHandedness,previous,now,handIdentity);
   const poseAssigned=poseHandSlots(res.multiHandLandmarks,body,capture,aspect),assigned=poseAssigned||identitySlots;
@@ -404,7 +405,14 @@ function boot(){
    rowPair[i]={x:measured.x,y:measured.y,depth:relativeDepth,space,open,horizontal:h.horizontal,blocked,height,stamp:capture,
     poseDepth:motionPose?.depth,poseStamp:motionPose?.stamp};
    h.rowSample=rowPair[i];
-   jumpPair[i]={x:measured.x,height,space,open,blocked};
+   // Jumping depends on the two wrists, not a perfect open-finger pose.
+   // Use the shoulder calibration through short pose dropouts.
+   const jHeight=jumpFrame?(jumpFrame.center.y-wrist.y)/Math.max(.055,jumpFrame.span):(.52-wrist.y)*3;
+   const jX=jumpFrame?(jumpFrame.center.x-wrist.x)*aspect*.74/Math.max(.055,jumpFrame.span):(.5-wrist.x)*3;
+   // Wrist motion is sufficient; a relaxed or partially curled hand is OK.
+   // Only an actual held object or virtual wall grip cancels a jump.
+   const jumpBlocked=!!h.held||!!climbAnchor(climb,i,now);
+   jumpPair[i]={x:jX,height:jHeight,space:jumpFrame?'body':'image',open:true,blocked:jumpBlocked};
    const motion=!first&&age<300&&!h.closed&&!h.held&&h.previousMeasured?strokeSpeed(h.previousMeasured,measured,dt):0;
    h.stroke=damp(h.stroke,motion,dt,motion>h.stroke?22:14);
    palms[i]=clapPalm(lms,aspect,!h.closed&&!h.held&&!pointing,z);
@@ -424,10 +432,12 @@ function boot(){
   const looking=pointers>0||joystick.owner!==null||now-pointSeen<170;
   if(started&&!overlayOpen()&&!climbing(climb,now)){
    const validGesture=!looking&&!overlapping;
-   const jumping=updatePalmJump(palmJump,validGesture?jumpPair:[null,null],capture,now);
+   // A stale steering latch must not suppress a new two-hand jump.
+   const jumping=updatePalmJump(palmJump,overlapping?[null,null]:jumpPair,capture,now)||palmJumpDescending(poseJump,now);
+   if(jumping){resetIndexSteer(joystick);pointSeen=-Infinity;}
    if($('gestureMove').checked)updateRowDrive(walk,validGesture&&!jumping?rowPair:[{blocked:true},{blocked:true}],capture,now,Number($('strideScale').value));
    else resetRowDrive(walk);
-  }else{resetRowDrive(walk);resetPalmJump(palmJump);}
+  }else{resetRowDrive(walk);resetPalmJump(palmJump);resetPalmJump(poseJump);}
   if(!overlayOpen()&&!looking&&!hands.some(h=>h.held)&&$('clapEnabled').checked)clapFeedback(updateClap(clapState,palms[0],palms[1],now,aspect),now);
   else{clapState.armed=false;clapState.lastPair=null;clapState.anchor=null;}
   drawLandmarks(slots);
@@ -447,7 +457,14 @@ function boot(){
   $('walkStatus').textContent=climbing(climb,now)?'Climbing · virtual wall grip':!$('gestureMove').checked?'Move: off':'Move: '+rowDriveLabel(walk,now);
   $('rangeStatus').textContent=(captureWidth()?captureWidth()+'×'+captureHeight():'Camera')+(remote?' · iPhone data only':(wideZoom?' · widest zoom':' · native view')+(isFullFrame(lastRange)?' · full-frame search':' · distance assist'));
   $('trackingLabel').textContent='Body '+joints+'/33 · Hands '+count+'/2 · '+Math.round(trackingHz)+' Hz · '+Math.round(trackingLatency)+' ms · Render '+Math.round(1000/renderBudget.ms)+' FPS';
-  $('bodyStatus').textContent=(poseMode==='loading'?'Body AI loading…':poseMode==='off'?'Body AI unavailable · hand fallback':joints?'Body tracking · '+Math.round(poseLatency)+' ms': 'Show shoulders / arms')+' · '+look+(' · '+palmJumpLabel(palmJump,now));
+  $('bodyStatus').textContent=(poseMode==='loading'?'Body AI loading…':poseMode==='off'?'Body AI unavailable · hand fallback':joints?'Body tracking · '+Math.round(poseLatency)+' ms': 'Show shoulders / arms')+' · '+look+(' · '+jumpHUD(now));
+  $('jumpStatus').textContent='Jump · '+jumpHUD(now);
+ }
+ function jumpHUD(now){
+  if(now-lastGestureJump<650)return 'Jump detected';
+  if(now-palmJump.pending<320||now-poseJump.pending<320)return 'Jump queued';
+  if((palmJump.armed&&now-palmJump.lastStamp<300)||(poseJump.armed&&now-poseJump.lastStamp<300))return 'Ready · lower both hands';
+  return 'Raise both hands';
  }
  function updatePose(landmarks,world,stamp,latency){
   if(!activeCamera)return;
@@ -455,7 +472,14 @@ function boot(){
   avatarPose=fullBodyPoints(body.points.map((p,i)=>body.observed[i]?p:null),body.world,captureAspect());
   poseLatency=poseLatency?poseLatency*.82+latency*.18:latency;
   const now=performance.now(),aspect=captureAspect();
-  if(!overlayOpen())updateBodyMotion(bodyMotion,landmarks,stamp,now,aspect,false);
+  if(!overlayOpen()){
+   updateBodyMotion(bodyMotion,landmarks,stamp,now,aspect,false);
+   if(started&&!climbing(climb,now)){
+    const blocked=hands.map(h=>!!h.held||!!climbAnchor(climb,h.i,now));
+    const jumping=updatePalmJump(poseJump,poseJumpPair(landmarks,aspect,blocked),stamp,now);
+    if(jumping){resetIndexSteer(joystick);pointSeen=-Infinity;}
+   }else resetPalmJump(poseJump);
+  }else resetPalmJump(poseJump);
   // Lower-body pose supplies avatar posture only, never locomotion.
   drawLandmarks(hands.map(h=>h.observed&&performance.now()-h.seen<420?h.raw:null));
   if(now-lastLabel>170){refreshTrackingLabel(now);lastLabel=now;}
@@ -525,7 +549,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.7.5',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.7.6',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -572,7 +596,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.7.5',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.7.6',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -624,7 +648,7 @@ function boot(){
    catch(err){console.warn('Background worker fallback:',err);closeHandWorker();status('Loading compatibility AI…');try{await startLegacy();}catch(e){console.warn('Finger tracking unavailable; body tracking will still start',e);if(handsModel){try{await handsModel.close();}catch{}handsModel=null;}trackerName='Body AI';}}
    activeCamera=true;mode='camera';closePose();resetIndexSteer(joystick);pointSeen=-Infinity;lastCalibrationStatus='';startPose();resetWalking();walk.count=0;rangeState=createRangeState();lastRange=legacyCaptureRegion=FULL_FRAME;frameCount=0;trackingHz=trackingLatency=0;lastHandPacket=-Infinity;lastLabel=0;manualGrip=false;clapState=createClapState();clapUntil=0;handIdentity=createHandIdentity();
    for(const h of hands){release(h,false);h.seen=-Infinity;h.observed=false;h.reference=0;h.lastSize=0;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createNaturalHand();h.depth=createWristDepth();h.neutral=null;h.steerPoint=null;h.elbowLocal=null;h.shoulderLocal=null;h.armUpper=h.armLower=null;h.depthFactor=1;h.previousPoint=null;h.imageVelocity={x:0,y:0};h.previousMeasured=null;h.sampleTime=-Infinity;h.measureVel.set(0,0,0);h.openSeen=-Infinity;h.init=false;h.stroke=0;clearGrip(h);}
-   cameraQuality(true);$('walkStatus').hidden=false;$('travelControl').hidden=false;$('clapCount').hidden=!$('clapEnabled').checked;$('clapCount').textContent='Claps: 0';
+   cameraQuality(true);$('walkStatus').hidden=false;$('travelControl').hidden=false;$('jumpStatus').hidden=false;$('clapCount').hidden=!$('clapEnabled').checked;$('clapCount').textContent='Claps: 0';
    $('cameraBtn').textContent='Stop camera';$('calibrateBtn').disabled=false;$('intro').hidden=true;started=true;status('Motion AI · finding body & hands');prompt('Keep your hands and shoulders visible. Point one index finger and slide gently to turn.');
    const token=++trackingToken;let lastVideoTime=-1;
    const legacyCanvas=document.createElement('canvas'),legacyCtx=legacyCanvas.getContext('2d');
@@ -692,7 +716,7 @@ function boot(){
   for(const h of hands){release(h,false);clearGrip(h);h.seen=-Infinity;h.observed=false;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createNaturalHand();h.depth=createWristDepth();h.neutral=null;h.steerPoint=null;h.elbowLocal=null;h.shoulderLocal=null;h.armUpper=h.armLower=null;h.depthFactor=1;h.previousPoint=null;h.imageVelocity={x:0,y:0};h.previousMeasured=null;h.valid=false;h.reference=0;h.init=false;h.fingerWorld=null;h.rigState=createStableArm();h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;h.stroke=0;h.measureVel.set(0,0,0);}manualGrip=false;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;
   if(handsModel){const old=handsModel;handsModel=null;Promise.resolve(old.close()).catch(()=>{});}
-  resetIndexSteer(joystick);pointSeen=-Infinity;resetWalking();$('walkStatus').hidden=true;$('travelControl').hidden=true;cameraQuality(false);$('clapCount').hidden=true;$('clapCount').classList.remove('clap-active');
+  resetIndexSteer(joystick);pointSeen=-Infinity;resetWalking();$('walkStatus').hidden=true;$('travelControl').hidden=true;$('jumpStatus').hidden=true;cameraQuality(false);$('clapCount').hidden=true;$('clapCount').classList.remove('clap-active');
   $('tracking').hidden=true;$('cameraBtn').textContent='Enable camera';$('calibrateBtn').disabled=true;resetIndexSteer(joystick);pointSeen=-Infinity;
  }
  function pauseRemote(message){
@@ -707,7 +731,7 @@ function boot(){
   trackerName='iPhone AI';poseMode='remote';frameCount=0;trackingHz=trackingLatency=0;lastHandPacket=-Infinity;lastLabel=0;poseLatency=0;lastRange=FULL_FRAME;manualGrip=false;
   $('intro').hidden=true;$('pairPanel').hidden=true;$('tracking').hidden=false;
   $('tracking').classList.add('compact');$('previewSize').textContent='Larger';$('previewSize').setAttribute('aria-pressed','true');$('trackingTitle').textContent='Motion preview';$('cameraFrame').classList.add('remote-preview');$('cameraFrame').style.aspectRatio='4 / 3';
-  $('pairBtn').textContent='Disconnect phone';$('cameraBtn').textContent='Stop tracker';$('calibrateBtn').disabled=false;$('walkStatus').hidden=false;$('travelControl').hidden=false;
+  $('pairBtn').textContent='Disconnect phone';$('cameraBtn').textContent='Stop tracker';$('calibrateBtn').disabled=false;$('walkStatus').hidden=false;$('travelControl').hidden=false;$('jumpStatus').hidden=false;
   $('clapCount').hidden=!$('clapEnabled').checked;$('clapCount').textContent='Claps: 0';walk.count=0;cameraQuality(true);
   pauseRemote('iPhone connected · start camera on phone');
   prompt('Tap Start camera tracking on the iPhone.');
@@ -796,7 +820,7 @@ function boot(){
  }
  function canMove(x,z){return !obstacles.some(o=>player.pos.y<o.top-.12&&Math.abs(x-o.x)<o.w/2+.32&&Math.abs(z-o.z)<o.d/2+.32);}
  function updatePlayer(dt,now){
-  if(!started||overlayOpen()){player.vel.multiplyScalar(Math.exp(-dt*8));resetRowDrive(walk);resetPalmJump(palmJump);wallMomentum.set(0,0,0);floorReady=floorContact=0;floorBlend=floorStanceWeight(floorBlend,false,dt);return;}
+  if(!started||overlayOpen()){player.vel.multiplyScalar(Math.exp(-dt*8));resetRowDrive(walk);resetPalmJump(palmJump);resetPalmJump(poseJump);wallMomentum.set(0,0,0);floorReady=floorContact=0;floorBlend=floorStanceWeight(floorBlend,false,dt);return;}
   const key=(...a)=>a.some(k=>keys.has(k)),forward=(key('KeyW','ArrowUp')?1:0)-(key('KeyS','ArrowDown')?1:0),side=(key('KeyD','ArrowRight')?1:0)-(key('KeyA','ArrowLeft')?1:0);
   // Finger displacement is relative; a stationary index does not spin the view.
   const look=activeCamera?consumeIndexSteer(joystick,now,dt):{yaw:0,pitch:0};
@@ -820,8 +844,12 @@ function boot(){
   const nx=clamp(player.pos.x+motion.x,-14.55,14.55),nz=clamp(player.pos.z+motion.z,-14.55,14.55);
   if(canMove(nx,player.pos.z))player.pos.x=nx;else {player.vel.x=0;wallMomentum.x=0;}
   if(canMove(player.pos.x,nz))player.pos.z=nz;else {player.vel.z=0;wallMomentum.z=0;}
-  const detectedJump=activeCamera?consumePalmJump(palmJump,now):0;
-  if(!onWall&&(key('Space')||jumpRequested||detectedJump)&&player.grounded){player.vy=detectedJump||4.5;player.grounded=false;}
+  const canJump=player.grounded&&!onWall,handJump=activeCamera?consumePalmJump(palmJump,now,canJump):0,bodyJump=activeCamera?consumePalmJump(poseJump,now,canJump):0;
+  const detectedJump=now-lastGestureJump>410?Math.max(handJump,bodyJump):0;
+  if(canJump&&(key('Space')||jumpRequested||detectedJump)){
+   player.vy=detectedJump||4.5;player.grounded=false;
+   if(detectedJump){lastGestureJump=now;confirmPalmJump(palmJump,now);confirmPalmJump(poseJump,now);}
+  }
   jumpRequested=false;const prevY=player.pos.y;
   if(onWall){player.vy=0;player.pos.y+=consumeClimb(climb,now,dt,Math.max(0,3.00-player.pos.y));}
   else{player.vy-=9.8*dt;player.pos.y+=player.vy*dt;}
