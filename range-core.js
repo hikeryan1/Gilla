@@ -38,7 +38,7 @@ export function chooseTrackingRegion(state,frame,points,now,aspect=4/3,handCount
  const similar=prior&&Math.abs(prior.w-w)<.09&&Math.abs(prior.h-h)<.09&&Math.abs(prior.x-x)<.06&&Math.abs(prior.y-y)<.06;
  state.region=centerStable&&limbsStable&&similar?prior:candidate;
  // If hand tracking is incomplete, periodically inspect the whole frame.
- if(handCount<2&&now-state.lastFull>=1050)return full(state,now);
+ if(handCount<2&&now-state.lastFull>=320)return full(state,now);
  if(state.region.w>.96&&state.region.h>.96)return full(state,now);
  return state.region;
 }

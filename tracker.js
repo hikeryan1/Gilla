@@ -1,8 +1,8 @@
-import {inferenceLimit} from './performance-core.js?v=0.7.4';
-import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.7.4';
-import {openLink} from './pair-link.js?v=0.7.4';
-import {visibleLegJoints} from './leg-core.js?v=0.7.4';
-import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.7.4';
+import {inferenceLimit} from './performance-core.js?v=0.7.5';
+import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.7.5';
+import {openLink} from './pair-link.js?v=0.7.5';
+import {visibleLegJoints} from './leg-core.js?v=0.7.5';
+import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.7.5';
 const $=id=>document.getElementById(id),video=$('video');
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const ASSETS='https://storage.googleapis.com/mediapipe-models/';
@@ -48,7 +48,8 @@ function sendResult(e,r,token){
 }
 function stats(){
  $('stats').textContent=engines.map(e=>e.kind==='hand'?'Hands '+e.count+'/2 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':''):'Body '+e.count+'/33 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':'')).join(' | ');
- $('stats').textContent+=' | '+(distance.distant?'Distance assist':'Full frame');
+ const fps=stream?.getVideoTracks()[0]?.getSettings?.().frameRate;
+ $('stats').textContent+=' | '+(distance.distant?'Distance assist':'Full frame')+(fps?' · '+Math.round(fps)+' camera FPS':'');
  const pose=engines.find(e=>e.kind==='pose');
  if(pose.state==='worker'||pose.state==='compatible'){const n=performance.now()-pose.last<400?(pose.legs||0):0;$('stats').textContent+=' | Legs '+n+'/4';status(engines[0].count?'Hand tracking ready · one or both palms.':'Show hands and shoulders.');}
  else if(engines.some(e=>e.state==='worker'||e.state==='compatible'))status('Body model loading. Hand controls can work independently.');
@@ -88,7 +89,7 @@ function startEngine(e,token){
  e.state='loading';
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void fallback(e,token);return;}
  try{
-  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.7.4',import.meta.url));e.worker=w;
+  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.7.5',import.meta.url));e.worker=w;
   const fail=()=>{if(active(token)&&e.worker===w)void fallback(e,token);};
   e.timer=setTimeout(fail,60000);
   w.onerror=fail;w.onmessage=({data:m})=>{
@@ -154,7 +155,7 @@ $('start').onclick=async()=>{
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera access needs HTTPS and permission.');
   const facing=$('lens').value;
-  const constraints={facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440},aspectRatio:{ideal:4/3},frameRate:{ideal:30,max:30}};
+  const constraints={facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:960},aspectRatio:{ideal:4/3},frameRate:{ideal:60,max:60}};
   if(navigator.mediaDevices.getSupportedConstraints?.().resizeMode)constraints.resizeMode={ideal:'none'};
   let s=await navigator.mediaDevices.getUserMedia({audio:false,video:constraints});
   // A distinct ultra-wide camera is exposed only on some browser/device combinations.

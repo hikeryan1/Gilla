@@ -16,6 +16,12 @@ export function stepRenderBudget(s,dtMs,now){
  s.scale=next;s.lastChange=now;s.slow=s.fast=0;return true;
 }
 export function inferenceLimit(kind,distant,latency=0){
- const normal=kind==='hand'?(distant?960:768):(distant?800:640);
+ if(kind==='hand'){
+  if(latency>145)return distant?640:480;
+  if(latency>85)return distant?768:560;
+  if(latency>60)return distant?896:640;
+  return distant?960:720;
+ }
+ const normal=distant?800:640;
  return latency>155?Math.max(520,Math.round(normal*.75)):latency>100?Math.max(560,Math.round(normal*.88)):normal;
 }

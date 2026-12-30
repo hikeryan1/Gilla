@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRowDrive,updateRowDrive,consumeRowDrive,horizontalPalm,createWallPush,virtualWallPush,virtualWallHolds,ROW_MAX_SPEED} from '../row-drive-core.js';
+import {createRowDrive,updateRowDrive,consumeRowDrive,horizontalPalm,createWallPush,virtualWallPush,virtualWallHolds,ROW_MAX_SPEED,bridgePalmSample,rowContactMask} from '../row-drive-core.js';
 const palm=(depth,extra={})=>({x:.4,y:-.4,depth,open:true,horizontal:true,space:'body',...extra});
 function advance(s,depths,start=100,side=0,interval=40){
  depths.forEach((d,i)=>{const pair=[null,null];pair[side]=palm(d);pair[1-side]=palm(1);const t=start+i*interval;updateRowDrive(s,pair,t);consumeRowDrive(s,t,.016);});
@@ -25,12 +25,48 @@ test('faster short strokes accelerate more than same-length slower strokes',()=>
  const fast=createRowDrive(),slow=createRowDrive();advance(fast,[0,.025,.05,.075],100,0,25);advance(slow,[0,.025,.05,.075],100,0,85);
  assert.ok(fast.targetSpeed>slow.targetSpeed*1.15);
 });
-test('render-rate momentum ramps and decays instead of stepping at every camera packet',()=>{
+test('render-rate travel is smooth and never exceeds earned distance',()=>{
  const s=createRowDrive();updateRowDrive(s,[palm(0),null],100);updateRowDrive(s,[palm(.07),null],130);
- const target=s.targetSpeed,d1=consumeRowDrive(s,131,1/60),d2=consumeRowDrive(s,148,1/60),d3=consumeRowDrive(s,165,1/60);
- assert.ok(d1>0&&d2>d1&&d3>0);assert.ok(s.speed<target);
- let last=s.speed;for(let t=250;t<420;t+=16){consumeRowDrive(s,t,.016);assert.ok(s.speed<last+.08);last=s.speed;}
- assert.equal(consumeRowDrive(s,800,.016),0);
+ const earned=s.pending;let moved=0,previous=0;
+ for(let t=131;t<500;t+=16){
+  const step=consumeRowDrive(s,t,.016);assert.ok(step>=0&&step<=ROW_MAX_SPEED*.016);
+  if(t===131)assert.ok(step>0&&step<earned);
+  moved+=step;previous=step;
+ }
+ assert.ok(moved<=earned+1e-9&&moved>earned*.95);assert.equal(previous,0);
+});
+test('short and long stroke distances are proportional, and travel scale changes the distance',()=>{
+ function distance(travel,gain){
+  const s=createRowDrive();updateRowDrive(s,[palm(0),null],100,100,gain);updateRowDrive(s,[palm(travel),null],150,150,gain);
+  let total=0;for(let t=151;t<450;t+=16)total+=consumeRowDrive(s,t,.016);
+  return total;
+ }
+ assert.ok(distance(.05,1)<distance(.15,1)*.40);
+ assert.ok(distance(.1,.5)<distance(.1,2)*.29);
+ assert.ok(distance(.10,1)<.20);
+});
+test('quick strokes survive a missed landmark packet without inventing travel',()=>{
+ const s=createRowDrive();updateRowDrive(s,[palm(0),null],100);
+ updateRowDrive(s,[null,null],140);assert.equal(s.pending,0);
+ updateRowDrive(s,[palm(.21),null],175);
+ assert.equal(s.count,1);assert.ok(s.pending>.33);
+ assert.equal(rowContactMask(s,176),1);
+});
+test('brief tracked body wrist fallback requires a recent verified palm and new observation',()=>{
+ const real=palm(1,{stamp:100,poseDepth:-.2,poseStamp:95});
+ const fallback=bridgePalmSample(real,{depth:-.08,x:.4,y:-.4,stamp:130},140);
+ assert.ok(fallback.estimated&&Math.abs(fallback.depth-1.12)<1e-8);
+ assert.equal(bridgePalmSample(real,{depth:-.08,x:.4,y:-.4,stamp:95},140),null);
+ assert.equal(bridgePalmSample(real,{depth:-.08,x:.4,y:-.4,stamp:280},285),null);
+ const s=createRowDrive();updateRowDrive(s,[real,null],100);
+ updateRowDrive(s,[fallback,null],140);const earned=s.pending;
+ updateRowDrive(s,[palm(1.12),null],165);assert.ok(Math.abs(s.pending-earned)<1e-8);
+});
+test('a blocked gesture clears stroke history and a large valid sampled stroke is bounded',()=>{
+ const s=createRowDrive();updateRowDrive(s,[palm(0),null],100);
+ updateRowDrive(s,[{blocked:true},null],135);
+ updateRowDrive(s,[palm(.2),null],170);assert.equal(s.pending,0);
+ updateRowDrive(s,[palm(.7),null],210);assert.ok(s.pending>0&&s.pending<=.75);
 });
 test('fist, vertical palm, pointing, and lateral clap cannot drive forward',()=>{
  for(const extra of [{open:false},{horizontal:false},{blocked:true}]){

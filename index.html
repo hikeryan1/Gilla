@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Gilla — Motion Sandbox</title>
-<link rel="stylesheet" href="./style.css?v=0.7.4"/>
+<link rel="stylesheet" href="./style.css?v=0.7.5"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">GILLA · V0.7.4</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: open palms facing the floor</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">GILLA · V0.7.5</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: open palms facing the floor</span><label id="travelControl" class="travel-control" hidden>Travel <output id="travelValue" for="strideScale">1.0×</output><input id="strideScale" aria-label="Travel distance" type="range" min="0.2" max="4" step="0.1" value="1"></label><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -30,7 +30,7 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.7.4</div>
+  <div class="eyebrow">PROTOTYPE 0.7.5</div>
   <h1>Gilla.</h1>
   <p>Explore an eerie yellow room with motion-controlled hands and palm-stroke movement.</p>
   <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep your shoulders, elbows and hands visible. Stay in one place and keep the screen in sight. Use small, comfortable movements.</small></div></div>
@@ -46,7 +46,7 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Motion controls</h3><ul><li>Point one index finger with the other fingers folded. Slide the fingertip sideways to turn, or vertically to look up/down. Holding still stops turning. No head turning or screen dragging.</li><li>Hold an open palm facing the floor and slide it a short distance backward toward your body. Use either hand, alternate, or push both together. Virtual momentum responds to stroke speed; keep your feet in place.</li><li>Make a fist near a virtual object to grab. Gently extend your hand and open it to toss the virtual object; opening while still releases it without a toss. No actual object is needed.</li><li>Raise both open hands to about shoulder height and lower them a short distance to virtually jump, or use the Jump button. Keep your feet stationary. Crouching remains available when body tracking is reliable.</li><li>Keyboard or touch movement remains available as backup; camera rotation requires a tracked hand.</li></ul>
+  <h3>Motion controls</h3><ul><li>Point one index finger with the other fingers folded. Slide the fingertip sideways to turn, or vertically to look up/down. Holding still stops turning. No head turning or screen dragging.</li><li>Hold an open palm facing the floor and slide it a short distance backward toward your body. Use either hand, alternate, or push both together. Travel matches your stroke distance. The avatar lowers and plants its virtual palms automatically. Keep your feet in place; no real floor contact is needed.</li><li>Make a fist near a virtual object to grab. Gently extend your hand and open it to toss the virtual object; opening while still releases it without a toss. No actual object is needed.</li><li>Raise both open hands to about shoulder height and lower them a short distance to virtually jump, or use the Jump button. Keep your feet stationary. Crouching remains available when body tracking is reliable.</li><li>Keyboard or touch movement remains available as backup; camera rotation requires a tracked hand.</li></ul>
   <p>Hands stop at virtual surfaces and push loose props. Touch the orange virtual button to open the door or the blue switch to dim the lights. Pinch the small brass token to pick it up. A small open-palm push into a virtual wall bounces the avatar away. Near a virtual wall or the climbing panel, close a hand over the wall surface or a blue hold and make a small downward wrist motion to climb; open to release. Keep your feet in place; never climb or touch a real wall. The index swipe now looks almost directly down.</p>
   <label class="option"><input id="mirrorEnabled" type="checkbox"> Live mirror (higher graphics load)</label>
   <label class="option"><input id="shadowEnabled" type="checkbox"> Dynamic shadows (higher graphics load)</label>
@@ -55,7 +55,7 @@
   <label class="option"><input id="gestureMove" type="checkbox" checked> Enable palm-stroke movement</label>
   <label class="option"><input id="clapEnabled" type="checkbox" checked> Recognize claps separately</label>
   <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.05"></label>
-  <label>Stroke momentum <input id="strideScale" type="range" min="0.5" max="4" step="0.1" value="2.5"></label>
+  <label class="option"><input id="groundPush" type="checkbox" checked> Virtual ground-contact stance</label><p>Use the Travel slider in the game to adjust distance per push. A small stroke earns a small amount of travel.</p>
   <label>Sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
@@ -76,6 +76,6 @@
  </div>
 </section>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
-<script type="module" src="./game.js?v=0.7.4"></script>
+<script type="module" src="./game.js?v=0.7.5"></script>
 </body>
 </html>
