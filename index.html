@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Yellow Room — Motion Lab</title>
-<link rel="stylesheet" href="./style.css?v=0.5.1"/>
+<link rel="stylesheet" href="./style.css?v=0.5.2"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">MOTION LAB · V0.5.1</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show hips, knees &amp; ankles</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">MOTION LAB · V0.5.2</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show hips &amp; knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -26,10 +26,10 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.5.1</div>
+  <div class="eyebrow">PROTOTYPE 0.5.2</div>
   <h1>Yellow Room.</h1>
   <p>Test virtual hands, movement and physics in a room built for experimentation.</p>
-  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Face the camera and keep your whole body visible, including both hips, knees and ankles. Keep your feet still briefly for automatic calibration. Use small, comfortable motions while looking at your screen.</small></div></div>
+  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Face the camera and keep your head through knees visible, including both hips and knees. Keep your feet still briefly for automatic calibration. Use small, comfortable motions while looking at your screen.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for an object, make a fist to grab, and open your hand to release. Gently bring both palms together to test clapping.</small></div></div>
   <div class="instruction"><span>03</span><div><b>Move with small gestures</b><small>With the other hand relaxed, touch thumb and index finger to make a circle, then drag to look. Open it to stop. Walking uses alternating leg lifts instead of hand gestures. Start with your feet still, then make small steps in place with clear space around you.</small></div></div>
   <button id="startPair" class="primary">Connect iPhone tracker</button>
@@ -42,7 +42,7 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Camera controls</h3><ul><li>Face the camera while relaxed; the AI calibrates automatically. Select Recalibrate if you want to reset your neutral. Make a thumb-index circle with one free hand while the other stays relaxed, then drag left, right, up or down to look. Open it to stop.</li><li>Close a fist near an object to grab; open to release. The thumb-index circle is reserved for looking.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Clap gently with both palms in frame; the counter confirms visible contact. Clap recognition is separate from walking and can be switched off below.</li><li>Keep both hips, knees and ankles visible. Stand still briefly for automatic leg calibration, then make small alternating steps in place. Walking stops when legs stop moving or tracking is lost. Hand gestures never trigger walking.</li></ul>
+  <h3>Camera controls</h3><ul><li>Face the camera while relaxed; the AI calibrates automatically. Select Recalibrate if you want to reset your neutral. Make a thumb-index circle with one free hand while the other stays relaxed, then drag left, right, up or down to look. Open it to stop.</li><li>Close a fist near an object to grab; open to release. The thumb-index circle is reserved for looking.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Clap gently with both palms in frame; the counter confirms visible contact. Clap recognition is separate from walking and can be switched off below.</li><li>Keep both hips and knees visible. Stand still briefly for automatic leg calibration, then make small alternating steps in place. Walking stops when legs stop moving or tracking is lost. Hand gestures never trigger walking.</li></ul>
   <h3>Keyboard & touch</h3><ul><li>WASD / arrows — move · Q/E — turn · Space — jump</li><li>Drag the scene to look around; F or Grab to pick up / release an object when camera is off.</li><li>Tap Reset room to restore all objects.</li></ul>
   <label class="option"><input id="gestureMove" type="checkbox" checked> Enable leg-tracked walking</label>
   <label class="option"><input id="clapEnabled" type="checkbox" checked> Recognize claps separately</label>
@@ -66,6 +66,6 @@
   <button id="cancelPair" class="secondary">Cancel</button>
  </div>
 </section>
-<script type="module" src="./game.js?v=0.5.1"></script>
+<script type="module" src="./game.js?v=0.5.2"></script>
 </body>
 </html>

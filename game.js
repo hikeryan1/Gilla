@@ -1,12 +1,13 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.1';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.1';
-import {createLegWalk,resetLegWalk,updateLegWalk,legWalkSpeed,legWalkLabel} from './leg-core.js?v=0.5.1';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.1';
-import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.1';
-import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.1';
-import {openLink} from './pair-link.js?v=0.5.1';
-import {decode,PROTOCOL} from './pair-core.js?v=0.5.1';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.2';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.2';
+import {createLegWalk,resetLegWalk,updateLegWalk,legWalkSpeed,legWalkLabel} from './leg-core.js?v=0.5.2';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.2';
+import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.2';
+import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.2';
+import {openLink} from './pair-link.js?v=0.5.2';
+import {decode,PROTOCOL} from './pair-core.js?v=0.5.2';
+import {retargetElbow} from './arm-rig-core.js?v=0.5.2';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -145,7 +146,7 @@ function boot(){
    if(h.raw&&now-h.seen<420&&h.lastSize>.003){h.reference=h.lastSize;h.depth=createWristDepth();h.neutral=h.steerPoint?{...h.steerPoint}:null;h.stroke=0;h.measureVel.set(0,0,0);count++;}
   }
   cancelCircleDrag(circleDrag);circleSeen=-Infinity;resetWalking();
-  if(!bodyCount&&!count){prompt('Keep your hips, knees and ankles visible and feet still to calibrate walking.');return;}
+  if(!bodyCount&&!count){prompt('Keep your hips and knees visible and feet still to calibrate walking.');return;}
   prompt('Arms calibrated. Keep feet still briefly to recalibrate walking.');
  }
  function dist2(a,b){return Math.hypot((a.x-b.x)*(captureAspect()),a.y-b.y);}
@@ -262,7 +263,7 @@ function boot(){
   const label=$('calibrationStatus');if(label.textContent!==calibrationText)label.textContent=calibrationText;
   label.dataset.state=calibration;lastCalibrationStatus=calibration;
   const look=!$('dragLook').checked?'Manual view':circleDrag.owner!==null&&now-circleDrag.received<300?(circleDrag.owner===0?'Left':'Right')+' circle · DRAGGING':circleDrag.candidate!==null?'Circle detected…':'Circle thumb + index to look';
-  $('walkStatus').textContent=!$('gestureMove').checked?'Walk: off':'Walk: '+legWalkLabel(walk,now)+' · legs '+(now-walk.lastStamp<420?walk.visible:0)+'/6';
+  $('walkStatus').textContent=!$('gestureMove').checked?'Walk: off':'Walk: '+legWalkLabel(walk,now)+' · legs '+(now-walk.lastStamp<420?walk.visible:0)+'/4';
   $('rangeStatus').textContent=(captureWidth()?captureWidth()+'×'+captureHeight():'Camera')+(remote?' · iPhone data only':(wideZoom?' · widest zoom':' · native view')+(isFullFrame(lastRange)?' · full-frame search':' · distance assist'));
   $('trackingLabel').textContent='Body '+joints+'/33 · Hands '+count+'/2 · '+Math.round(trackingHz)+' Hz · '+Math.round(trackingLatency)+' ms';
   $('bodyStatus').textContent=(poseMode==='loading'?'Body AI loading…':poseMode==='off'?'Body AI unavailable · hand fallback':joints?'Body tracking · '+Math.round(poseLatency)+' ms': 'Show shoulders / arms')+' · '+look;
@@ -341,7 +342,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.5.1',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.5.2',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -388,7 +389,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.5.1',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.5.2',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -681,18 +682,21 @@ function boot(){
   // Highlight the clutch, not the arm attachment.
   const viewClutch=activeCamera&&circleDrag.owner===h.i&&now-circleDrag.received<300;
   wp.forEach((p,i)=>h.dots[i].position.copy(p));segments.forEach(([a,b],i)=>tube(h.bones[i],wp[a],wp[b],i%4===0?.027:.019));
-  const fallbackShoulder=V(h.side*.37,-.68,-.18),fallbackElbow=armElbow(h.side,fallbackShoulder,h.local);
+  const fallbackShoulder=V(h.side*.37,-.68,-.18);
   const blend=arm?clamp(1-(now-arm.time-200)/430,0,1):0;
-  const shoulderLocal=fallbackShoulder.clone().lerp(arm?V(arm.shoulder.x,-.68,-.18):fallbackShoulder,blend);
-  // Keep measured elbow orientation and shift it slightly if the visible wrist is clamped at the viewport edge.
+  const shoulderTarget=fallbackShoulder.clone().lerp(arm?V(arm.shoulder.x,-.68,-.18):fallbackShoulder,blend);
+  if(!h.shoulderLocal)h.shoulderLocal=shoulderTarget.clone();
+  else h.shoulderLocal.lerp(shoulderTarget,1-Math.exp(-dt*46));
+  // The wrist has already been retargeted, predicted and viewport-clamped.
+  // Rebuild the measured arm triangle around that exact rendered endpoint,
+  // rather than clamping the elbow separately and inventing a bend.
+  const wrist=wp[0],wristLocal=wrist.clone().sub(camera.position).applyQuaternion(camera.quaternion.clone().invert());
+  const fallbackElbow=armElbow(h.side,h.shoulderLocal,wristLocal);
+  const measured=arm?.triangle?retargetElbow(arm.triangle,h.shoulderLocal,wristLocal):null;
   const elbowLocal=V(fallbackElbow.x,fallbackElbow.y,fallbackElbow.z);
-  if(arm){const correction=h.local.clone().sub(V(arm.wrist.x,arm.wrist.y,arm.wrist.z)).multiplyScalar(.30);elbowLocal.lerp(V(arm.elbow.x,arm.elbow.y,arm.elbow.z).add(correction),blend);}
-  if(!h.shoulderLocal){h.shoulderLocal=shoulderLocal.clone();h.elbowLocal=elbowLocal.clone();}
-  else{const alpha=1-Math.exp(-dt*46);h.shoulderLocal.lerp(shoulderLocal,alpha);h.elbowLocal.lerp(elbowLocal,alpha);}
-  const projectJoint=p=>{const v=visibleHandPoint(p,camera.aspect,camera.fov);return V(v.x,v.y,v.z).applyQuaternion(camera.quaternion).add(camera.position);};
-  // Shoulder attachment is deliberately outside the first-person viewport.
-  // Keep its rig pivot for articulation, but render no visible shoulder joint.
-  const shoulder=h.shoulderLocal.clone().applyQuaternion(camera.quaternion).add(camera.position),elbow=projectJoint(h.elbowLocal),wrist=wp[0];
+  if(measured)elbowLocal.lerp(V(measured.x,measured.y,measured.z),blend);
+  h.elbowLocal=elbowLocal;
+  const shoulder=h.shoulderLocal.clone().applyQuaternion(camera.quaternion).add(camera.position),elbow=elbowLocal.clone().applyQuaternion(camera.quaternion).add(camera.position);
   tube(h.upperArm,shoulder,elbow,.078);
   tube(h.forearm,elbow,wrist,.060);
   [elbow,wrist].forEach((p,i)=>h.joints[i].position.copy(p));

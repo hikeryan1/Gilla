@@ -1,0 +1,40 @@
+// Preserve the observed shoulder/elbow/wrist triangle while retargeting
+// onto the actual visible avatar wrist. No fixed elbow bend or side bias.
+const V=(x=0,y=0,z=0)=>({x,y,z});
+const sub=(a,b)=>V(a.x-b.x,a.y-b.y,a.z-b.z);
+const add=(a,b)=>V(a.x+b.x,a.y+b.y,a.z+b.z);
+const mul=(a,s)=>V(a.x*s,a.y*s,a.z*s);
+const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+const cross=(a,b)=>V(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+const len=a=>Math.hypot(a.x,a.y,a.z);
+const unit=a=>mul(a,1/Math.max(1e-8,len(a)));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const good=p=>p&&Number.isFinite(p.x+p.y+p.z);
+function rotate(v,a,b){
+ const c=clamp(dot(a,b),-1,1),axis=cross(a,b);
+ if(c<-.9999){const n=unit(cross(a,Math.abs(a.x)<.8?V(1,0,0):V(0,1,0)));return sub(mul(n,2*dot(n,v)),v);}
+ const x=cross(axis,v);return add(add(v,x),mul(cross(axis,x),1/(1+c)));
+}
+export function measuredArmTriangle(image,world,aspect=4/3){
+ const valid=pts=>pts?.length===3&&pts.every(p=>good(p)&&Math.min(p.visibility??1,p.presence??1)>=.38);
+ const transform=(pts,metric)=>pts.map(p=>V(-p.x*(metric?1:aspect),-p.y,p.z*(metric?1:aspect)));
+ const im=valid(image)?transform(image,false):null, w=valid(world)?transform(world,true):null;
+ const plausible=pts=>pts&&len(sub(pts[1],pts[0]))>.015&&len(sub(pts[2],pts[1]))>.015;
+ return plausible(w)?w:plausible(im)?im:null;
+}
+export function retargetElbow(source,shoulder,wrist){
+ if(!source?.every(good)||!good(shoulder)||!good(wrist))return null;
+ const [s,e,w]=source,a=sub(e,s),b=sub(w,e),chord=sub(w,s),d=len(chord),av=len(a),bv=len(b);
+ if(av<.001||bv<.001)return null;
+ const target=sub(wrist,shoulder),span=len(target),t=unit(target);
+ if(span<.001)return add(shoulder,mul(unit(a),.20));
+ if(d<.001)return add(add(shoulder,mul(target,.5)),mul(unit(a),.30));
+ const axis=unit(chord),along=dot(a,axis)/d,perp=sub(a,mul(axis,d*along));
+ const straight=dot(unit(a),unit(b))>.965;
+ // For almost extended arms, tiny tracking jitter must not produce a curved elbow.
+ if(straight)return add(shoulder,mul(target,clamp(av/(av+bv),.25,.75)));
+ const bend=rotate(perp,axis,t);
+ const stretch=clamp(span/d,.25,5);
+ const offset=mul(bend,Math.min(stretch,.72/Math.max(.001,len(bend))));
+ return add(add(shoulder,mul(target,clamp(along,-.65,1.65))),offset);
+}

@@ -19,7 +19,7 @@ test('calibration needs visible lower body and balanced feet',()=>{
  const s=createLegWalk();
  for(let t=0;t<500;t+=50)update(s,body({left:.09}),t);
  assert.equal(s.ready,false);assert.equal(s.count,0);
- const cropped=body();cropped[27].y=1.03;assert.equal(visibleLegJoints(cropped),5);update(s,cropped,510);
+ const cropped=body();cropped[25].y=1.03;assert.equal(visibleLegJoints(cropped),3);update(s,cropped,510);
  assert.equal(legWalkSpeed(s,510),0);
 });
 test('hands and arms never create walking',()=>{
@@ -52,10 +52,10 @@ test('equal leg lift, torso bob, camera translation and modest scale changes do 
  }
  assert.equal(s.count,0);
 });
-test('low confidence or cropped ankle immediately stops movement and requires calibration',()=>{
+test('low confidence or cropped knee immediately stops movement and requires calibration',()=>{
  const s=calibrated();update(s,body({left:.05}),350);update(s,body({left:.06}),400);
  assert.ok(legWalkSpeed(s,410)>0);
- const p=body({left:.06});p[27].visibility=.25;update(s,p,450);
+ const p=body({left:.06});p[25].visibility=.25;update(s,p,450);
  assert.equal(s.ready,false);assert.equal(legWalkSpeed(s,450),0);
  assert.equal(s.count,1);assert.match(legWalkLabel(s,450),/Show hips/);
 });
@@ -66,4 +66,13 @@ test('stale/out-of-order pose and missing pose stream cannot keep walking',()=>{
  assert.equal(legWalkSpeed(s,800),0);
  assert.equal(updateLegWalk(s,body({right:.1}),500,1000),false);
  resetLegWalk(s);assert.equal(s.count,1);assert.equal(s.ready,false);
+});
+
+test('feet and ankles outside capture do not prevent walking',()=>{
+ const s=createLegWalk();
+ const cropped=(left=0,right=0)=>{const p=body({left,right});for(const i of [27,28,29,30,31,32])p[i]={x:.5,y:1.4,z:0,visibility:0};return p;};
+ for(let t=0;t<=300;t+=50)update(s,cropped(),t);
+ assert.equal(s.ready,true);assert.equal(visibleLegJoints(cropped()),4);
+ update(s,cropped(.05),350);update(s,cropped(.06),400);update(s,cropped(),450);update(s,cropped(0,.05),500);update(s,cropped(0,.06),550);
+ assert.equal(s.count,2);
 });

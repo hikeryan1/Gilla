@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.5.1)
+# Yellow Room — Motion Lab (prototype 0.5.2)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -20,13 +20,13 @@ Camera: select Start with camera, allow camera permission, face forward, and kee
 - Make a fist near a movable object to grab; open your hand to release. The thumb-index circle is reserved for camera control.
 - Make a small movement before releasing to toss objects.
 - Gently bring both open palms together to test clapping. The counter requires two visible palms with actual inward motion and contact. It never guesses from disappearing palms or changes the arm pose. A separate setting disables clap detection.
-- Walking uses only fresh hip, knee and ankle observations. Keep all six joints visible, allow the automatic balanced-stance calibration, and make small alternating steps in place. Arms, hand gestures, claps and grabs no longer control walking. Circle-drag and object interactions work independently. Motion stops if leg landmarks are unavailable or stale.
+- Walking uses only fresh hip and knee observations. Keep all four joints visible, allow the automatic balanced-stance calibration, and make small alternating steps in place. Arms, hand gestures, claps and grabs no longer control walking. Circle-drag and object interactions work independently. Motion stops if leg landmarks are unavailable or stale.
 - WASD or arrow keys move; Q/E turn; Space jumps. Drag the view to look. F grabs/releases with the right hand in non-camera mode; on touch use directional buttons and GRAB.
 - Reset room restores all physics bodies. Help contains optional walking, circle-drag and clap toggles and turn/hand sensitivity.
 
 ## Limitations / next test
 
-A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. Leg locomotion uses only the six fresh hip, knee and ankle landmarks. The detector normalizes against leg length, calibrates a balanced stance, confirms relative ankle and knee lift on consecutive frames, and issues a bounded movement pulse. A held leg, missing joints, stale data, simultaneous symmetrical motion and hand-only movement cannot sustain walking. Hand retargeting and camera steering are independent. Device performance and monocular occlusion remain limiting factors; physical webcam testing is needed.
+A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. Leg locomotion uses only the four fresh hip and knee landmarks. The detector normalizes against leg length, calibrates a balanced stance, confirms relative knee lift on consecutive frames, and issues a bounded movement pulse. A held leg, missing joints, stale data, simultaneous symmetrical motion and hand-only movement cannot sustain walking. Hand retargeting and camera steering are independent. Device performance and monocular occlusion remain limiting factors; physical webcam testing is needed.
 
 ## Third-party libraries
 
@@ -46,3 +46,5 @@ Run `node --test tests/*.test.mjs` for tracking, pairing, gesture and leg-locomo
 5. Disconnect on either device to stop the session. If fresh motion packets stop arriving, the iPad cancels gesture movement and safely releases objects.
 
 PeerJS 1.5.5 supplies public signaling for a WebRTC data connection. The camera itself stays on the iPhone; only quantized pose/hand coordinates, frame dimensions, sequence numbers and control messages travel. No camera feed or audio is transmitted or recorded. Internet access and a compatible normal network are required; public signaling availability and device-to-device WebRTC connectivity are not guaranteed. This is an experimental single-phone, single-player mode, not a full multi-camera motion capture system.
+
+Version 0.5.2: feet can be outside frame; movement uses alternating knee lift only. Arm rendering transfers the observed shoulder/elbow/wrist triangle to the displayed endpoints, preserving straightness and bend direction without independently clamping the elbow.

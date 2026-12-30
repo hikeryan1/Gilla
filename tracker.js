@@ -1,6 +1,6 @@
-import {openLink} from './pair-link.js?v=0.5.1';
-import {visibleLegJoints} from './leg-core.js?v=0.5.1';
-import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.1';
+import {openLink} from './pair-link.js?v=0.5.2';
+import {visibleLegJoints} from './leg-core.js?v=0.5.2';
+import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.2';
 const $=id=>document.getElementById(id),video=$('video');
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const ASSETS='https://storage.googleapis.com/mediapipe-models/';
@@ -45,7 +45,7 @@ function sendResult(e,r,token){
 function stats(){
  $('stats').textContent=engines.map(e=>e.kind==='hand'?'Hands '+e.count+'/2 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':''):'Body '+e.count+'/33 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':'')).join(' | ');
  const pose=engines.find(e=>e.kind==='pose');
- if(pose.state==='worker'||pose.state==='compatible'){const n=performance.now()-pose.last<400?(pose.legs||0):0;$('stats').textContent+=' | Legs '+n+'/6';status(n===6?'Full leg tracking · ready for walking calibration on iPad.':'Keep both hips, knees and ankles visible. Hands alone cannot walk.');}
+ if(pose.state==='worker'||pose.state==='compatible'){const n=performance.now()-pose.last<400?(pose.legs||0):0;$('stats').textContent+=' | Legs '+n+'/4';status(n===4?'Hip and knee tracking · ready for walking calibration on iPad.':'Keep both hips and knees visible. Hands alone cannot walk.');}
  else if(engines.some(e=>e.state==='worker'||e.state==='compatible'))status('Body model is not ready yet. Walking requires leg tracking.');
  else if(engines.every(e=>e.state==='unavailable'))status('Both tracking models failed to load. Check internet access and reconnect.');
  else status('Loading hand and full-body AI…');
@@ -83,7 +83,7 @@ function startEngine(e,token){
  e.state='loading';
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void fallback(e,token);return;}
  try{
-  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.1',import.meta.url));e.worker=w;
+  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.2',import.meta.url));e.worker=w;
   const fail=()=>{if(active(token)&&e.worker===w)void fallback(e,token);};
   e.timer=setTimeout(fail,60000);
   w.onerror=fail;w.onmessage=({data:m})=>{
