@@ -5,11 +5,11 @@ const LOW=-.10,HIGH=.26,HOLD=240,DROP=.29;
 const FRESH=215;
 const wrist=()=>({last:null,seen:-Infinity,phase:'idle',progress:0,credited:0,returnAmount:0,lastDrive:-Infinity,contact:0,lowSince:-Infinity,settle:false});
 const jump=()=>({phase:'idle',since:-Infinity,anchor:null,readyAt:-Infinity,firstDrop:-Infinity,queued:-Infinity,usedAt:-Infinity,settleUntil:-Infinity,lowAt:null});
-export function createMotionController(){
- return {sources:{hand:[null,null],pose:[null,null]},sourceStamp:{hand:-Infinity,pose:-Infinity},hands:[wrist(),wrist()],jump:jump(),count:0,serial:0,totalEarned:0,pending:0,speed:0,targetSpeed:0,lastStroke:-Infinity,lastPacket:-Infinity,lastObservation:-Infinity,lastSide:null,mask:0,readyMask:0,sourcesUsed:[null,null]};
+export function createMotionController({walkingOnly=false}={}){
+ return {walkingOnly,sources:{hand:[null,null],pose:[null,null]},sourceStamp:{hand:-Infinity,pose:-Infinity},hands:[wrist(),wrist()],jump:jump(),count:0,serial:0,totalEarned:0,pending:0,speed:0,targetSpeed:0,lastStroke:-Infinity,lastPacket:-Infinity,lastObservation:-Infinity,lastSide:null,mask:0,readyMask:0,sourcesUsed:[null,null]};
 }
 export function stopMotion(s){s.pending=s.speed=s.targetSpeed=0;}
-export function resetMotion(s){const count=s.count,serial=s.serial,totalEarned=s.totalEarned;Object.assign(s,createMotionController());s.count=count;s.serial=serial;s.totalEarned=totalEarned;}
+export function resetMotion(s){const count=s.count,serial=s.serial,totalEarned=s.totalEarned;Object.assign(s,createMotionController({walkingOnly:s.walkingOnly}));s.count=count;s.serial=serial;s.totalEarned=totalEarned;}
 const valid=p=>p&&Number.isFinite(p.x+p.height+p.depth);
 function fresh(p,now,max=FRESH){return valid(p)&&now-p.arrival<=max&&now-p.stamp<=360;}
 function resetWrist(h,settle=false){const contact=h.contact;Object.assign(h,wrist(),{settle,contact});}
@@ -18,7 +18,7 @@ function choose(s,i,now){
  const h=s.sources.hand[i],p=s.sources.pose[i];
  // A recent actual hand has priority. A pose packet cannot override a
  // visible low hand with its own high reading or count the same stroke twice.
- if(fresh(h,now,185))return h;
+ if(fresh(h,now,s.walkingOnly?105:185))return h;
  if(fresh(p,now))return p;
  if(fresh(h,now))return h;
  return null;
@@ -91,21 +91,22 @@ function updateJump(s,pair,now,options){
  return false;
 }
 function updateStroke(s,h,p,i,now,options){
- if(!p||blocked(p,options,i)||p.height>LOW){
-  if(p?.height>LOW)resetWrist(h,p.height>.12);
+ const low=s.walkingOnly?.08:LOW;
+ if(!p||blocked(p,options,i)||p.height>low){
+  if(p?.height>low)resetWrist(h,p.height>.12);
   else if(blocked(p,options,i)||now-h.seen>FRESH)resetWrist(h,true);
   return null;
  }
  s.readyMask|=1<<i;h.seen=now;
  if(h.last&&h.last.source===p.source&&p.stamp<=h.last.stamp)return null;
  const previous=h.last;h.last=p;
- if(!previous||previous.source!==p.source||p.space!==previous.space||p.stamp-previous.stamp>260||p.stamp<=previous.stamp){
+ if(!previous||previous.source!==p.source||p.space!==previous.space||p.stamp-previous.stamp>(s.walkingOnly?310:260)||p.stamp<=previous.stamp){
   // Source changes establish a new baseline. Never convert the difference
   // between two AI models' coordinate systems into movement.
   h.progress=h.credited=h.returnAmount=0;h.phase='ready';h.lowSince=now;return null;
  }
  if(h.settle){
-  if(now-h.lowSince<110)return null;
+  if(now-h.lowSince<(s.walkingOnly?80:110))return null;
   h.settle=false;
  }
  const dt=(p.stamp-previous.stamp)/1000;
@@ -118,10 +119,10 @@ function updateStroke(s,h,p,i,now,options){
  const side=Math.abs(dx);
  // Return the hand up/forward to reset the next stroke. Upward recovery
  // takes precedence, even if pose projection shifts apparent palm size.
- if(down<-.016||back<-.020&&bodyBack<.012&&down<.020){
+ if(down<(s.walkingOnly?-.012:-.016)||back<(s.walkingOnly?-.006:-.020)&&bodyBack<.012&&down<.020){
   h.returnAmount+=Math.max(-down*.8,-back,-bodyBack,0);
   h.progress=Math.max(0,h.progress-Math.max(-down*.65,-back,0));
-  if(h.returnAmount>.033){h.phase='ready';h.progress=h.credited=0;h.lastDrive=-Infinity;}
+  if(h.returnAmount>(s.walkingOnly?.026:.033)){h.phase='ready';h.progress=h.credited=0;h.lastDrive=-Infinity;}
   return null;
  }
  // A sideways move or clap supplies no forward momentum.
@@ -130,16 +131,21 @@ function updateStroke(s,h,p,i,now,options){
  const bodyMove=bodyBack>.006&&bodyBack>side*.45?bodyBack:0;
  const depthTravel=Math.max(palmBack,bodyMove);
  // Downward movement is a secondary cue, in the low body band only.
- const vertical=p.height<-.17&&down>.009&&down>side*.65?down*.64:0;
+ // Walking accepts relaxed chest-to-waist strokes, but a raised-hand
+ // drop, clap, or mere change of palm angle must not generate propulsion.
+ const vertical=s.walkingOnly
+  ?(p.height<-.18&&previous.height<-.12&&down>.012&&down>side*.85&&(p.horizontal===true||depthTravel>.004||p.source==='pose'&&back>.006)?down*.42:0)
+  :(p.height<-.17&&down>.009&&down>side*.65?down*.64:0);
  const advance=Math.max(depthTravel,vertical);
- if(advance<.004||advance/dt<.07){
+ if(s.walkingOnly&&h.phase!=='drive'&&back<-.003&&bodyBack<=.003)h.progress=Math.max(0,h.progress+back);
+ if(advance<(s.walkingOnly?.005:.004)||advance/dt<(s.walkingOnly?.06:.07)){
   if(now-h.lastDrive>200&&h.phase==='drive')h.phase='wait';
   if(h.phase==='ready'&&now-h.lastDrive>250)h.progress=Math.max(0,h.progress-.005);
   return null;
  }
  if(h.phase==='wait')return null;
  h.returnAmount=0;h.progress+=advance;
- if(h.phase!=='drive'&&h.progress<.022)return null;
+ if(h.phase!=='drive'&&h.progress<(s.walkingOnly?.016:.022))return null;
  if(h.phase!=='drive'){
   h.phase='drive';h.contact=++s.serial;s.count++;
  }
@@ -156,20 +162,31 @@ export function updateMotionController(s,source,pair,stamp,now=stamp,options={})
   else if(p?.blocked)s.sources[source][i]=null;
  }
  const fused=[0,1].map(i=>choose(s,i,now));s.sourcesUsed=fused.map(p=>p?.source??null);s.mask=s.readyMask=0;
- if(updateJump(s,fused,now,options)){return;}
+ if(!s.walkingOnly&&updateJump(s,fused,now,options)){return;}
  if(options.move===false){stopStrokes(s);return;}
  const strokes=fused.map((p,i)=>updateStroke(s,s.hands[i],p,i,now,options)).filter(Boolean);
  if(!strokes.length)return;
  const gain=clamp(options.gain??1.8,.2,4);
  let earned=0,rate=0;
- for(const c of strokes){earned+=c.distance*3.8*gain;rate+=clamp(c.velocity,.08,3.5)*4.4*Math.sqrt(gain);}
+ for(const c of strokes){earned+=c.distance*(s.walkingOnly?3.4:3.8)*gain;rate+=clamp(c.velocity,.08,3.5)*(s.walkingOnly?3.5:4.4)*Math.sqrt(gain);}
  const before=s.pending;
- s.pending=clamp(s.pending+earned,0,Math.min(4.2,gain*1.8));s.totalEarned+=Math.max(0,s.pending-before);
- s.targetSpeed=clamp(Math.max(s.targetSpeed,rate),.2,9.2);
+ s.pending=clamp(s.pending+earned,0,s.walkingOnly?Math.min(2.6,gain*1.5):Math.min(4.2,gain*1.8));s.totalEarned+=Math.max(0,s.pending-before);
+ s.targetSpeed=clamp(Math.max(s.targetSpeed,rate),.2,s.walkingOnly?6.2:9.2);
  s.lastSide=strokes.length===2?'both':strokes[0].i;s.lastStroke=now;
 }
 export function consumeMotion(s,now,dt){
  const d=clamp(dt,0,.075);
+ if(s.walkingOnly){
+  // Spend only measured, earned travel. Start promptly, flow between
+  // alternating strokes, and brake on still hands or tracking loss.
+  if(now-s.lastObservation>245||now-s.lastStroke>520||s.pending<.001){stopMotion(s);return 0;}
+  const target=Math.min(6.2,Math.sqrt(s.pending*30),Math.max(.22,s.targetSpeed,s.pending*5.8));
+  s.speed+=(target-s.speed)*(1-Math.exp(-d*(target>s.speed?38:23)));
+  const moved=Math.min(s.pending,s.speed*d);
+  s.pending-=moved;s.targetSpeed*=Math.exp(-d*4.2);
+  if(s.pending<.002){const total=moved+s.pending;stopMotion(s);return total;}
+  return moved;
+ }
  if(s.jump.phase!=='idle'||now-s.lastObservation>320||now-s.lastStroke>900||s.pending<.001){stopMotion(s);return 0;}
  // Continuous acceleration and braking from earned displacement. The
  // recovery stroke adds no travel, but the existing virtual momentum glides.
@@ -181,17 +198,18 @@ export function consumeMotion(s,now,dt){
  return moved;
 }
 export function consumeMotionJump(s,now,canJump){
+ if(s.walkingOnly)return 0;
  if(now-s.jump.queued>350){s.jump.queued=-Infinity;return 0;}
  if(!canJump)return 0;
  s.jump.queued=-Infinity;s.jump.usedAt=now;return 4.5;
 }
-export function markVirtualJump(s,now){s.jump.queued=-Infinity;s.jump.usedAt=now;settleJump(s,now);}
+export function markVirtualJump(s,now){if(s.walkingOnly)return;s.jump.queued=-Infinity;s.jump.usedAt=now;settleJump(s,now);}
 export function contactMask(s,now){return s.jump.phase==='idle'?s.hands.reduce((m,h,i)=>m|(h.phase==='drive'&&now-h.lastDrive<175&&now-h.seen<FRESH?1<<i:0),0):0;}
 export function motionLabel(s,now){
  if(s.jump.phase!=='idle')return 'Jump reserved · movement paused';
  if(now-s.lastObservation>320)return 'Waiting for tracking';
  if(s.speed>.10||s.pending>.025)return (s.lastSide==='both'?'Both hands':s.lastSide===0?'L hand':'R hand')+' · '+s.speed.toFixed(1)+' m/s · '+s.count+' pushes';
- if(!s.readyMask)return 'Lower palms below shoulders';
+ if(!s.readyMask)return s.walkingOnly?'Show relaxed hands below shoulders':'Lower palms below shoulders';
  return (s.readyMask===3?'Both hands ready':s.readyMask===1?'L hand ready':'R hand ready')+' · '+s.count+' pushes';
 }
 export function jumpLabel(s,now){

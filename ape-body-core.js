@@ -5,11 +5,13 @@ export function apeBodyPose(eye=APE_EYE_HEIGHT,crouch=0,phase=0,walking=false,tu
  tuck=Math.max(0,Math.min(1,tuck));
  const ground=-eye,hipY=ground+.40-.08*crouch,raw={};
  for(let i=0;i<2;i++){
-  const side=i===0?-1:1,stride=walking?Math.sin(phase+(i?Math.PI:0)):0;
+  const side=i===0?-1:1,cycle=phase+(i?Math.PI:0),stride=walking?Math.sin(cycle):0;
+  // Alternate the virtual feet while the torso and camera remain level.
+  const swing=walking?Math.max(0,-Math.cos(cycle))*.055:0;
   raw[23+i]={x:side*.17,y:hipY,z:.10};
-  raw[25+i]={x:side*.19,y:ground+.22+.055*tuck,z:-.035+stride*.045-.055*tuck};
-  raw[27+i]={x:side*.20,y:ground+.075+.10*tuck,z:.10+stride*.07-.025*tuck};
-  raw[31+i]={x:side*.20,y:ground+.055+.10*tuck,z:.025+stride*.07-.025*tuck};
+  raw[25+i]={x:side*.19,y:ground+.22+.055*tuck+swing*.48,z:-.035+stride*.076-.055*tuck};
+  raw[27+i]={x:side*.20,y:ground+.075+.10*tuck+swing,z:.10+stride*.15-.025*tuck};
+  raw[31+i]={x:side*.20,y:ground+.055+.10*tuck+swing,z:.025+stride*.15-.025*tuck};
  }
  return raw;
 }
