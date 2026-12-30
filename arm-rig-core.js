@@ -38,3 +38,21 @@ export function retargetElbow(source,shoulder,wrist){
  const offset=mul(bend,Math.min(stretch,.72/Math.max(.001,len(bend))));
  return add(add(shoulder,mul(target,clamp(along,-.65,1.65))),offset);
 }
+
+// Convert measured bone directions to stable-length avatar segments.
+// Unlike a screen-space target, a raised wrist may go outside the view.
+export function armDirections(source){
+ if(source?.length!==3||!source.every(good))return null;
+ const a=sub(source[1],source[0]),b=sub(source[2],source[1]);
+ if(len(a)<.001||len(b)<.001)return null;
+ let upper=unit(a),lower=unit(b);
+ const straight=dot(upper,lower)>.965;
+ if(straight){upper=unit(add(upper,lower));lower={...upper};}
+ return {upper,lower,straight};
+}
+export function articulatedArm(shoulder,dirs,upperLength=.58,lowerLength=.54){
+ if(!good(shoulder)||!dirs||!good(dirs.upper)||!good(dirs.lower))return null;
+ const elbow=add(shoulder,mul(unit(dirs.upper),upperLength));
+ const wrist=add(elbow,mul(unit(dirs.lower),lowerLength));
+ return {shoulder,elbow,wrist};
+}

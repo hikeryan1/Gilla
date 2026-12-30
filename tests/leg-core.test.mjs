@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createLegWalk,updateLegWalk,legWalkSpeed,legWalkLabel,visibleLegJoints,resetLegWalk} from '../leg-core.js';
+import {createLegWalk,updateLegWalk,legWalkSpeed,consumeLegDistance,legWalkLabel,visibleLegJoints,resetLegWalk} from '../leg-core.js';
 function body({left=0,right=0,bob=0,arm=0,scale=1,shift=0,hip=0}={}){
  const p=Array.from({length:33},()=>({x:.5,y:.4,z:0,visibility:.95,presence:.95}));
  // In-place steps: knee rises, ankle rises further; planted leg stays still.
@@ -94,4 +94,31 @@ test('one marginal or low-confidence observation never moves alone',()=>{
  for(const i of [23,24,25,26])p[i].visibility=.55;
  assert.equal(update(s,p,325),false);assert.equal(legWalkSpeed(s,325),0);
  update(s,body(),350);assert.equal(s.count,0);
+});
+
+test('a single high knee lift earns bounded distance without walking on hold or descent',()=>{
+ const s=calibrated();let travel=0;
+ const tick=(t,l)=>{update(s,body({left:l}),t);for(let i=0;i<3;i++)travel+=consumeLegDistance(s,t+i*16,1/60);};
+ tick(350,.04);tick(400,.06);tick(450,.08);
+ const atPeak=travel;
+ for(let t=500;t<=1000;t+=50)tick(t,.08);
+ assert.ok(travel<=.42);assert.ok(travel-atPeak<.18);
+ const held=travel;for(let t=1050;t<1300;t+=50)tick(t,.08*(1300-t)/250);
+ assert.ok(Math.abs(travel-held)<.001);assert.equal(s.count,1);
+});
+test('smaller actual knee excursion moves less than a larger one',()=>{
+ function measured(lift){
+  const s=calibrated();let dist=0;update(s,body({left:lift}),350);update(s,body({left:lift}),385);
+  for(let t=385;t<520;t+=1000/60)dist+=consumeLegDistance(s,t,1/60);
+  return dist;
+ }
+ const small=measured(.033),large=measured(.11);
+ assert.ok(small>0);assert.ok(large>small*1.5);assert.ok(large<=.42);
+});
+test('movement budget is discarded when knees return to neutral or tracking disappears',()=>{
+ const s=calibrated();update(s,body({left:.08}),325);assert.ok(s.pending>0);
+ update(s,body(),350);assert.equal(consumeLegDistance(s,350,1/60),0);
+ update(s,body({right:.08}),495);assert.ok(s.pending>0);
+ const invalid=body();invalid[24].visibility=0;update(s,invalid,535);
+ assert.equal(consumeLegDistance(s,535,1/60),0);
 });

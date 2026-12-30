@@ -16,13 +16,22 @@ export function legSample(points,aspect=4/3){
  return {knee,kDiff:knee[1]-knee[0],scale,confidence:Math.min(...LEG_IDS.map(i=>Math.min(points[i].visibility??0,points[i].presence??1)))};
 }
 export function createLegWalk(){
- return {count:0,lastStamp:-Infinity,lastSeen:-Infinity,visible:0,ready:false,base:null,neutralSince:null,neutralSamples:0,candidate:null,candidateTime:0,candidateSamples:0,lastSide:null,lastStep:-Infinity,pulseUntil:-Infinity,latched:null,phase:'framing',valid:false,previous:null,noise:0};
+ return {count:0,lastStamp:-Infinity,lastSeen:-Infinity,visible:0,ready:false,base:null,neutralSince:null,neutralSamples:0,candidate:null,candidateTime:0,candidateSamples:0,lastSide:null,lastStep:-Infinity,pending:0,lastProgress:-Infinity,peak:0,stepDistance:0,latched:null,phase:'framing',valid:false,previous:null,noise:0};
 }
 export function resetLegWalk(s){
  const count=s.count;Object.assign(s,createLegWalk());s.count=count;return s;
 }
 function lose(s,visible,stamp){
  resetLegWalk(s);s.visible=visible;s.lastStamp=stamp;s.phase='framing';
+}
+// A lift earns a small distance budget, not a timed velocity burst.
+function earn(s,lift,now){
+ const peak=clamp(lift,0,.60);
+ if(peak<=s.peak+.006)return;
+ const distance=Math.min(.42,Math.max(0,peak-.018)*1.35);
+ const delta=Math.max(0,distance-s.stepDistance);
+ s.peak=peak;s.stepDistance=distance;
+ if(delta>0){s.pending=Math.min(.42,s.pending+delta);s.lastProgress=now;}
 }
 export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
  if(!Number.isFinite(stamp)||!Number.isFinite(now)||stamp<=s.lastStamp||now-stamp>450)return false;
@@ -56,7 +65,7 @@ export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
  const balanced=Math.abs(k)<.030;
  if(balanced){
   if(prior)s.noise=clamp(s.noise*.85+Math.abs(p.kDiff-prior.kDiff)*.15,0,.045);
-  s.latched=null;s.candidate=null;s.candidateSamples=0;s.phase='ready';
+  s.latched=null;s.candidate=null;s.candidateSamples=0;s.phase='ready';s.peak=0;s.stepDistance=0;s.pending=0;
   // Slow neutral correction avoids learning a sustained lift.
   if(now-s.lastStep>700){
    for(let i=0;i<2;i++)s.base.knee[i]+=(p.knee[i]-s.base.knee[i])*.035;
@@ -64,9 +73,13 @@ export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
   }
   return false;
  }
- if(!raised||s.latched===side){
+ if(s.latched===side){
+  // Only additional upward excursion earns movement. A held or descending
+  // knee, even with repeated tracking frames, cannot create extra travel.
+  if(raised)earn(s,kneeLift,now);
   s.candidate=null;s.candidateSamples=0;s.phase='ready';return false;
  }
+ if(!raised){s.candidate=null;s.candidateSamples=0;s.phase='ready';return false;}
  // A clear, high-confidence lift with a fresh onset starts immediately.
  // Smaller/uncertain changes must be confirmed by the next camera frame.
  const delta=prior?p.kDiff-prior.kDiff:0,dt=prior?stamp-prior.stamp:Infinity;
@@ -76,15 +89,18 @@ export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
   s.candidateSamples++;
   if(s.candidateSamples<2||stamp-s.candidateTime<12)return false;
  }
- if(now-s.lastStep<120||s.lastSide===side&&now-s.lastStep<950){s.latched=side;s.candidate=null;return false;}
+ if(now-s.lastStep<120||s.lastSide===side&&now-s.lastStep<950){s.latched=side;s.peak=1;s.stepDistance=.42;s.candidate=null;return false;}
  s.lastSide=side;s.lastStep=now;s.latched=side;s.candidate=null;s.candidateSamples=0;s.count++;
- // A bounded pulse carries movement through the brief transition between
- // feet. Stopping, stale pose or missing legs immediately end locomotion.
- s.pulseUntil=now+310;s.phase='step';return true;
+ s.peak=0;s.stepDistance=0;earn(s,kneeLift,now);s.phase='step';return true;
 }
 export function legWalkSpeed(s,now){
- if(!s.ready||!s.valid||now-s.lastSeen>360||now-s.lastStamp>420||now>=s.pulseUntil)return 0;
- return 3.4*clamp((s.pulseUntil-now)/110,0,1);
+ if(!s.ready||!s.valid||now-s.lastSeen>180||now-s.lastStamp>300||now-s.lastProgress>145||s.pending<=0)return 0;
+ return Math.min(4.2,s.pending*35);
+}
+export function consumeLegDistance(s,now,dt){
+ const speed=legWalkSpeed(s,now);
+ if(!speed){s.pending=0;return 0;}
+ const distance=Math.min(s.pending,speed*clamp(dt,0,.06));s.pending-=distance;return distance;
 }
 export function legWalkLabel(s,now){
  if(!s.valid||now-s.lastSeen>360||now-s.lastStamp>420)return 'Show hips & knees';
