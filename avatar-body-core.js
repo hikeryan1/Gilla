@@ -23,3 +23,13 @@ export function lowerBodyPose(points,eyeHeight=1.65,crouch=0,phase=0,walking=fal
  }
  return out;
 }
+// Torso and both arms use this same shoulder attachment, regardless of gaze.
+export function upperBodyPose(hip){
+ const y=hip.y+.50,z=.10;
+ return {chest:v(hip.x,y-.07,z),neck:v(hip.x,y+.10,z),shoulders:[v(hip.x-.20,y,z),v(hip.x+.20,y,z)]};
+}
+// Convert the existing body-scaled landmark target into the unified
+// avatar body frame, never rotating it with camera pitch.
+export function wristInBodyFrame(target,shoulder,side){
+ return add(shoulder,v((target.x-side*.37)*.79,(target.y+.43)*.79,(target.z+.82)*.86-.04));
+}

@@ -17,3 +17,12 @@ test('untracked walking creates alternating estimated feet but no idle stepping'
  const walk=lowerBodyPose(null,1.65,0,Math.PI/2,true),rest=lowerBodyPose(null,1.65,0,Math.PI/2,false);
  assert.ok(walk[27].y>walk[28].y);assert.equal(rest[27].y,rest[28].y);
 });
+import {upperBodyPose,wristInBodyFrame} from '../avatar-body-core.js';
+test('arms always use symmetrical shoulder anchors inside the upper torso',()=>{
+ for(const hip of [v(0,-.79,.10),v(0,-.64,.10)]){
+  const b=upperBodyPose(hip);assert.equal(b.shoulders[0].y,b.shoulders[1].y);assert.equal(b.shoulders[0].z,b.chest.z);
+  assert.ok(Math.abs(b.shoulders[0].x-b.chest.x)<.255);
+  const wrist=wristInBodyFrame(v(-.37,-.43,-1.55),b.shoulders[0],-1);
+  assert.equal(wrist.x,b.shoulders[0].x);assert.ok(wrist.z<b.shoulders[0].z-.6);
+ }
+});
