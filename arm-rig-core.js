@@ -67,3 +67,28 @@ export function articulatedArm(shoulder,dirs,upperLength=.58,lowerLength=.54){
  const wrist=add(elbow,mul(unit(dirs.lower),lowerLength));
  return {shoulder,elbow,wrist};
 }
+
+// First-person presentation: translate the complete rigid triangle together.
+// Keep elbows and wrists inside the view without stretching either bone.
+export function fitVisibleArm(rig,aspect=4/3,fov=90){
+ if(!rig||![rig.shoulder,rig.elbow,rig.wrist].every(good))return rig;
+ const slope=Math.tan(fov*Math.PI/360),hSlope=slope*Math.max(.35,aspect);
+ const points=[rig.shoulder,rig.elbow,rig.wrist];
+ let retreat=Math.max(0,...points.map(p=>p.z+.38),rig.wrist.z+.245/Math.min(hSlope*.88,slope*.86),rig.elbow.z+.115/Math.min(hSlope*.88,slope*.86));
+ const bounds=()=>{
+  const constraints=[{p:rig.elbow,pad:.09},{p:rig.wrist,pad:.22}];
+  let minX=-Infinity,maxX=Infinity,minY=-Infinity,maxY=Infinity;
+  for(const {p,pad} of constraints){
+   const depth=retreat-p.z;
+   const x=Math.max(.025,depth*hSlope*.88-pad),y=Math.max(.025,depth*slope*.86-pad);
+   minX=Math.max(minX,-x-p.x);maxX=Math.min(maxX,x-p.x);
+   minY=Math.max(minY,-y-p.y);maxY=Math.min(maxY,y-p.y);
+  }
+  return {minX,maxX,minY,maxY};
+ };
+ let b=bounds();
+ for(let i=0;i<24&&(b.minX>b.maxX||b.minY>b.maxY);i++){retreat+=.08;b=bounds();}
+ const nearestZero=(a,b)=>a>b?(a+b)/2:clamp(0,a,b);
+ const delta=V(nearestZero(b.minX,b.maxX),nearestZero(b.minY,b.maxY),-retreat);
+ return {shoulder:add(rig.shoulder,delta),elbow:add(rig.elbow,delta),wrist:add(rig.wrist,delta)};
+}

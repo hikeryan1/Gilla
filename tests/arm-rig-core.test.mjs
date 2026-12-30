@@ -44,3 +44,17 @@ test('foreshortened forward reach preserves straight depth extension',()=>{
  const d=armDirections([p(0,0,0),p(.09,0,-.30),p(0,0,-.60)],[p(0,0),p(.03,0),p(.015,0)]);
  assert.equal(d.straight,true);assert.ok(d.upper.z<-.99);assert.deepEqual(d.upper,d.lower);
 });
+
+test('first-person rig keeps resting, lowered and rearward wrists visible without stretching',async()=>{
+ const {fitVisibleArm}=await import('../arm-rig-core.js');
+ for(const aspect of [.6,1.33,1.8])for(const dir of [p(0,-1,0),p(1,0,0),p(0,0,1),p(0,1,0),p(0,0,-1)]){
+  const rig=articulatedArm(p(.37,-.50,-.58),{upper:dir,lower:dir});
+  const fitted=fitVisibleArm(rig,aspect,90);
+  const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+  assert.ok(Math.abs(d(fitted.shoulder,fitted.elbow)-.58)<1e-6);
+  assert.ok(Math.abs(d(fitted.elbow,fitted.wrist)-.54)<1e-6);
+  assert.ok(fitted.wrist.z<-.35);
+  assert.ok(Math.abs(fitted.wrist.x)+.20<=-fitted.wrist.z*aspect*.88+.001);
+  assert.ok(Math.abs(fitted.wrist.y)+.20<=-fitted.wrist.z*.86+.001);
+ }
+});

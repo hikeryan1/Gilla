@@ -8,9 +8,10 @@ function pose(d=0,feet=0,head=0){
  return a;
 }
 test('crouch follows both hips and shoulders and releases on standing',()=>{
- const s=createBodyMotion();updateBodyMotion(s,pose(),0,0);updateBodyMotion(s,pose(.12),80,80);
- assert.ok(crouchAmount(s,80)>.4);assert.equal(consumeBodyJump(s,80),false);
- updateBodyMotion(s,pose(),160,160);assert.equal(crouchAmount(s,160),0);
+ const s=createBodyMotion();updateBodyMotion(s,pose(),0,0);for(let i=1;i<=8;i++)updateBodyMotion(s,pose(.12),i*60,i*60);
+ assert.ok(crouchAmount(s,480)>.35);assert.equal(consumeBodyJump(s,480),false);
+ for(let i=9;i<=20;i++)updateBodyMotion(s,pose(),i*60,i*60);
+ assert.equal(crouchAmount(s,1200),0);
 });
 test('airborne signal requires both feet, upward torso and fresh observation',()=>{
  const s=createBodyMotion();updateBodyMotion(s,pose(),0,0);updateBodyMotion(s,pose(-.09,-.10),100,100);
@@ -27,4 +28,20 @@ test('head turn changes view without continuous spin or stale movement',()=>{
  assert.equal(consumeHeadLook(s,500,.05).yaw,0);
  updateBodyMotion(s,pose(0,0,-.02),520,520);
  assert.equal(consumeHeadLook(s,520,.05).yaw,0);
+});
+
+test('small alternating landmark noise does not move camera',()=>{
+ const s=createBodyMotion();updateBodyMotion(s,pose(),0,0);
+ for(let i=1;i<30;i++){
+  updateBodyMotion(s,pose((i%2?.003:-.003),0,i%2?.002:-.002),i*40,i*40);
+  const d=consumeHeadLook(s,i*40,.04);
+  assert.equal(d.yaw,0);assert.equal(d.pitch,0);assert.equal(crouchAmount(s,i*40),0);
+ }
+});
+test('single bad face sample is rejected after stable calibration',()=>{
+ const s=createBodyMotion();
+ for(let i=0;i<5;i++)updateBodyMotion(s,pose(),i*40,i*40);
+ updateBodyMotion(s,pose(0,0,.04),200,200);
+ assert.equal(consumeHeadLook(s,200,.04).yaw,0);
+ updateBodyMotion(s,pose(),240,240);assert.equal(consumeHeadLook(s,240,.04).yaw,0);
 });

@@ -3,26 +3,48 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const good=p=>p&&Number.isFinite(p.x+p.y+(p.z??0))&&Math.min(p.visibility??1,p.presence??1)>.55&&p.x>.015&&p.x<.985&&p.y>.015&&p.y<.985;
 const avg=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:((a.z??0)+(b.z??0))/2});
 const dead=(v,d)=>Math.sign(v)*Math.max(0,Math.abs(v)-d);
-export function createBodyMotion(){return {stamp:-Infinity,seen:-Infinity,base:null,previous:null,crouch:0,jump:-Infinity,lastJump:-Infinity,headSeen:-Infinity,headBase:null,headTarget:[0,0],headOutput:[0,0]};}
+export function createBodyMotion(){return {stamp:-Infinity,seen:-Infinity,base:null,previous:null,crouch:0,jump:-Infinity,lastJump:-Infinity,headSeen:-Infinity,headBase:null,headTarget:[0,0],headOutput:[0,0],headSamples:[],headFiltered:[0,0],headSampleTime:-Infinity,crouchLast:0};}
 export function resetBodyMotion(s){Object.assign(s,createBodyMotion());}
 export function headSignal(p,aspect=4/3){
  if(![0,2,5,9,10].every(i=>good(p?.[i])))return null;
  const n=p[0],eyes=avg(p[2],p[5]),mouth=avg(p[9],p[10]);
- const width=Math.hypot((p[2].x-p[5].x)*aspect,p[2].y-p[5].y);
- if(width<.012)return null;
- const height=Math.hypot((mouth.x-eyes.x)*aspect,mouth.y-eyes.y);
- if(height<.009)return null;
- return [clamp((n.x-eyes.x)*aspect/width,-1.4,1.4),clamp((n.y-eyes.y)/height,-.5,1.7)];
+ // Measure against the face's own horizontal and vertical axes, so camera
+ // roll and lateral head translation don't masquerade as head turning.
+ const ex=(p[5].x-p[2].x)*aspect,ey=p[5].y-p[2].y,width=Math.hypot(ex,ey);
+ if(width<.016)return null;
+ const sign=ex>=0?1:-1,ux=ex/width*sign,uy=ey/width*sign;
+ const vx=-uy,vy=ux;
+ const dx=(n.x-eyes.x)*aspect,dy=n.y-eyes.y;
+ const height=(mouth.x-eyes.x)*aspect*vx+(mouth.y-eyes.y)*vy;
+ if(height<.012)return null;
+ // Mouth-to-eye scale is a less yaw-sensitive width proxy than dividing
+ // by the rapidly shrinking eye span on a turned face.
+ const scale=Math.max(width,height*1.05);
+ return [clamp((dx*ux+dy*uy)/scale,-1,1),clamp((dx*vx+dy*vy)/height,-.25,1.4)];
+}
+const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)];};
+function updateHead(s,head,stamp,now){
+ if(!head)return;
+ if(!s.headBase||now-s.headSeen>400){
+  s.headBase=head;s.headTarget=[0,0];s.headOutput=[0,0];s.headFiltered=[0,0];s.headSamples=[];
+ }
+ const dt=clamp((stamp-s.headSampleTime)/1000,.015,.18);
+ s.headSampleTime=stamp;s.headSeen=now;
+ const raw=[clamp(dead(head[0]-s.headBase[0],.075)*1.4,-1.05,1.05),clamp(-dead(head[1]-s.headBase[1],.09)*1.25,-.55,.55)];
+ s.headSamples.push(raw);if(s.headSamples.length>3)s.headSamples.shift();
+ const desired=[0,1].map(i=>s.headSamples.length===3?median(s.headSamples.map(v=>v[i])):raw[i]);
+ s.headFiltered=s.headFiltered.map((v,i)=>{
+  const delta=desired[i]-v;
+  if(Math.abs(delta)<.018)return v;
+  const rate=Math.abs(delta)>.15?14:6;
+  return v+clamp(delta*(1-Math.exp(-dt*rate)),-dt*2.6,dt*2.6);
+ });
+ s.headTarget=[...s.headFiltered];
 }
 export function updateBodyMotion(s,p,stamp,now,aspect=4/3){
  if(!Number.isFinite(stamp)||stamp<=s.stamp)return;
  const dt=(stamp-s.stamp)/1000;s.stamp=stamp;
- const head=headSignal(p,aspect);
- if(head){
-  if(!s.headBase||now-s.headSeen>400){s.headBase=head;s.headTarget=[0,0];s.headOutput=[0,0];}
-  s.headSeen=now;
-  s.headTarget=[clamp(dead(head[0]-s.headBase[0],.045)*1.45,-1.15,1.15),clamp(-dead(head[1]-s.headBase[1],.045)*1.7,-.7,.7)];
- }
+ updateHead(s,headSignal(p,aspect),stamp,now);
  if(![11,12,23,24,25,26].every(i=>good(p?.[i])))return;
  const shoulder=avg(p[11],p[12]),hip=avg(p[23],p[24]),knee=avg(p[25],p[26]);
  const feet=[27,28].every(i=>good(p[i]))?[p[27].y,p[28].y]:null;
@@ -33,7 +55,10 @@ export function updateBodyMotion(s,p,stamp,now,aspect=4/3){
  // Both shoulders and hips must descend; a single raised knee is not a crouch.
  const down=Math.min((shoulder.y-b.shoulder)/scale,(hip.y-b.hip)/scale);
  const compressed=(b.knee-b.hip-(knee.y-hip.y))/scale;
- s.crouch=clamp((down-.10)*1.7+Math.max(0,compressed-.12)*.45,0,1);
+ const depth=clamp((down-.16)*1.65+Math.max(0,compressed-.20)*.36,0,1);
+ // Require a clearly lowered torso before moving the view.
+ if(depth===0&&s.crouch<.08)s.crouch=0;
+ else if(Math.abs(depth-s.crouch)>.045)s.crouch+=(depth-s.crouch)*(1-Math.exp(-clamp(dt,.01,.2)*11));
  // Actual airborne detection requires two visible ankles above their calibrated floor.
  // No inferred jumping from arms, cropped feet, or quick rises from a crouch.
  const prev=s.previous;
@@ -47,10 +72,13 @@ export function updateBodyMotion(s,p,stamp,now,aspect=4/3){
  s.previous=sample;s.seen=now;
 }
 export function consumeBodyJump(s,now){const ok=now-s.jump<220;s.jump=-Infinity;return ok;}
-export function crouchAmount(s,now){return now-s.seen<350?s.crouch:0;}
+export function crouchAmount(s,now){return now-s.seen<550?s.crouch:0;}
 export function consumeHeadLook(s,now,dt,gain=1){
  if(now-s.headSeen>400)return {yaw:0,pitch:0};
- const f=1-Math.exp(-dt*24),delta=s.headOutput.map((v,i)=>(s.headTarget[i]-v)*f);
+ const f=1-Math.exp(-dt*12),delta=s.headOutput.map((v,i)=>{
+  const error=s.headTarget[i]-v;
+  return Math.abs(error)<.004?0:clamp(error*f,-dt*1.9,dt*1.9);
+ });
  s.headOutput=s.headOutput.map((v,i)=>v+delta[i]);
- return {yaw:delta[0]*gain,pitch:delta[1]*gain};
+ return {yaw:delta[0]*clamp(gain,.25,1.7),pitch:delta[1]*clamp(gain,.25,1.7)};
 }
