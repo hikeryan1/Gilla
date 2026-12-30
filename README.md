@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.7.2)
+# Yellow Room — Motion Lab (prototype 0.7.3)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -17,16 +17,16 @@ Internet access is required to load the pinned Three.js, cannon-es, and MediaPip
 Camera: select Start with camera, allow camera permission, face forward, and keep shoulders, elbows and hands in view. Relax your arms while facing straight ahead briefly. Automatic torso and palm calibration compensates for camera distance and small tracking drift. Press Recalibrate to reset hand scale and the drag clutch. The larger uncropped preview has a Smaller/Larger toggle. The webcam requests a higher-resolution native feed and the widest zoom setting if supported. Distance assist uses the full-frame body estimate to adapt a broad hand-search region and maps all fingertip landmarks back to full-camera coordinates; incomplete detections periodically trigger a full-frame search. No software detects real movement outside the physical camera view. Lower-body visibility is optional. When visible, up to 33 full-body landmarks are tracked and shown in green. There is a separate 21-point model for each hand. Both work locally in browser memory and no video is uploaded or recorded. Sit comfortably and keep movements small.
 
 - Virtual shoulder, elbow and wrist positions are driven by full-body pose and fused with the independently detected hand landmarks. Torso-relative position and scale compensate for leaning, changing camera distance and moving in frame.
-- Make a fist near a movable object to grab; open your hand to release. The thumb-index circle is reserved for camera control.
+- Make a fist near a movable object to grab; open your hand to release. Point one index finger and slide gently to turn the camera.
 - Make a small movement before releasing to toss objects.
 - Gently bring both open palms together to test clapping. The counter requires two visible palms with actual inward motion and contact. It never guesses from disappearing palms or changes the arm pose. A separate setting disables clap detection.
-- Walking uses only fresh hip and knee observations. Keep all four joints visible, allow the automatic balanced-stance calibration, and make small alternating steps in place. Arms, hand gestures, claps and grabs no longer control walking. Circle-drag and object interactions work independently. Motion stops if leg landmarks are unavailable or stale.
+- Move with small backward strokes of alternating open palms facing the floor. Hold your feet still and use the Stroke momentum slider to amplify the virtual movement. Forward returns, both-hand strokes, claps, pointing and grabbing do not earn momentum. A small open-hand push at a virtual wall bounces the avatar away; a closed hand can grip a virtual wall and climb with a short downward wrist movement. No physical wall contact or forceful swinging is needed.
 - WASD or arrow keys move; Q/E turn; Space jumps. Drag the view to look. F grabs/releases with the right hand in non-camera mode; on touch use directional buttons and GRAB.
-- Reset room restores all physics bodies. Help contains optional walking, circle-drag and clap toggles and turn/hand sensitivity.
+- Reset room restores all physics bodies. Help contains optional palm movement and clap toggles and turn/hand sensitivity.
 
 ## Limitations / next test
 
-A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. Leg locomotion uses only the four fresh hip and knee landmarks. The detector normalizes against leg length, calibrates a balanced stance, confirms relative knee lift on consecutive frames, and issues a bounded movement pulse. A held leg, missing joints, stale data, simultaneous symmetrical motion and hand-only movement cannot sustain walking. Hand retargeting and camera steering are independent. Device performance and monocular occlusion remain limiting factors; physical webcam testing is needed.
+A normal monocular webcam cannot measure exact 3D body or hand position. MediaPipe Pose Landmarker Lite estimates 33 body landmarks with per-joint confidence and world coordinates; Hand Landmarker estimates 21 points per hand. Body and hand workers do not queue old camera frames. Locomotion uses only intentional backward strokes with an open horizontal palm. Palm-size changes relative to the torso and pose depth estimate the stroke; only one hand drives at a time, speed is capped and momentum decays. The body model estimates posture, not walking. Hand retargeting and camera steering are independent. Device performance and monocular occlusion remain limiting factors; physical webcam testing is needed.
 
 ## Third-party libraries
 
@@ -34,7 +34,7 @@ Three.js (MIT); cannon-es (MIT); MediaPipe Vision Tasks and Hands (Apache-2.0). 
 
 ## Tracking regression checks
 
-Run `node --test tests/*.test.mjs` for tracking, pairing, gesture and leg-locomotion unit tests. Tests use synthetic landmarks rather than physical camera footage.
+Run `node --test tests/*.test.mjs` for tracking, pairing, gesture, palm locomotion, and arm/hand retargeting unit tests. Tests use synthetic landmarks rather than physical camera footage.
 
 
 ## Two-device mode (0.5.0)
@@ -74,3 +74,5 @@ Version 0.7.0: swept virtual hand contacts, bounded impulses for loose objects, 
 Version 0.7.1: shared yaw-only torso/shoulder frame; near-vertical downward view; lighter avatar materials; virtual room-wall and practice-hold climbing with bounded wrist pulls; optional planar reflector; light switch, small-object pinch, adaptive palm calibration and bounded motion prediction. Virtual climbing requires no physical climbing or wall contact.
 
 Version 0.7.2: continuous single-pass arm retargeting with a persistent elbow plane, smaller proportional fixed-length arms, tracking-to-wrist correction, instanced digits and room decorations, swept-contact broadphase, adaptive pixel budget, lower preview resolution, inference input budgets, optional mirror/shadows off by default.
+
+Version 0.7.3: alternating horizontal-palm rowing locomotion with bounded momentum and virtual wall pushes; grip any nearby vertical wall surface; direct shoulder-relative hand targeting, radial arm interpolation, coherent metric hand skeleton, wider first-person field of view; fingertip contacts no longer deform fingers. The two-device setup is unchanged.

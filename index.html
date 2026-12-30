@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Gilla — Motion Sandbox</title>
-<link rel="stylesheet" href="./style.css?v=0.7.2"/>
+<link rel="stylesheet" href="./style.css?v=0.7.3"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">GILLA · V0.7.2</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: show hips & knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">GILLA · V0.7.3</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: open palms facing the floor</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -30,12 +30,12 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.7.2</div>
+  <div class="eyebrow">PROTOTYPE 0.7.3</div>
   <h1>Gilla.</h1>
-  <p>Explore an eerie yellow room with motion-controlled hands and leg-powered movement.</p>
-  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep your shoulders, hands, hips and knees visible. Stay in one place and keep the screen in sight. Use small, comfortable movements.</small></div></div>
+  <p>Explore an eerie yellow room with motion-controlled hands and palm-stroke movement.</p>
+  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep your shoulders, elbows and hands visible. Stay in one place and keep the screen in sight. Use small, comfortable movements.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for a virtual object, close your hand to grab and open to release. Both hands can hold the same object; pass it by opening one hand.</small></div></div>
-  <div class="instruction"><span>03</span><div><b>Move and look</b><small>Point one index finger with the other fingers folded and slide it slightly to turn. Alternate small knee motions in place to move forward.</small></div></div>
+  <div class="instruction"><span>03</span><div><b>Move and look</b><small>Point one index finger with the other fingers folded and slide it slightly to turn. Hold your palms facing the floor and alternate small backward rowing motions.</small></div></div>
   <button id="startPair" class="primary">Connect iPhone tracker</button>
   <button id="startCamera" class="secondary">Start with camera</button>
   <button id="startKeyboard" class="secondary">Continue without camera</button>
@@ -46,16 +46,16 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Motion controls</h3><ul><li>Point one index finger with the other fingers folded. Slide the fingertip sideways to turn, or vertically to look up/down. Holding still stops turning. No head turning or screen dragging.</li><li>Alternate small knee motions in place to move forward. Each detected step travels several virtual units at the default setting. Hands never trigger walking.</li><li>Make a fist near a virtual object to grab. Gently extend your hand and open it to toss the virtual object; opening while still releases it without a toss. No actual object is needed.</li><li>Use the Jump button for virtual jumping without physically jumping. Automatic airborne detection needs both ankles and torso visible; crouching remains available when body tracking is reliable.</li><li>Keyboard or touch movement remains available as backup; camera rotation requires a tracked hand.</li></ul>
-  <p>Hands stop at virtual surfaces and push loose props. Touch the orange virtual button to open the door or the blue switch to dim the lights. Pinch the small brass token to pick it up. Near a virtual wall or the climbing panel, close a hand over the wall surface or a blue hold and make a small downward wrist motion to climb; open to release. Keep your feet in place; never climb or touch a real wall. The index swipe now looks almost directly down.</p>
+  <h3>Motion controls</h3><ul><li>Point one index finger with the other fingers folded. Slide the fingertip sideways to turn, or vertically to look up/down. Holding still stops turning. No head turning or screen dragging.</li><li>Hold an open palm facing the floor and slide it a short distance backward toward your body. Alternate hands. Virtual momentum builds with each stroke; keep your feet in place.</li><li>Make a fist near a virtual object to grab. Gently extend your hand and open it to toss the virtual object; opening while still releases it without a toss. No actual object is needed.</li><li>Use the Jump button for virtual jumping without physically jumping. Automatic airborne detection needs both ankles and torso visible; crouching remains available when body tracking is reliable.</li><li>Keyboard or touch movement remains available as backup; camera rotation requires a tracked hand.</li></ul>
+  <p>Hands stop at virtual surfaces and push loose props. Touch the orange virtual button to open the door or the blue switch to dim the lights. Pinch the small brass token to pick it up. A small open-palm push into a virtual wall bounces the avatar away. Near a virtual wall or the climbing panel, close a hand over the wall surface or a blue hold and make a small downward wrist motion to climb; open to release. Keep your feet in place; never climb or touch a real wall. The index swipe now looks almost directly down.</p>
   <label class="option"><input id="mirrorEnabled" type="checkbox"> Live mirror (higher graphics load)</label>
   <label class="option"><input id="shadowEnabled" type="checkbox"> Dynamic shadows (higher graphics load)</label>
   <label class="option"><input id="bodyVisible" type="checkbox" checked> Show body when looking down</label>
   <button id="viewBtn" class="secondary">Avatar preview</button>
-  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable leg-powered movement</label>
+  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable palm-stroke movement</label>
   <label class="option"><input id="clapEnabled" type="checkbox" checked> Recognize claps separately</label>
   <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.05"></label>
-  <label>Step distance <input id="strideScale" type="range" min="0.5" max="4" step="0.1" value="2.5"></label>
+  <label>Stroke momentum <input id="strideScale" type="range" min="0.5" max="4" step="0.1" value="2.5"></label>
   <label>Sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
@@ -76,6 +76,6 @@
  </div>
 </section>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
-<script type="module" src="./game.js?v=0.7.2"></script>
+<script type="module" src="./game.js?v=0.7.3"></script>
 </body>
 </html>

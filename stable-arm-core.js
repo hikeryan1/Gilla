@@ -36,6 +36,36 @@ export function armGoal(shoulder,handTarget,poseWrist,dirs,poseWeight=1,side=1){
  if(len(reach)>max)reach=mul(unit(reach),max);
  return {target:add(shoulder,reach),upper:a};
 }
+// Map the hand's measured screen position relative to its measured shoulder.
+// The elbow observation determines reach, not where the wrist is on screen.
+export function trackedArmGoal(shoulder,hand,poseShoulder,dirs,weight=1,side=1){
+ const U=ARM_LENGTHS.upper,L=ARM_LENGTHS.lower,max=U+L-.001;
+ const base=valid(poseShoulder)?poseShoulder:v(side*.37,-.43,0);
+ const screen=v((hand.x-base.x)*.54,(hand.y-base.y)*.54,0);
+ const depth=clamp((hand.z+.82)*.76,-max,.25);
+ let delta=v(screen.x,screen.y,depth-.09),upper=null;
+ if(dirs&&valid(dirs.upper)&&valid(dirs.lower)){
+  upper=unit(dirs.upper);const lower=unit(dirs.lower),chord=add(mul(upper,U),lower,L);
+  const extent=clamp(len(chord),.09,max),planar=Math.hypot(screen.x,screen.y);
+  const f=clamp(weight,0,1);
+  // When projected joints agree, preserve the real hand position. When
+  // foreshortened, the metric chord provides the missing depth.
+  const projected=Math.hypot(chord.x,chord.y);
+  // A clearly sideward/vertical arm should stay in the camera plane rather
+  // than gaining invented depth just because body scale is estimated.
+  const planarReach=Math.abs(chord.z)<.15?projected:clamp(planar*.65+projected*.35,0,extent);
+  const xy=planar>.015?mul(screen,planarReach/planar):v(chord.x,chord.y,0);
+  const dirZ=Math.abs(chord.z)>.08?Math.sign(chord.z):Math.sign(depth-.09);
+  const z=dirZ*Math.sqrt(Math.max(0,extent*extent-xy.x*xy.x-xy.y*xy.y));
+  const direct=v(xy.x,xy.y,z);
+  const observed=mix(chord,direct,.78);
+  const target=mul(unit(observed),extent);
+  delta=mix(delta,target,f);
+  if(f>.8)delta=mul(unit(delta),extent);
+ }
+ if(len(delta)>max)delta=mul(unit(delta),max);
+ return {target:add(shoulder,delta),upper};
+}
 export function smoothArmWrist(s,shoulder,target,dt,immediate=false){
  const max=ARM_LENGTHS.upper+ARM_LENGTHS.lower-.001;
  let goal=sub(target,shoulder),d=len(goal);
@@ -45,7 +75,13 @@ export function smoothArmWrist(s,shoulder,target,dt,immediate=false){
   const diff=sub(goal,s.reach),gap=len(diff);
   const f=gap<.002?0:1-Math.exp(-clamp(dt,0,.075)*clamp(23+gap*80,23,48));
   const step=Math.min(gap*f,Math.max(.004,dt*7.2));
-  if(gap>.000001)s.reach=add(s.reach,diff,step/gap);
+  if(gap>.000001){
+   const t=step/gap,oldLength=len(s.reach),newLength=len(goal);
+   const direction=mix(unit(s.reach),unit(goal),t);
+   // Interpolating Cartesian points cuts across the arc and bends straight arms.
+   // Interpolate direction and radius separately instead.
+   s.reach=len(direction)>.001?mul(unit(direction),oldLength+(newLength-oldLength)*t):add(s.reach,diff,t);
+  }
  }
  return add(shoulder,s.reach);
 }

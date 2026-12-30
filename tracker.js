@@ -1,8 +1,8 @@
-import {inferenceLimit} from './performance-core.js?v=0.7.2';
-import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.7.2';
-import {openLink} from './pair-link.js?v=0.7.2';
-import {visibleLegJoints} from './leg-core.js?v=0.7.2';
-import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.7.2';
+import {inferenceLimit} from './performance-core.js?v=0.7.3';
+import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.7.3';
+import {openLink} from './pair-link.js?v=0.7.3';
+import {visibleLegJoints} from './leg-core.js?v=0.7.3';
+import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.7.3';
 const $=id=>document.getElementById(id),video=$('video');
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const ASSETS='https://storage.googleapis.com/mediapipe-models/';
@@ -50,7 +50,7 @@ function stats(){
  $('stats').textContent=engines.map(e=>e.kind==='hand'?'Hands '+e.count+'/2 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':''):'Body '+e.count+'/33 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':'')).join(' | ');
  $('stats').textContent+=' | '+(distance.distant?'Distance assist':'Full frame');
  const pose=engines.find(e=>e.kind==='pose');
- if(pose.state==='worker'||pose.state==='compatible'){const n=performance.now()-pose.last<400?(pose.legs||0):0;$('stats').textContent+=' | Legs '+n+'/4';status(n===4?'Leg tracking ready · small alternating knee motions.':'Show both hips and knees to walk.');}
+ if(pose.state==='worker'||pose.state==='compatible'){const n=performance.now()-pose.last<400?(pose.legs||0):0;$('stats').textContent+=' | Legs '+n+'/4';status(engines[0].count?'Hand tracking ready · alternate small palm strokes.':'Show hands and shoulders.');}
  else if(engines.some(e=>e.state==='worker'||e.state==='compatible'))status('Body model loading. Hand controls can work independently.');
  else if(engines.every(e=>e.state==='unavailable'))status('Both tracking models failed to load. Check internet access and reconnect.');
  else status('Loading hand and full-body AI…');
@@ -88,7 +88,7 @@ function startEngine(e,token){
  e.state='loading';
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void fallback(e,token);return;}
  try{
-  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.7.2',import.meta.url));e.worker=w;
+  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.7.3',import.meta.url));e.worker=w;
   const fail=()=>{if(active(token)&&e.worker===w)void fallback(e,token);};
   e.timer=setTimeout(fail,60000);
   w.onerror=fail;w.onmessage=({data:m})=>{
