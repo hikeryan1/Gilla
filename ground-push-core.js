@@ -9,10 +9,10 @@ export function floorWristTarget(shoulder,desired,floorY,maxReach=.722){
  return {x:shoulder.x+dx*f,y,z:shoulder.z+dz*f};
 }
 // A planted wrist stays at one world position until release or reach limit.
-export function updateFloorAnchor(old,shoulder,desired,floorY,plant){
- const next=floorWristTarget(shoulder,desired,floorY);
+export function updateFloorAnchor(old,shoulder,desired,floorY,plant,maxReach=.722){
+ const next=floorWristTarget(shoulder,desired,floorY,maxReach);
  if(!plant||!next)return {anchor:null,target:next};
- if(old&&Math.abs(old.y-(floorY+.035))<.035&&Math.hypot(old.x-shoulder.x,old.y-shoulder.y,old.z-shoulder.z)<.728)return {anchor:old,target:old};
+ if(old&&Math.abs(old.y-(floorY+.035))<.035&&Math.hypot(old.x-shoulder.x,old.y-shoulder.y,old.z-shoulder.z)<maxReach+.006)return {anchor:old,target:old};
  return {anchor:next,target:next};
 }
 export function floorStanceWeight(previous,wanted,dt){

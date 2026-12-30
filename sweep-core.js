@@ -1,7 +1,7 @@
 // Two-hand lift and backward sweep locomotion. All positions are local AI
 // landmarks in shoulder-relative coordinates; screen-only input is a fallback.
-import {clamp} from './tracking-core.js?v=0.7.6';
-import {handPushSample,posePushSample} from './push-core.js?v=0.7.6';
+import {clamp} from './tracking-core.js?v=0.7.7';
+import {handPushSample,posePushSample} from './push-core.js?v=0.7.7';
 const finite=Number.isFinite;
 const avg=v=>(v[0]+v[1])*.5;
 const width=p=>Math.abs(p[1].x-p[0].x);

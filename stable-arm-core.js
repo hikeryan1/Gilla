@@ -13,7 +13,8 @@ const mix=(a,b,f)=>add(a,sub(b,a),f);
 const valid=p=>p&&Number.isFinite(p.x+p.y+p.z);
 const project=(p,axis)=>add(p,axis,-dot(p,axis));
 export const ARM_LENGTHS={upper:.385,lower:.345};
-export function createStableArm(){return {reach:null,pole:null,axis:null,lastPose:null};}
+export const APE_ARM_LENGTHS={upper:.57,lower:.56};
+export function createStableArm(lengths=ARM_LENGTHS){return {lengths,reach:null,pole:null,axis:null,lastPose:null};}
 // The tracked elbow and wrist establish the reach. Detailed hand landmarks
 // provide a small correction, not a completely different skeleton.
 export function armGoal(shoulder,handTarget,poseWrist,dirs,poseWeight=1,side=1){
@@ -38,11 +39,12 @@ export function armGoal(shoulder,handTarget,poseWrist,dirs,poseWeight=1,side=1){
 }
 // Map the hand's measured screen position relative to its measured shoulder.
 // The elbow observation determines reach, not where the wrist is on screen.
-export function trackedArmGoal(shoulder,hand,poseShoulder,dirs,weight=1,side=1){
- const U=ARM_LENGTHS.upper,L=ARM_LENGTHS.lower,max=U+L-.001;
+export function trackedArmGoal(shoulder,hand,poseShoulder,dirs,weight=1,side=1,lengths=ARM_LENGTHS){
+ const U=lengths.upper,L=lengths.lower,max=U+L-.001;
  const base=valid(poseShoulder)?poseShoulder:v(side*.37,-.43,0);
- const screen=v((hand.x-base.x)*.54,(hand.y-base.y)*.54,0);
- const depth=clamp((hand.z+.82)*.76,-max,.25);
+ const scale=(U+L)/(ARM_LENGTHS.upper+ARM_LENGTHS.lower);
+ const screen=v((hand.x-base.x)*.54*scale,(hand.y-base.y)*.54*scale,0);
+ const depth=clamp((hand.z+.82)*.76*scale,-max,.25);
  let delta=v(screen.x,screen.y,depth-.09),upper=null;
  if(dirs&&valid(dirs.upper)&&valid(dirs.lower)){
   upper=unit(dirs.upper);const lower=unit(dirs.lower),chord=add(mul(upper,U),lower,L);
@@ -67,7 +69,7 @@ export function trackedArmGoal(shoulder,hand,poseShoulder,dirs,weight=1,side=1){
  return {target:add(shoulder,delta),upper};
 }
 export function smoothArmWrist(s,shoulder,target,dt,immediate=false){
- const max=ARM_LENGTHS.upper+ARM_LENGTHS.lower-.001;
+ const max=s.lengths.upper+s.lengths.lower-.001;
  let goal=sub(target,shoulder),d=len(goal);
  if(d<.045)goal=v(0,-.12,-.025);else if(d>max)goal=mul(goal,max/d);
  if(!s.reach||immediate)s.reach=goal;
@@ -89,7 +91,7 @@ export function smoothArmWrist(s,shoulder,target,dt,immediate=false){
 // nearly straight or views are ambiguous. A new pole rotates smoothly
 // around the wrist axis, even when the observed direction is opposite.
 export function solveStableArm(s,shoulder,actualWrist,upperHint,dt,side=1){
- const U=ARM_LENGTHS.upper,L=ARM_LENGTHS.lower;
+ const U=s.lengths.upper,L=s.lengths.lower;
  let chord=sub(actualWrist,shoulder);if(len(chord)<.001)chord=v(0,-1,0);
  const axis=unit(chord),d=clamp(len(sub(actualWrist,shoulder)),Math.abs(U-L)+.009,U+L-.001);
  const along=(U*U-L*L+d*d)/(2*d),height=Math.sqrt(Math.max(0,U*U-along*along));

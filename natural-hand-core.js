@@ -1,6 +1,6 @@
 // Retain the measured three-dimensional hand as one coherent skeleton.
 // Uniform scale and a camera-plane rotation preserve the finger proportions.
-import {palmSize,worldPalmMetrics} from './tracking-core.js?v=0.7.6';
+import {palmSize,worldPalmMetrics} from './tracking-core.js?v=0.7.7';
 const parents=[-1,0,1,2,3,0,5,6,7,0,9,10,11,0,13,14,15,0,17,18,19];
 const v=(x=0,y=0,z=0)=>({x,y,z});
 const sub=(a,b)=>v(a.x-b.x,a.y-b.y,a.z-b.z);

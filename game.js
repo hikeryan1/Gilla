@@ -1,26 +1,26 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.7.6';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.7.6';
-import {createRowDrive,resetRowDrive,stopRowMotion,updateRowDrive,consumeRowDrive,rowDriveLabel,rowReadyMask,rowContactMask,bridgePalmSample,horizontalPalm,createWallPush,virtualWallPush,virtualWallHolds} from './row-drive-core.js?v=0.7.6';
-import {floorStanceWeight,updateFloorAnchor} from './ground-push-core.js?v=0.7.6';
-import {createPalmJump,resetPalmJump,confirmPalmJump,updatePalmJump,consumePalmJump,palmJumpDescending,poseJumpPair} from './palm-jump-core.js?v=0.7.6';
-import {drivePalmOpen} from './arm-drive-core.js?v=0.7.6';
-import {createNaturalHand,updateNaturalHand,sampleNaturalHand} from './natural-hand-core.js?v=0.7.6';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.7.6';
-import {indexPose,createIndexSteer,resetIndexSteer,updateIndexSteer,consumeIndexSteer} from './index-steer-core.js?v=0.7.6';
-import {createWristDepth,wristDepth} from './hand-pose-core.js?v=0.7.6';
-import {openLink} from './pair-link.js?v=0.7.6';
-import {decode,PROTOCOL} from './pair-core.js?v=0.7.6';
-import {createStableArm,trackedArmGoal,smoothArmWrist,solveStableArm,continuousDirections} from './stable-arm-core.js?v=0.7.6';
-import {createRenderBudget,stepRenderBudget,inferenceLimit} from './performance-core.js?v=0.7.6';
-import {createBodyMotion,resetBodyMotion,updateBodyMotion,crouchAmount} from './body-motion-core.js?v=0.7.6';
-import {handsOverlap,recordThrowMotion,measuredThrowVelocity,metricGrip} from './interaction-core.js?v=0.7.6';
-import {fullBodyPoints,torsoLean} from './full-body-core.js?v=0.7.6';
-import {boxBounds,distanceToBox,moveContact,pushImpulse,rotatedHalf,updatePress} from './contact-core.js?v=0.7.6';
-import {lowerBodyPose,upperBodyPose,wristInBodyFrame} from './avatar-body-core.js?v=0.7.6';
-import {createClimb,resetClimb,updateClimb,climbAnchor,climbing,consumeClimb,releaseClimb,roomWallHolds} from './climb-core.js?v=0.7.6';
-import {createMotionPredictor,updateMotionPredictor,predictMotion,updatePalmCalibration} from './adaptive-motion-core.js?v=0.7.6';
-import {circlePose} from './drag-core.js?v=0.7.6';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.7.7';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.7.7';
+import {createRowDrive,resetRowDrive,stopRowMotion,updateRowDrive,consumeRowDrive,rowDriveLabel,rowReadyMask,rowContactMask,bridgePalmSample,horizontalPalm,createWallPush,virtualWallPush,virtualWallHolds} from './row-drive-core.js?v=0.7.7';
+import {floorStanceWeight,updateFloorAnchor} from './ground-push-core.js?v=0.7.7';
+import {createPalmJump,resetPalmJump,confirmPalmJump,updatePalmJump,consumePalmJump,palmJumpDescending,poseJumpPair} from './palm-jump-core.js?v=0.7.7';
+import {drivePalmOpen} from './arm-drive-core.js?v=0.7.7';
+import {createNaturalHand,updateNaturalHand,sampleNaturalHand} from './natural-hand-core.js?v=0.7.7';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.7.7';
+import {indexPose,createIndexSteer,resetIndexSteer,updateIndexSteer,consumeIndexSteer} from './index-steer-core.js?v=0.7.7';
+import {createWristDepth,wristDepth} from './hand-pose-core.js?v=0.7.7';
+import {openLink} from './pair-link.js?v=0.7.7';
+import {decode,PROTOCOL} from './pair-core.js?v=0.7.7';
+import {APE_ARM_LENGTHS,createStableArm,trackedArmGoal,smoothArmWrist,solveStableArm,continuousDirections} from './stable-arm-core.js?v=0.7.7';
+import {createRenderBudget,stepRenderBudget,inferenceLimit} from './performance-core.js?v=0.7.7';
+import {createBodyMotion,resetBodyMotion,updateBodyMotion,crouchAmount} from './body-motion-core.js?v=0.7.7';
+import {handsOverlap,recordThrowMotion,measuredThrowVelocity,metricGrip} from './interaction-core.js?v=0.7.7';
+import {fullBodyPoints,torsoLean} from './full-body-core.js?v=0.7.7';
+import {boxBounds,distanceToBox,moveContact,pushImpulse,rotatedHalf,updatePress} from './contact-core.js?v=0.7.7';
+import {APE_EYE_HEIGHT,apeBodyPose,apeUpperBody} from './ape-body-core.js?v=0.7.7';
+import {createClimb,resetClimb,updateClimb,climbAnchor,climbing,consumeClimb,releaseClimb,roomWallHolds} from './climb-core.js?v=0.7.7';
+import {createMotionPredictor,updateMotionPredictor,predictMotion,updatePalmCalibration} from './adaptive-motion-core.js?v=0.7.7';
+import {circlePose} from './drag-core.js?v=0.7.7';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -141,8 +141,8 @@ function boot(){
    m.onBeforeRender=function(...args){
     const now=performance.now();if(now-mirrorFrameTime<180||!$('mirrorEnabled').checked)return;
     mirrorFrameTime=now;const oldH=head.visible,oldB=bodyGroup.visible,oldN=neck.visible;
-    head.visible=true;bodyGroup.visible=true;neck.visible=true;
-    try{draw.apply(this,args);}finally{head.visible=oldH;bodyGroup.visible=oldB;neck.visible=oldN;}
+    head.visible=true;bodyGroup.visible=true;neck.visible=true;for(const m of headDetails)m.visible=true;
+    try{draw.apply(this,args);}finally{head.visible=oldH;bodyGroup.visible=oldB;neck.visible=oldN;for(const m of headDetails)m.visible=oldH;}
    };
    mirror=m;scene.add(m);mirrorFallback.visible=false;
   }catch(err){console.warn('Mirror rendering unavailable',err);$('mirrorEnabled').checked=false;}finally{mirrorLoading=false;}
@@ -156,11 +156,11 @@ function boot(){
   list.forEach((m,i)=>{const p=m.geometry.parameters;matrix.compose(m.position,m.quaternion,V(p.width,p.height,p.depth));batch.setMatrixAt(i,matrix);scene.remove(m);m.geometry.dispose();});
   batch.instanceMatrix.needsUpdate=true;batch.castShadow=false;batch.receiveShadow=false;scene.add(batch);
  }
- const player={pos:V(2.85,0,3.35),vy:0,grounded:true,vel:V(),yaw:0,pitch:-.12};
+ const player={pos:V(10.5,0,7.5),vy:0,grounded:true,vel:V(),yaw:0,pitch:-.20};
  let joystick=createIndexSteer(),pointSeen=-Infinity,lastCalibrationStatus='';
- const walk=createRowDrive(),palmJump=createPalmJump(),poseJump=createPalmJump(),bodyMotion=createBodyMotion(),climb=createClimb(),wallMomentum=V();let eyeHeight=1.65,jumpRequested=false,lastGestureJump=-Infinity,floorBlend=0,floorReady=0,floorContact=0,floorSeen=-Infinity;
- const avatarQ=new THREE.Quaternion(),avatarOrigin=V(2.85,1.65,3.35),bodyQ=new THREE.Quaternion(),bodyOrigin=V(2.85,1.65,3.35);let fullView=false,avatarPose=null;const leanOffset=V();let gaitPhase=0,bodyCrouch=0,bodyWalking=false;
- const handMat=[mat(0xc8d5d5,.64),mat(0xd4d3b5,.64)],fingerMat=[mat(0xd4dddd,.59),mat(0xdddcc7,.59)],armMat=mat(0xa5b8b4,.78);
+ const walk=createRowDrive(),palmJump=createPalmJump(),poseJump=createPalmJump(),bodyMotion=createBodyMotion(),climb=createClimb(),wallMomentum=V();let eyeHeight=APE_EYE_HEIGHT,jumpRequested=false,lastGestureJump=-Infinity,floorBlend=0,floorReady=0,floorContact=0,floorSeen=-Infinity;
+ const avatarQ=new THREE.Quaternion(),avatarOrigin=V(10.5,APE_EYE_HEIGHT,7.5),bodyQ=new THREE.Quaternion(),bodyOrigin=V(10.5,APE_EYE_HEIGHT,7.5);let fullView=false,avatarPose=null;const leanOffset=V();let gaitPhase=0,bodyCrouch=0,bodyWalking=false;
+ const handMat=[mat(0xc9c7ab,.80),mat(0xc9c7ab,.80)],fingerMat=[mat(0xd6d1b6,.82),mat(0xd6d1b6,.82)],armMat=mat(0x98aaa0,.95);
  for(const m of [...handMat,...fingerMat,armMat]){m.emissive.setHex(0x425252);m.emissiveIntensity=.23;}
  const chains=[[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]];
  const segments=chains.flatMap(ch=>ch.slice(1).map((v,i)=>[ch[i],v]));
@@ -172,40 +172,47 @@ function boot(){
   const group=new THREE.Group();scene.add(group);
   const palm=new THREE.Mesh(sphereGeo,handMat[i]);palm.scale.set(.092,.12,.052);group.add(palm);
   const floorMark=new THREE.Mesh(floorMarkGeo,floorMarkMat);floorMark.rotation.x=-Math.PI/2;floorMark.scale.set(.11,.17,1);floorMark.visible=false;group.add(floorMark);
-  const dots=Array.from({length:21},(_,j)=>{const m=new THREE.Object3D();m.scale.setScalar(j===0?.027:j%4===0?.010:.013);return m;});
+  const dots=Array.from({length:21},(_,j)=>{const m=new THREE.Object3D();m.scale.setScalar(j===0?.035:j%4===0?.015:.018);return m;});
   const bones=fingerSegments.map(()=>new THREE.Object3D());
   const digitDots=new THREE.InstancedMesh(sphereGeo,fingerMat[i],dots.length),digitBones=new THREE.InstancedMesh(cylGeo,handMat[i],bones.length);
   for(const m of [digitDots,digitBones]){m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;m.castShadow=false;m.receiveShadow=false;group.add(m);}
   const upperArm=new THREE.Mesh(cylGeo,armMat),forearm=new THREE.Mesh(cylGeo,armMat);
-  const joints=[.071,.052].map(radius=>{const joint=new THREE.Mesh(sphereGeo,armMat);joint.scale.setScalar(radius);group.add(joint);return joint;});
+  const joints=[.097,.076].map(radius=>{const joint=new THREE.Mesh(sphereGeo,armMat);joint.scale.setScalar(radius);group.add(joint);return joint;});
   const cuffs=Array.from({length:2},()=>{const cuff=new THREE.Mesh(cylGeo,handMat[i]);cuff.visible=false;return cuff;});
   group.add(upperArm,forearm);for(const m of [palm,upperArm,forearm,...joints,...cuffs]){m.castShadow=true;m.receiveShadow=false;}
-  return {side,i,group,palm,floorMark,floorAnchor:null,floorWeight:0,rowSample:null,dots,bones,digitDots,digitBones,upperArm,forearm,joints,cuffs,rigState:createStableArm(),local:V(side*.48,-.47,-1.05),target:V(side*.48,-.47,-1.05),world:V(),lastWorld:V(),lastLocal:V(),vel:V(),seen:-Infinity,observed:false,closed:false,lastClosed:false,held:null,raw:null,rawWorld:null,posePoints:null,shape:createNaturalHand(),depth:createWristDepth(),neutral:null,steerPoint:null,elbowLocal:null,shoulderLocal:null,depthFactor:1,reference:0,lastSize:0,previousPoint:null,imageVelocity:{x:0,y:0},previousMeasured:null,sampleTime:-Infinity,measureVel:V(),openSeen:-Infinity,gripState:{value:false,candidate:false,since:0,samples:0},stroke:0,palmQ:new THREE.Quaternion(),valid:false,init:false,motion:[],ambiguous:false,pinching:false,horizontal:false,pointing:false,wallPush:createWallPush(),predictor:createMotionPredictor(),palmCalibration:{}};
+  return {side,i,group,palm,floorMark,floorAnchor:null,floorWeight:0,rowSample:null,dots,bones,digitDots,digitBones,upperArm,forearm,joints,cuffs,rigState:createStableArm(APE_ARM_LENGTHS),local:V(side*.48,-.47,-1.05),target:V(side*.48,-.47,-1.05),world:V(),lastWorld:V(),lastLocal:V(),vel:V(),seen:-Infinity,observed:false,closed:false,lastClosed:false,held:null,raw:null,rawWorld:null,posePoints:null,shape:createNaturalHand(),depth:createWristDepth(),neutral:null,steerPoint:null,elbowLocal:null,shoulderLocal:null,depthFactor:1,reference:0,lastSize:0,previousPoint:null,imageVelocity:{x:0,y:0},previousMeasured:null,sampleTime:-Infinity,measureVel:V(),openSeen:-Infinity,gripState:{value:false,candidate:false,since:0,samples:0},stroke:0,palmQ:new THREE.Quaternion(),valid:false,init:false,motion:[],ambiguous:false,pinching:false,horizontal:false,pointing:false,wallPush:createWallPush(),predictor:createMotionPredictor(),palmCalibration:{}};
  }
  const hands=[newHand(-1,0),newHand(1,1)];
  // Full-body view uses the same captured joints, hands and physics objects.
  const bodyGroup=new THREE.Group();scene.add(bodyGroup);bodyGroup.visible=true;
- const bodyMat=armMat,pantsMat=mat(0x777e73),shoeMat=mat(0x535c57);
+ const bodyMat=armMat,pantsMat=armMat,shoeMat=handMat[0];
  function bodyShape(material,scale){const mesh=new THREE.Mesh(sphereGeo,material);mesh.scale.set(...scale);mesh.castShadow=true;mesh.receiveShadow=true;bodyGroup.add(mesh);return mesh;}
- const torso=bodyShape(bodyMat,[.21,.29,.13]),chest=bodyShape(bodyMat,[.255,.155,.135]),neck=bodyShape(bodyMat,[.074,.12,.075]),pelvis=bodyShape(pantsMat,[.19,.13,.12]),head=bodyShape(bodyMat,[.11,.145,.11]);
- let upperFrame=upperBodyPose(V(0,-.79,.10));
+ const torso=bodyShape(bodyMat,[.30,.31,.19]),chest=bodyShape(bodyMat,[.34,.17,.20]),neck=bodyShape(bodyMat,[.12,.13,.12]),pelvis=bodyShape(pantsMat,[.24,.16,.17]),head=bodyShape(bodyMat,[.18,.18,.17]);
+ const face=bodyShape(handMat[0],[.145,.112,.10]),ears=[-1,1].map(()=>bodyShape(bodyMat,[.055,.073,.04]));
+ const eyeMat=mat(0x263531),eyes=[-1,1].map(()=>bodyShape(eyeMat,[.026,.026,.018]));
+ const headDetails=[face,...ears,...eyes];
+
+ let upperFrame=apeUpperBody(eyeHeight);
  const legs=[0,1].map(()=>({thigh:new THREE.Mesh(cylGeo,pantsMat),shin:new THREE.Mesh(cylGeo,pantsMat),knee:bodyShape(pantsMat,[.077,.077,.077]),shoe:bodyShape(shoeMat,[.066,.062,.15])}));
  for(const l of legs)for(const m of [l.thigh,l.shin]){m.castShadow=m.receiveShadow=true;bodyGroup.add(m);}
  let displayedBody=null;
  function drawFullBody(now,dt){
-  bodyGroup.visible=$('bodyVisible').checked||fullView;
-  const pts=avatarPose&&now-body.time<410?avatarPose:null,raw=lowerBodyPose(pts,eyeHeight,bodyCrouch,gaitPhase,bodyWalking,floorBlend);
+  bodyGroup.visible=fullView||($('bodyVisible').checked&&player.pitch<-.45);
+  const raw=apeBodyPose(eyeHeight,bodyCrouch,gaitPhase,bodyWalking);
   if(!displayedBody)displayedBody=Object.fromEntries(Object.entries(raw).map(([i,p])=>[i,V(p.x,p.y,p.z)]));
   for(const [i,p] of Object.entries(raw))displayedBody[i].lerp(V(p.x,p.y,p.z),1-Math.exp(-dt*32));
   const trans=p=>V(p.x,p.y,p.z).applyQuaternion(bodyQ).add(bodyOrigin),mid=displayedBody[23].clone().add(displayedBody[24]).multiplyScalar(.5);
   pelvis.position.copy(trans(mid));pelvis.quaternion.copy(bodyQ);
   torso.position.copy(trans(V(0,mid.y+.27,.10)));torso.quaternion.copy(bodyQ);
-  upperFrame=upperBodyPose(mid);chest.position.copy(trans(upperFrame.chest));chest.quaternion.copy(bodyQ);
+  upperFrame=apeUpperBody(eyeHeight,bodyCrouch);chest.position.copy(trans(upperFrame.chest));chest.quaternion.copy(bodyQ);
   neck.position.copy(trans(upperFrame.neck));neck.quaternion.copy(bodyQ);neck.visible=fullView;
   head.visible=fullView;head.position.copy(trans(V(0,-.015,.09)));head.quaternion.copy(bodyQ);
+  face.position.copy(trans(V(0,-.05,-.065)));face.quaternion.copy(bodyQ);
+  for(let i=0;i<2;i++){const side=i===0?-1:1;ears[i].position.copy(trans(V(side*.18,-.015,.06)));ears[i].quaternion.copy(bodyQ);eyes[i].position.copy(trans(V(side*.065,.015,-.151)));eyes[i].quaternion.copy(bodyQ);}
+  for(const m of headDetails)m.visible=fullView;
   for(let i=0;i<2;i++){
    const l=legs[i],h=trans(displayedBody[23+i]),k=trans(displayedBody[25+i]),a=trans(displayedBody[27+i]),f=trans(displayedBody[31+i]);
-   tube(l.thigh,h,k,.087);tube(l.shin,k,a,.064);l.knee.position.copy(k);l.shoe.position.copy(f);l.shoe.quaternion.copy(bodyQ);
+   tube(l.thigh,h,k,.100);tube(l.shin,k,a,.077);l.knee.position.copy(k);l.shoe.position.copy(f);l.shoe.quaternion.copy(bodyQ);
   }
  }
  const video=$('video'),canvas=$('landmarks'),ctx=canvas.getContext('2d');
@@ -280,7 +287,7 @@ function boot(){
  function clearGrip(h){
   h.closed=false;h.lastClosed=false;h.gripState={value:false,candidate:false,since:0,samples:0};
  }
- function resetWalking(){resetRowDrive(walk);resetPalmJump(palmJump);resetPalmJump(poseJump);wallMomentum.set(0,0,0);floorReady=floorContact=0;floorSeen=-Infinity;for(const h of hands){h.wallPush=createWallPush();h.floorAnchor=null;h.rowSample=null;}resetBodyMotion(bodyMotion);resetClimb(climb);jumpRequested=false;lastGestureJump=-Infinity;}
+ function resetWalking(){rawRowPose=[null,null];resetRowDrive(walk);resetPalmJump(palmJump);resetPalmJump(poseJump);wallMomentum.set(0,0,0);floorReady=floorContact=0;floorSeen=-Infinity;for(const h of hands){h.wallPush=createWallPush();h.floorAnchor=null;h.rowSample=null;}resetBodyMotion(bodyMotion);resetClimb(climb);jumpRequested=false;lastGestureJump=-Infinity;}
  function calibrate(){
   if(!activeCamera)return;
   const now=performance.now(),bodyCount=calibrateBody(body,now);let count=0;
@@ -289,7 +296,7 @@ function boot(){
   }
   resetIndexSteer(joystick);pointSeen=-Infinity;resetWalking();
   if(!bodyCount&&!count){prompt('Keep your shoulders and hands visible for calibration.');return;}
-  prompt('Calibrated. Use one or both palms for small backward strokes. Raise both hands and lower them slightly to jump.');
+  prompt('Calibrated. Use one or both palms for small backward strokes. Raise both hands above shoulders, hold until Ready, then lower slightly to jump.');
  }
  function dist2(a,b){return Math.hypot((a.x-b.x)*(captureAspect()),a.y-b.y);}
  function grip(l,was){
@@ -308,11 +315,14 @@ function boot(){
   badge.classList.add('clap-active');
   prompt('Clap detected!');
  }
+ let rawRowPose=[null,null];
  function rowPose(i,capture){
-  const arm=bodyArm(body,i,capture,Number($('sensitivity').value)),w=body.world[15+i],sh=body.world[11+i];
-  if(!arm?.fresh||!w||!sh||!body.observed[15+i]||!body.observed[11+i]||Math.abs(capture-arm.time)>155)return null;
-  const width=Math.max(.22,body.frame?.metricWidth||.38);
-  return {x:arm.wrist.x,y:arm.wrist.y,depth:(w.z-sh.z)*.46/width,stamp:arm.time};
+  const p=rawRowPose[i];return p&&Math.abs(capture-p.stamp)<180?p:null;
+ }
+ function poseRowSample(i,capture,now){
+  const h=hands[i],p=rowPose(i,capture);
+  if(!p||h.held||climbAnchor(climb,i,now)||now-h.seen<130&&joystick.owner===i)return null;
+  return {x:p.x,y:p.y,depth:p.depth,height:p.height,space:'pose',open:true,relaxed:true,horizontal:false,blocked:false,stamp:p.stamp};
  }
  function updateHands(res){
   if(!activeCamera)return;
@@ -338,7 +348,7 @@ function boot(){
   for(let i=0;i<2;i++){
    const h=hands[i],lms=slots[i];h.observed=!!lms;if(!lms){
     if(overlapping||now-h.seen>190)h.motion.length=0;
-    if(!overlapping&&!h.held&&!h.closed&&!h.pointing&&!h.pinching)rowPair[i]=bridgePalmSample(h.rowSample,rowPose(i,capture),capture);
+    if(!h.held)rowPair[i]=bridgePalmSample(h.rowSample,rowPose(i,capture),capture)||poseRowSample(i,capture,now);
     continue;
    }
    const age=now-h.seen,first=!h.raw||age>700,dt=clamp((capture-h.sampleTime)/1000,.012,.20);
@@ -397,12 +407,18 @@ function boot(){
    const rowSize=apparent/Math.max(.40,metrics?.projection??1);
    const scale=walkFrame?rowSize/Math.max(.07,walkFrame.span):rowSize;
    const relativeDepth=-Math.log(Math.max(.001,scale));
-   const open=drivePalmOpen(lms,world,aspect),blocked=!!h.held||pinching||pointing||!!climbAnchor(climb,i,now);
+   const open=drivePalmOpen(lms,world,aspect),relaxed=true;
    const space=walkFrame?'body':'image';
    const height=walkFrame?(walkFrame.center.y-wrist.y)/Math.max(.09,walkFrame.span):(.45-wrist.y)*3;
+   // Reserve steering only for a clearly intentional index pose above the
+   // low-palm rowing band; false index classification cannot block a push.
+   const steerIntent=pointing&&!open&&!h.horizontal&&height>-.24;
+   lookPair[i].pointing=steerIntent;h.pointing=steerIntent;
+   const confirmedPoint=steerIntent&&joystick.owner===i;
+   const blocked=!!h.held||!!climbAnchor(climb,i,now)||confirmedPoint;
    // Prefer the direct hand sample; body landmarks supply scale and posture.
    const motionPose=rowPose(i,capture);
-   rowPair[i]={x:measured.x,y:measured.y,depth:relativeDepth,space,open,horizontal:h.horizontal,blocked,height,stamp:capture,
+   rowPair[i]={x:measured.x,y:measured.y,depth:relativeDepth,space,open:relaxed||h.horizontal,relaxed,horizontal:h.horizontal,blocked,height,stamp:capture,
     poseDepth:motionPose?.depth,poseStamp:motionPose?.stamp};
    h.rowSample=rowPair[i];
    // Jumping depends on the two wrists, not a perfect open-finger pose.
@@ -412,7 +428,7 @@ function boot(){
    // Wrist motion is sufficient; a relaxed or partially curled hand is OK.
    // Only an actual held object or virtual wall grip cancels a jump.
    const jumpBlocked=!!h.held||!!climbAnchor(climb,i,now);
-   jumpPair[i]={x:jX,height:jHeight,space:jumpFrame?'body':'image',open:true,blocked:jumpBlocked};
+   jumpPair[i]=jumpFrame?{x:jX,height:jHeight,space:'body',open:true,blocked:jumpBlocked}:null;
    const motion=!first&&age<300&&!h.closed&&!h.held&&h.previousMeasured?strokeSpeed(h.previousMeasured,measured,dt):0;
    h.stroke=damp(h.stroke,motion,dt,motion>h.stroke?22:14);
    palms[i]=clapPalm(lms,aspect,!h.closed&&!h.held&&!pointing,z);
@@ -424,24 +440,25 @@ function boot(){
    h.previousPoint={x:wrist.x,y:wrist.y};h.sampleTime=capture;h.seen=now;
   }
   const pointers=lookPair.filter(p=>p?.pointing).length;
-  // Steering and rowing are mutually exclusive.
-  if(!overlayOpen()){
+  // Only an explicitly armed high-hand gesture reserves the wrists.
+  // A pointer on one hand never disables the other hand's stroke.
+  const canMoveGesture=started&&!overlayOpen()&&!climbing(climb,now);
+  if(canMoveGesture){
+   const jumping=updatePalmJump(palmJump,overlapping?[null,null]:jumpPair,capture,now)||palmJumpDescending(poseJump,now);
+   const reserved=jumping||(palmJump.armed&&now-palmJump.lastStamp<270)||(poseJump.armed&&now-poseJump.lastStamp<270);
+   if($('gestureMove').checked)updateRowDrive(walk,reserved?[{blocked:true},{blocked:true}]:rowPair,capture,now,Number($('strideScale').value));
+   else resetRowDrive(walk);
+   if(reserved||rowContactMask(walk,now)){resetIndexSteer(joystick);pointSeen=-Infinity;}
+  }else{resetRowDrive(walk);resetPalmJump(palmJump);resetPalmJump(poseJump);}
+  if(!overlayOpen()&&!rowContactMask(walk,now)&&!palmJump.armed&&!poseJump.armed){
    if(pointers===1)pointSeen=now;
    updateIndexSteer(joystick,lookPair,capture,now,Number($('lookSensitivity').value));
   }else{resetIndexSteer(joystick);pointSeen=-Infinity;}
-  const looking=pointers>0||joystick.owner!==null||now-pointSeen<170;
-  if(started&&!overlayOpen()&&!climbing(climb,now)){
-   const validGesture=!looking&&!overlapping;
-   // A stale steering latch must not suppress a new two-hand jump.
-   const jumping=updatePalmJump(palmJump,overlapping?[null,null]:jumpPair,capture,now)||palmJumpDescending(poseJump,now);
-   if(jumping){resetIndexSteer(joystick);pointSeen=-Infinity;}
-   if($('gestureMove').checked)updateRowDrive(walk,validGesture&&!jumping?rowPair:[{blocked:true},{blocked:true}],capture,now,Number($('strideScale').value));
-   else resetRowDrive(walk);
-  }else{resetRowDrive(walk);resetPalmJump(palmJump);resetPalmJump(poseJump);}
+  const looking=joystick.owner!==null;
   if(!overlayOpen()&&!looking&&!hands.some(h=>h.held)&&$('clapEnabled').checked)clapFeedback(updateClap(clapState,palms[0],palms[1],now,aspect),now);
   else{clapState.armed=false;clapState.lastPair=null;clapState.anchor=null;}
   drawLandmarks(slots);
-  if(++frameCount===1){status(trackerName+' tracking active');prompt('Point one index finger and slide gently to look. Use one or both palms for small backward strokes. Raise both hands and lower them slightly to jump.');}
+  if(++frameCount===1){status(trackerName+' tracking active');prompt('Point one index finger and slide gently to look. Use one or both palms for small backward strokes. Raise both hands above shoulders, hold until Ready, then lower slightly to jump.');}
   if(now-lastLabel>200){
    refreshTrackingLabel(now);
    lastLabel=now;
@@ -464,11 +481,19 @@ function boot(){
   if(now-lastGestureJump<650)return 'Jump detected';
   if(now-palmJump.pending<320||now-poseJump.pending<320)return 'Jump queued';
   if((palmJump.armed&&now-palmJump.lastStamp<300)||(poseJump.armed&&now-poseJump.lastStamp<300))return 'Ready · lower both hands';
-  return 'Raise both hands';
+  return 'Raise both above shoulders · hold';
  }
  function updatePose(landmarks,world,stamp,latency){
   if(!activeCamera)return;
   updateBody(body,landmarks,world,stamp,captureAspect());
+  const rel=poseJumpPair(landmarks,captureAspect());
+  rawRowPose=rel.map((p,i)=>{
+   const w=world?.[15+i],sh=world?.[11+i],wr=landmarks?.[15+i],sr=landmarks?.[11+i];
+   if(!p||!wr||!sr)return null;
+   const width=Math.max(.22,body.frame?.metricWidth||.38);
+   const depth=w&&sh&&Number.isFinite(w.z+sh.z)?(w.z-sh.z)*.46/width:(wr.z-sr.z)*captureAspect()/Math.max(.09,body.frame?.span||.2)*.46;
+   return Number.isFinite(depth)?{x:p.x,y:p.height*.74-.43,depth,height:p.height,stamp}:null;
+  });
   avatarPose=fullBodyPoints(body.points.map((p,i)=>body.observed[i]?p:null),body.world,captureAspect());
   poseLatency=poseLatency?poseLatency*.82+latency*.18:latency;
   const now=performance.now(),aspect=captureAspect();
@@ -478,6 +503,10 @@ function boot(){
     const blocked=hands.map(h=>!!h.held||!!climbAnchor(climb,h.i,now));
     const jumping=updatePalmJump(poseJump,poseJumpPair(landmarks,aspect,blocked),stamp,now);
     if(jumping){resetIndexSteer(joystick);pointSeen=-Infinity;}
+    // Whenever the hand stream is absent, the calibrated pose wrists can
+    // drive locomotion on their own. Do not count a second stream twice.
+    if($('gestureMove').checked&&now-lastHandPacket>140&&!poseJump.armed&&!jumping&&!(palmJump.armed&&now-palmJump.lastStamp<270))
+     updateRowDrive(walk,hands.map((h,i)=>poseRowSample(i,stamp,now)),stamp,now,Number($('strideScale').value));
    }else resetPalmJump(poseJump);
   }else resetPalmJump(poseJump);
   // Lower-body pose supplies avatar posture only, never locomotion.
@@ -512,7 +541,7 @@ function boot(){
   let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms);})]).finally(()=>clearTimeout(timer));
  }
  function cameraQuality(on){
-  camera.fov=activeCamera?108:71;camera.updateProjectionMatrix();
+  camera.fov=activeCamera?98:71;camera.updateProjectionMatrix();
   renderBudget=createRenderBudget(innerWidth,innerHeight,devicePixelRatio);renderer.setPixelRatio(renderBudget.scale);
   renderer.setSize(innerWidth,innerHeight);
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.enabled=$('shadowEnabled').checked;renderer.shadowMap.needsUpdate=true;
@@ -549,7 +578,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.7.6',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.7.7',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -596,7 +625,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.7.6',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.7.7',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -713,7 +742,7 @@ function boot(){
   remote=false;remotePaused=true;remoteWidth=remoteHeight=0;remoteLast=-Infinity;remoteSeq={};
   $('cameraFrame').classList.remove('remote-preview');$('trackingTitle').textContent='Live motion camera';$('pairBtn').textContent='Connect phone';
   activeCamera=false;trackingToken++;mode='keyboard';closeHandWorker();closePose();
-  for(const h of hands){release(h,false);clearGrip(h);h.seen=-Infinity;h.observed=false;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createNaturalHand();h.depth=createWristDepth();h.neutral=null;h.steerPoint=null;h.elbowLocal=null;h.shoulderLocal=null;h.armUpper=h.armLower=null;h.depthFactor=1;h.previousPoint=null;h.imageVelocity={x:0,y:0};h.previousMeasured=null;h.valid=false;h.reference=0;h.init=false;h.fingerWorld=null;h.rigState=createStableArm();h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;h.stroke=0;h.measureVel.set(0,0,0);}manualGrip=false;
+  for(const h of hands){release(h,false);clearGrip(h);h.seen=-Infinity;h.observed=false;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createNaturalHand();h.depth=createWristDepth();h.neutral=null;h.steerPoint=null;h.elbowLocal=null;h.shoulderLocal=null;h.armUpper=h.armLower=null;h.depthFactor=1;h.previousPoint=null;h.imageVelocity={x:0,y:0};h.previousMeasured=null;h.valid=false;h.reference=0;h.init=false;h.fingerWorld=null;h.rigState=createStableArm(APE_ARM_LENGTHS);h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;h.stroke=0;h.measureVel.set(0,0,0);}manualGrip=false;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;
   if(handsModel){const old=handsModel;handsModel=null;Promise.resolve(old.close()).catch(()=>{});}
   resetIndexSteer(joystick);pointSeen=-Infinity;resetWalking();$('walkStatus').hidden=true;$('travelControl').hidden=true;$('jumpStatus').hidden=true;cameraQuality(false);$('clapCount').hidden=true;$('clapCount').classList.remove('clap-active');
@@ -723,7 +752,7 @@ function boot(){
   if(!remote)return;
   remotePaused=true;remoteLast=-Infinity;
   resetIndexSteer(joystick);pointSeen=-Infinity;resetWalking();body=createBodyState();handIdentity=createHandIdentity();clapState=createClapState();clapUntil=0;
-  for(const h of hands){release(h,false);clearGrip(h);h.seen=-Infinity;h.observed=false;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createNaturalHand();h.depth=createWristDepth();h.reference=0;h.previousPoint=null;h.previousMeasured=null;h.neutral=null;h.steerPoint=null;h.measureVel.set(0,0,0);h.armUpper=h.armLower=null;h.shoulderLocal=h.elbowLocal=null;h.init=false;h.fingerWorld=null;h.rigState=createStableArm();h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;}
+  for(const h of hands){release(h,false);clearGrip(h);h.seen=-Infinity;h.observed=false;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createNaturalHand();h.depth=createWristDepth();h.reference=0;h.previousPoint=null;h.previousMeasured=null;h.neutral=null;h.steerPoint=null;h.measureVel.set(0,0,0);h.armUpper=h.armLower=null;h.shoulderLocal=h.elbowLocal=null;h.init=false;h.fingerWorld=null;h.rigState=createStableArm(APE_ARM_LENGTHS);h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;}
   player.vel.set(0,0,0);drawLandmarks([null,null]);status(message);prompt('Motion paused. Keep the iPhone tracker open.');
  }
  function startRemote(){
@@ -787,16 +816,16 @@ function boot(){
  $('calibrateBtn').onclick=calibrate;$('helpBtn').onclick=()=>{$('help').hidden=false;keys.clear();resetWalking();resetIndexSteer(joystick);pointSeen=-Infinity;};$('closeHelp').onclick=()=>{$('help').hidden=true;};
  $('mirrorEnabled').onchange=()=>{if($('mirrorEnabled').checked)void setupMirror();};
  $('shadowEnabled').onchange=()=>{renderer.shadowMap.enabled=$('shadowEnabled').checked;renderer.shadowMap.needsUpdate=true;};
- $('viewBtn').onclick=()=>{fullView=!fullView;$('viewBtn').textContent=fullView?'First-person view':'Avatar preview';for(const h of hands){release(h,false);h.init=false;h.fingerWorld=null;h.rigState=createStableArm();h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;}};
+ $('viewBtn').onclick=()=>{fullView=!fullView;$('viewBtn').textContent=fullView?'First-person view':'Avatar preview';for(const h of hands){release(h,false);h.init=false;h.fingerWorld=null;h.rigState=createStableArm(APE_ARM_LENGTHS);h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;}};
  $('interactBtn').onclick=()=>{if(!started||overlayOpen())return;const d=p=>player.pos.distanceTo(V(p.x,player.pos.y,p.z));if(Math.min(d(switchPoint),d(lightSwitchPoint))<3){if(d(lightSwitchPoint)<d(switchPoint))toggleLights();else toggleDoor();}else prompt('Move near an interaction button.');};
  $('gestureMove').onchange=()=>resetRowDrive(walk);
  $('strideScale').oninput=()=>{$('travelValue').textContent=Number($('strideScale').value).toFixed(1)+'×';stopRowMotion(walk);};
  $('strideScale').onkeydown=e=>e.stopPropagation();$('touchJump').onclick=()=>{jumpRequested=true;};
  $('clapEnabled').onchange=()=>{clapState.armed=false;clapState.lastPair=null;clapState.anchor=null;$('clapCount').hidden=!activeCamera||!$('clapEnabled').checked;};
  $('resetBtn').onclick=()=>{
-  for(const h of hands){release(h,false);h.init=false;h.fingerWorld=null;h.rigState=createStableArm();h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;}manualGrip=false;doorOpen=false;displayedBody=null;resetClimb(climb);if(!lightsOn)toggleLights();
+  for(const h of hands){release(h,false);h.init=false;h.fingerWorld=null;h.rigState=createStableArm(APE_ARM_LENGTHS);h.predictor=createMotionPredictor();h.palmCalibration={};h.pinching=false;}manualGrip=false;doorOpen=false;displayedBody=null;resetClimb(climb);if(!lightsOn)toggleLights();
   for(const o of objects){o.body.position.set(o.start.x,o.start.y,o.start.z);o.body.quaternion.set(0,0,0,1);o.body.velocity.set(0,0,0);o.body.angularVelocity.set(0,0,0);o.body.aabbNeedsUpdate=true;o.body.wakeUp();}
-  player.pos.set(2.85,0,3.35);player.vel.set(0,0,0);player.vy=0;player.yaw=0;player.pitch=-.12;resetIndexSteer(joystick);pointSeen=-Infinity;resetWalking();walk.count=0;clapState=createClapState();clapUntil=0;$('clapCount').textContent='Claps: 0';prompt('Room reset.');
+  player.pos.set(10.5,0,7.5);player.vel.set(0,0,0);player.vy=0;player.yaw=0;player.pitch=-.20;resetIndexSteer(joystick);pointSeen=-Infinity;resetWalking();walk.count=0;clapState=createClapState();clapUntil=0;$('clapCount').textContent='Claps: 0';prompt('Room reset.');
  };
  function toggleManual(){
   if(mode==='camera'||!started||overlayOpen())return;
@@ -860,10 +889,9 @@ function boot(){
   if(readyNow){floorReady=readyNow;floorSeen=now;}else if(!floorEnabled||now-floorSeen>115)floorReady=0;
   floorContact=floorEnabled?rowContactMask(walk,now):0;
   floorBlend=floorStanceWeight(floorBlend,!!floorReady,dt);
-  const eyeTarget=(1-floorBlend)*(1.65-.73*crouch)+floorBlend*.84;
-  eyeHeight=damp(eyeHeight,eyeTarget,dt,floorBlend>.01?18:8);
-  const lean=activeCamera&&avatarPose&&now-body.time<300?torsoLean(avatarPose):{x:0,z:0};
-  const leanTarget=V(Math.abs(lean.x)>.035?lean.x*.48:0,0,Math.abs(lean.z)>.035?lean.z*.35:0);
+  const eyeTarget=APE_EYE_HEIGHT-.21*crouch;
+  eyeHeight=damp(eyeHeight,eyeTarget,dt,7);
+  const leanTarget=V(); // Never move the view with noisy body landmarks.
   const testLean=leanTarget.clone().applyAxisAngle(UP,player.yaw);if(!canMove(player.pos.x+testLean.x,player.pos.z+testLean.z))leanTarget.set(0,0,0);
   leanOffset.lerp(leanTarget,1-Math.exp(-dt*9));
   avatarOrigin.copy(player.pos).add(V(0,eyeHeight,0)).add(leanOffset.clone().applyAxisAngle(UP,player.yaw));bodyOrigin.copy(avatarOrigin);bodyQ.setFromAxisAngle(UP,player.yaw);
@@ -874,8 +902,8 @@ function boot(){
    camera.position.x=clamp(camera.position.x,-14.65,14.65);camera.position.z=clamp(camera.position.z,-14.65,14.65);
    camera.lookAt(avatarOrigin.clone().add(V(0,-.65,0)));
   }else{
-   camera.position.copy(avatarOrigin).add(activeCamera?V(0,.035,.16).applyQuaternion(bodyQ):V());
-   camera.rotation.set(clamp(player.pitch-.30*floorBlend,-1.53,1.30),player.yaw,0,'YXZ');
+   camera.position.copy(avatarOrigin).add(activeCamera?V(0,.015,-.035).applyQuaternion(bodyQ):V());
+   camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
   }
   camera.updateMatrixWorld();
  }
@@ -918,19 +946,19 @@ function boot(){
   const attach=upperFrame.shoulders[h.i],shoulderTarget=V(attach.x,attach.y,attach.z);
   const dirs=arm&&now-arm.time<410?continuousDirections(arm.triangle,arm.imageTriangle):null;
   const poseWeight=dirs?clamp(1-Math.max(0,now-arm.time-100)/310,0,1):0;
-  const goal=trackedArmGoal(shoulderTarget,renderTarget,arm?.shoulder,dirs,poseWeight,h.side);
+  const goal=trackedArmGoal(shoulderTarget,renderTarget,arm?.shoulder,dirs,poseWeight,h.side,APE_ARM_LENGTHS);
   if(activeCamera&&!tracked&&!bodyFresh){goal.target=shoulderTarget.clone().add(V(h.side*.11,-.30,-.57));goal.upper=null;}
   h.shoulderLocal=shoulderTarget;
   let anchor=climbAnchor(climb,h.i,now);
   const shoulderWorld=shoulderTarget.clone().applyQuaternion(bodyQ).add(bodyOrigin);
-  if(anchor&&shoulderWorld.distanceTo(V(anchor.x,anchor.y,anchor.z))>.84){releaseClimb(climb,h.i,true);anchor=null;}
+  if(anchor&&shoulderWorld.distanceTo(V(anchor.x,anchor.y,anchor.z))>1.15){releaseClimb(climb,h.i,true);anchor=null;}
   if(anchor)goal.target=V(anchor.x,anchor.y,anchor.z).sub(bodyOrigin).applyQuaternion(bodyQ.clone().invert());
-  const floorWanted=!!(floorReady&(1<<h.i))&&!h.held&&!h.closed&&!h.pinching&&!h.pointing&&!anchor;
+  const floorWanted=!!(floorContact&(1<<h.i))&&!h.held&&!anchor;
   const planting=floorWanted&&!!(floorContact&(1<<h.i));
   h.floorWeight=floorStanceWeight(h.floorWeight,floorWanted,dt);
-  const floorDesired=shoulderTarget.clone().add(V(clamp(goal.target.x-shoulderTarget.x,-.16,.16),0,-.32)).applyQuaternion(bodyQ).add(bodyOrigin);
+  const floorDesired=shoulderTarget.clone().add(V(clamp(goal.target.x-shoulderTarget.x,-.20,.20),0,-.69)).applyQuaternion(bodyQ).add(bodyOrigin);
   const surfaceY=floorSurfaceAt(floorDesired.x,floorDesired.z);
-  const planted=updateFloorAnchor(h.floorAnchor,shoulderWorld,floorDesired,surfaceY,planting);
+  const planted=updateFloorAnchor(h.floorAnchor,shoulderWorld,floorDesired,surfaceY,planting,APE_ARM_LENGTHS.upper+APE_ARM_LENGTHS.lower-.008);
   h.floorAnchor=planted.anchor;
   if(h.floorWeight>.01&&!anchor){
    const target={...(planted.target||{x:floorDesired.x,y:surfaceY+.035,z:floorDesired.z})};
@@ -939,7 +967,7 @@ function boot(){
    goal.target=V(goal.target.x,goal.target.y,goal.target.z).lerp(localFloor,h.floorWeight);
    if(h.floorWeight>.65)goal.upper=V(h.side*.18,-.55,-.55);
   }
-  const lockFloor=!!h.floorAnchor&&h.floorWeight>.88&&floorBlend>.88;
+  const lockFloor=!!h.floorAnchor&&h.floorWeight>.88;
   if(lockFloor)goal.target=V(h.floorAnchor.x,h.floorAnchor.y,h.floorAnchor.z).sub(bodyOrigin).applyQuaternion(bodyQ.clone().invert());
   const next=smoothArmWrist(h.rigState,shoulderTarget,goal.target,dt,!!anchor||lockFloor);
   h.lastLocal.copy(h.local);h.local.copy(next);
@@ -963,11 +991,11 @@ function boot(){
   let desired=null;
   if(h.ambiguous&&tracked&&h.posePoints)desired=h.posePoints.map(p=>p.clone());
   if(tracked&&!desired){const fused=sampleNaturalHand(h.shape,now);if(fused)desired=fused.map(p=>V(p.x,p.y,p.z));}
-  if(!desired)desired=fallbackPoints(h);
+  if(!desired)desired=fallbackPoints(h).map(p=>p.applyAxisAngle(V(1,0,0),-1.85));
   // Natural hand core already smooths bone directions without shortening
   // them; do not interpolate independent world-space joints a second time.
   h.posePoints=desired;
-  let points=h.posePoints;
+  let points=h.posePoints.map(p=>p.clone().multiplyScalar(1.19));
   // Rotate the whole hand toward the virtual floor, preserving every bone.
   if(h.floorWeight>.01){
    const n=points[5].clone().sub(points[17]).cross(points[9].clone().sub(points[0])).normalize();
@@ -986,16 +1014,16 @@ function boot(){
   }
   h.fingerWorld=wp;
   h.palm.position.copy(wp[0]).lerp(wp[9],.52);h.palm.quaternion.copy(h.palmQ);
-  h.palm.scale.set(clamp(wp[5].distanceTo(wp[17])*.63,.034,.080),clamp(wp[0].distanceTo(wp[9])*.69,.038,.085),.024);
+  h.palm.scale.set(clamp(wp[5].distanceTo(wp[17])*.71,.045,.110),clamp(wp[0].distanceTo(wp[9])*.73,.048,.105),.037);
   // Highlight the clutch, not the arm attachment.
   const viewClutch=activeCamera&&joystick.owner===h.i&&now-joystick.received<300;
   wp.forEach((p,i)=>{const m=h.dots[i];m.position.copy(p);m.updateMatrix();h.digitDots.setMatrixAt(i,m.matrix);});
-  fingerSegments.forEach(([a,b],i)=>{const m=h.bones[i];tube(m,wp[a],wp[b],b%4===0?.011:.014);m.updateMatrix();h.digitBones.setMatrixAt(i,m.matrix);});
+  fingerSegments.forEach(([a,b],i)=>{const m=h.bones[i];tube(m,wp[a],wp[b],b%4===0?.015:.019);m.updateMatrix();h.digitBones.setMatrixAt(i,m.matrix);});
   h.digitDots.instanceMatrix.needsUpdate=h.digitBones.instanceMatrix.needsUpdate=true;
   // The exact same solved wrist, elbow and shoulder drive both arm segments.
   const wrist=wp[0],shoulder=shoulderWorld;h.elbowLocal=V(solved.elbow.x,solved.elbow.y,solved.elbow.z);
   const elbow=h.elbowLocal.clone().applyQuaternion(bodyQ).add(bodyOrigin);
-  tube(h.upperArm,shoulder,elbow,.074);tube(h.forearm,elbow,wrist,.044);
+  tube(h.upperArm,shoulder,elbow,.102);tube(h.forearm,elbow,wrist,.074);
   h.joints[0].position.copy(elbow);h.joints[1].position.copy(wrist);
   if(activeCamera&&fresh&&started&&!overlayOpen()){
    const grabbedWall=updateClimb(climb,h.i,{fresh,closed:h.closed&&!h.pinching,held:!!h.held,world:h.world,localY:h.previousMeasured?.y,stamp:h.sampleTime},climbHolds.concat(roomWallHolds(h.world),virtualWallHolds(h.world,staticBounds)),now);
@@ -1009,7 +1037,7 @@ function boot(){
  }
  const oName=o=>o.name;
  let prev=performance.now(),tick=0;
- camera.position.set(2.85,1.65,3.35);camera.rotation.x=-.12;
+ camera.position.set(10.5,APE_EYE_HEIGHT,7.5);camera.rotation.x=-.20;
 
  function frame(now){
   requestAnimationFrame(frame);const elapsed=now-prev,dt=Math.min(.075,elapsed/1000||1/60);prev=now;

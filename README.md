@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.7.6)
+# Yellow Room — Motion Lab (prototype 0.7.7)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -20,7 +20,7 @@ Camera: select Start with camera, allow camera permission, face forward, and kee
 - Make a fist near a movable object to grab; open your hand to release. Point one index finger and slide gently to turn the camera.
 - Make a small movement before releasing to toss objects.
 - Gently bring both open palms together to test clapping. The counter requires two visible palms with actual inward motion and contact. It never guesses from disappearing palms or changes the arm pose. A separate setting disables clap detection.
-- Move with short backward strokes of one open palm or both palms facing the floor. Alternate or use the same hand repeatedly. The live Travel slider scales the distance earned by each push; faster measured strokes deliver that finite travel more quickly. The optional virtual ground-contact stance lowers the avatar and plants its palms on the virtual floor automatically. Keep your feet still. Forward returns, claps, pointing, grabbing and stationary hands do not earn momentum. Raise both open hands to around shoulder height and lower them a short distance to jump virtually, or use the Jump button. A small open-hand push at a virtual wall bounces the avatar away; a closed hand can grip a virtual wall and climb with a short downward wrist movement. No physical wall contact or forceful swinging is needed.
+- Move with short backward strokes of one open palm or both palms facing the floor. Alternate or use the same hand repeatedly. The live Travel slider scales the distance earned by each push; faster measured strokes deliver that finite travel more quickly. The optional virtual ground-contact feature plants the long-armed avatar’s palms on the virtual floor during each detected stroke, without changing camera height. Keep your feet still. Forward recovery, mostly sideways motions, virtual grabs, and stationary hands do not earn momentum. Raise both relaxed hands slightly above shoulder height, pause until Ready, then lower them a short distance to jump virtually, or use the Jump button. A small open-hand push at a virtual wall bounces the avatar away; a closed hand can grip a virtual wall and climb with a short downward wrist movement. No physical wall contact or forceful swinging is needed.
 - WASD or arrow keys move; Q/E turn; Space jumps. Drag the view to look. F grabs/releases with the right hand in non-camera mode; on touch use directional buttons and GRAB.
 - Reset room restores all physics bodies. Help contains optional palm movement and clap toggles and turn/hand sensitivity.
 
@@ -82,3 +82,5 @@ Version 0.7.4: independent one-hand, repeated-hand and simultaneous two-hand pro
 Version 0.7.5: live adjustable travel distance (0.2×–4.0×, default 1.0×), bounded displacement rather than long coasting; virtual ground-contact crouch and reachable planted wrist constraints with a contact shadow; faster requested phone capture (up to 60 FPS when supported), earlier full-frame reacquisition, and verified brief pose fallback for blurred hand frames. Feet remain stationary; the ground stance is a virtual animation only.
 
 Version 0.7.6: reliable dual-path virtual jump recognition from detailed hand or full-body wrist landmarks; brief occlusion tolerance, relaxed chest-to-shoulder hand preparation, one-shot deduplication, short landing buffer, and visible Ready/Jump detected feedback. No real jump is required.
+
+Version 0.7.7: independent relaxed-palm rows use depth and wrist displacement, raw body-pose fallback, explicitly armed two-hand virtual jump, clear test spawn, original long-armed compact creature rig, stable camera without auto-tilt during floor contact, and a more responsive 1.8× default travel setting.

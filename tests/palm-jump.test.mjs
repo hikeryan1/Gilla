@@ -1,56 +1,57 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPalmJump,updatePalmJump,consumePalmJump,confirmPalmJump,poseJumpPair,palmJumpLabel} from '../palm-jump-core.js';
+import {createPalmJump,updatePalmJump,consumePalmJump,confirmPalmJump,poseJumpPair,palmJumpLabel,palmJumpDescending} from '../palm-jump-core.js';
 const pair=(l,r,extra={})=>[{x:-.4,height:l,space:'body',open:true,...extra},{x:.4,height:r,space:'body',open:true,...extra}];
 const step=(s,l,r,t,extra)=>updatePalmJump(s,pair(l,r,extra),t,t);
-test('two raised wrists followed by a short lowering gives exactly one virtual jump',()=>{
- const s=createPalmJump();step(s,.12,.1,100);assert.equal(consumePalmJump(s,100),0);
- assert.equal(step(s,.06,.05,140),true);assert.equal(consumePalmJump(s,140),0);
- assert.equal(step(s,-.025,-.03,180),true);assert.ok(consumePalmJump(s,182)>4);
- assert.equal(consumePalmJump(s,183),0);step(s,-.25,-.25,220);step(s,-.4,-.4,650);assert.equal(consumePalmJump(s,650),0);
+const arm=(s,t=100)=>{for(let i=0;i<=3;i++)step(s,.24,.23,t+i*55);return t+165;};
+test('explicit high hold then short lowering gives one virtual jump',()=>{
+ const s=createPalmJump();const t=arm(s);assert.equal(s.armed,true);assert.equal(consumePalmJump(s,t),0);
+ step(s,.17,.16,t+35);assert.equal(consumePalmJump(s,t+35),0);
+ step(s,.01,.02,t+70);assert.ok(consumePalmJump(s,t+70)>4);assert.equal(consumePalmJump(s,t+71),0);
 });
-test('a stationary high pose, hand raising and a one-wrist movement never jump',()=>{
- const s=createPalmJump();step(s,-.2,-.3,100);step(s,.1,.1,140);step(s,.12,.12,180);
- step(s,.13,.13,220);step(s,-.15,.13,260);assert.equal(consumePalmJump(s,260),0);
+test('normal low two-hand rows never arm or suppress movement',()=>{
+ const s=createPalmJump();for(let i=0;i<80;i++){const h=-.12-Math.sin(i*.4)*.27;step(s,h,h,100+i*35);assert.equal(s.armed,false);assert.equal(palmJumpDescending(s,100+i*35),false);assert.equal(consumePalmJump(s,100+i*35),0);}
+});
+test('a brief high pass is not a deliberate jump',()=>{
+ const s=createPalmJump();step(s,.25,.24,100);step(s,.1,.09,140);step(s,-.2,-.2,180);assert.equal(consumePalmJump(s,180),0);
+});
+test('stationary high hands and isolated single-wrist movement cannot jump',()=>{
+ const s=createPalmJump();const t=arm(s);step(s,.24,.23,t+100);step(s,-.2,.23,t+150);assert.equal(consumePalmJump(s,t+150),0);
 });
 test('both wrists can descend a fraction of a second apart',()=>{
- const s=createPalmJump();step(s,.12,.1,100);step(s,.02,.07,140);step(s,-.03,-.025,180);assert.ok(consumePalmJump(s,185)>4);
+ const s=createPalmJump();const t=arm(s);step(s,.04,.18,t+40);step(s,.02,.01,t+80);assert.ok(consumePalmJump(s,t+80)>4);
 });
-test('brief dropout does not erase a raised pose but disappearance alone cannot jump',()=>{
- const s=createPalmJump();step(s,.12,.1,100);updatePalmJump(s,[null,null],140,140);assert.equal(consumePalmJump(s,140),0);
- step(s,-.03,-.03,180);assert.ok(consumePalmJump(s,185)>4);
- const t=createPalmJump();step(t,.12,.1,100);updatePalmJump(t,[null,null],400,400);step(t,-.4,-.4,450);assert.equal(consumePalmJump(t,450),0);
+test('brief dropout after hold does not erase preparation; disappearance cannot jump',()=>{
+ const s=createPalmJump();const t=arm(s);updatePalmJump(s,[null,null],t+40,t+40);assert.equal(consumePalmJump(s,t+40),0);
+ step(s,-.03,-.03,t+80);assert.ok(consumePalmJump(s,t+80)>4);
+ const q=createPalmJump();const n=arm(q);updatePalmJump(q,[null,null],n+400,n+400);step(q,-.4,-.4,n+450);assert.equal(consumePalmJump(q,n+450),0);
 });
-test('alternate wrist visibility still permits a jump when both actual down observations arrive',()=>{
- const s=createPalmJump();step(s,.12,.12,100);
- updatePalmJump(s,[pair(-.02,0)[0],null],145,145);assert.equal(consumePalmJump(s,145),0);
- updatePalmJump(s,[null,pair(0,-.02)[1]],190,190);assert.ok(consumePalmJump(s,190)>4);
+test('alternating wrist visibility still permits a jump from two observed drops',()=>{
+ const s=createPalmJump();const t=arm(s);
+ updatePalmJump(s,[pair(-.02,0)[0],null],t+45,t+45);assert.equal(consumePalmJump(s,t+45),0);
+ updatePalmJump(s,[null,pair(0,-.02)[1]],t+90,t+90);assert.ok(consumePalmJump(s,t+90)>4);
 });
-test('known held item or stale samples cancel unfinished jumping',()=>{
- const s=createPalmJump();step(s,.12,.1,100);updatePalmJump(s,pair(.06,.06,{blocked:true}),140,140);step(s,-.4,-.4,180);assert.equal(consumePalmJump(s,185),0);
- const t=createPalmJump();step(t,.12,.1,100);updatePalmJump(t,pair(-.1,-.1),140,500);assert.equal(consumePalmJump(t,500),0);
+test('known held item or stale samples cancel preparation',()=>{
+ const s=createPalmJump();const t=arm(s);step(s,.2,.2,t+30,{blocked:true});step(s,-.4,-.4,t+60);assert.equal(consumePalmJump(s,t+60),0);
+ const q=createPalmJump();const n=arm(q);updatePalmJump(q,pair(-.1,-.1),n+40,n+450);assert.equal(consumePalmJump(q,n+450),0);
 });
-test('a jump must rearm with a new lift rather than continuing to lower both wrists',()=>{
- const s=createPalmJump();step(s,.15,.15,100);step(s,.04,.04,140);assert.ok(consumePalmJump(s,145)>4);confirmPalmJump(s,145);
- step(s,.0,.0,700);step(s,-.14,-.14,740);assert.equal(consumePalmJump(s,740),0);
- step(s,.10,.10,800);step(s,-.06,-.06,840);assert.ok(consumePalmJump(s,845)>4);
+test('a new jump requires another deliberate high hold',()=>{
+ const s=createPalmJump();const t=arm(s);step(s,.02,.02,t+40);assert.ok(consumePalmJump(s,t+40)>4);confirmPalmJump(s,t+40);
+ step(s,-.1,-.1,t+510);step(s,-.3,-.3,t+550);assert.equal(consumePalmJump(s,t+550),0);
+ const n=arm(s,t+600);step(s,.02,.02,n+40);assert.ok(consumePalmJump(s,n+40)>4);
 });
-test('chest-level ready gesture remains armed after a long high hold',()=>{
- const s=createPalmJump();for(let t=100;t<3100;t+=100)step(s,-.18,-.17,t);
- assert.match(palmJumpLabel(s,3000),/Ready/);
- step(s,-.29,-.29,3100);assert.ok(consumePalmJump(s,3100)>4);
+test('high hold remains armed; chest-level pose does not',()=>{
+ const s=createPalmJump(),q=createPalmJump();for(let t=100;t<3100;t+=100){step(s,.25,.24,t);step(q,-.18,-.17,t);}
+ assert.match(palmJumpLabel(s,3000),/Ready/);assert.equal(q.armed,false);
+ step(s,.02,.01,3100);assert.ok(consumePalmJump(s,3100)>4);
 });
-test('jump buffer retains a confirmed gesture briefly until grounded',()=>{
- const s=createPalmJump();step(s,0,0,100);step(s,-.12,-.12,150);
- assert.equal(consumePalmJump(s,160,false),0);assert.ok(consumePalmJump(s,240,true)>4);assert.equal(consumePalmJump(s,241),0);
+test('jump buffer retains confirmed gesture briefly until grounded',()=>{
+ const s=createPalmJump();const t=arm(s);step(s,.02,.02,t+50);assert.equal(consumePalmJump(s,t+60,false),0);assert.ok(consumePalmJump(s,t+140,true)>4);assert.equal(consumePalmJump(s,t+141),0);
 });
-test('raw pose wrists recognize a raised hand motion without detailed finger landmarks',()=>{
- function pose(y){
-  const p=Array.from({length:33},()=>null),v=(x,y)=>({x,y,visibility:.95,presence:.95});p[11]=v(.35,.40);p[12]=v(.65,.40);p[15]=v(.28,y);p[16]=v(.72,y);return p;
- }
- const s=createPalmJump();updatePalmJump(s,poseJumpPair(pose(.40),4/3),100,100);
- updatePalmJump(s,poseJumpPair(pose(.46),4/3),180,180);
- assert.ok(consumePalmJump(s,180)>4);
+test('raw pose wrists support high hold without detailed hand landmarks',()=>{
+ function pose(y){const p=Array.from({length:33},()=>null),v=(x,y)=>({x,y,visibility:.95,presence:.95});p[11]=v(.35,.40);p[12]=v(.65,.40);p[15]=v(.28,y);p[16]=v(.72,y);return p;}
+ const s=createPalmJump();for(let t=100;t<=280;t+=60)updatePalmJump(s,poseJumpPair(pose(.30),4/3),t,t);
+ updatePalmJump(s,poseJumpPair(pose(.41),4/3),320,320);assert.ok(consumePalmJump(s,320)>4);
  const blocked=poseJumpPair(pose(.4),4/3,[true,false]);assert.equal(blocked[0].blocked,true);
  const low=pose(.4);low[15].visibility=.1;assert.equal(poseJumpPair(low,4/3)[0],null);
 });
