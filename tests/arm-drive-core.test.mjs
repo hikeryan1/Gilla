@@ -18,3 +18,16 @@ test('circle, gripping, occlusion, stale or re-acquired hands cannot produce mov
  }
  const s=createArmDrive();updateArmDrive(s,[p(),null],0,0);updateArmDrive(s,[null,null],40,40);updateArmDrive(s,[p(0,.60,-.7),null],80,80);assert.deepEqual(consumeArmDrive(s,80,.04),{x:0,z:0});
 });
+test('larger push distance increases actual travel without throwing away capped budget',()=>{
+ function travel(g){const s=createArmDrive();updateArmDrive(s,[p(),null],0,0);updateArmDrive(s,[p(0,.62,-.86),null],40,40);
+ let sum=0;for(let t=55;t<337;t+=15){updateArmDrive(s,[p(0,.62,-.86),null],t,t);sum-=consumeArmDrive(s,t,.015,g).z;}return sum;}
+ assert.ok(travel(1.7)>travel(1)*1.35);
+});
+test('straight open palm is distinct from a relaxed folded hand',async()=>{
+ const {drivePalmOpen}=await import('../arm-drive-core.js');
+ const w=Array.from({length:21},()=>({x:0,y:0,z:0}));
+ for(const base of [5,9,13,17])for(let i=0;i<4;i++)w[base+i]={x:(base-9)*.002,y:.08,z:-i*.025};
+ assert.equal(drivePalmOpen([],w),true);
+ for(const base of [5,9,13,17])w[base+3]={...w[base],z:-.007};
+ assert.equal(drivePalmOpen([],w),false);
+});

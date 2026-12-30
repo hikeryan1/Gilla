@@ -1,17 +1,18 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.6.0';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.6.0';
-import {createArmDrive,resetArmDrive,updateArmDrive,consumeArmDrive,armDriveLabel} from './arm-drive-core.js?v=0.6.0';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.6.0';
-import {circlePose} from './drag-core.js?v=0.6.0';
-import {createJoystick,resetJoystick,updateJoystick,consumeJoystick} from './joystick-core.js?v=0.6.0';
-import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.6.0';
-import {openLink} from './pair-link.js?v=0.6.0';
-import {decode,PROTOCOL} from './pair-core.js?v=0.6.0';
-import {armDirections,articulatedArm,fitVisibleArm} from './arm-rig-core.js?v=0.6.0';
-import {createBodyMotion,resetBodyMotion,updateBodyMotion,consumeBodyJump,crouchAmount} from './body-motion-core.js?v=0.6.0';
-import {handsOverlap,recordMotion,throwVelocity,metricGrip} from './interaction-core.js?v=0.6.0';
-import {fullBodyPoints,torsoLean} from './full-body-core.js?v=0.6.0';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.6.1';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.6.1';
+import {createArmDrive,resetArmDrive,updateArmDrive,consumeArmDrive,armDriveLabel,drivePalmOpen} from './arm-drive-core.js?v=0.6.1';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.6.1';
+import {circlePose} from './drag-core.js?v=0.6.1';
+import {createJoystick,resetJoystick,updateJoystick,consumeJoystick} from './joystick-core.js?v=0.6.1';
+import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.6.1';
+import {openLink} from './pair-link.js?v=0.6.1';
+import {decode,PROTOCOL} from './pair-core.js?v=0.6.1';
+import {armDirections,articulatedArm,fitVisibleArm} from './arm-rig-core.js?v=0.6.1';
+import {createBodyMotion,resetBodyMotion,updateBodyMotion,consumeBodyJump,crouchAmount} from './body-motion-core.js?v=0.6.1';
+import {handsOverlap,recordMotion,throwVelocity,metricGrip} from './interaction-core.js?v=0.6.1';
+import {fullBodyPoints,torsoLean} from './full-body-core.js?v=0.6.1';
+import {createStanceGuard,resetStanceGuard,updateStanceGuard,stanceBlocked} from './stance-core.js?v=0.6.1';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -95,7 +96,7 @@ function boot(){
  for(let i=0;i<3;i++)physicalBox(-9,.15*(i+1),5-i*.85,2.5,.3*(i+1),.85,tableMat,{walkBlock:true});
  const player={pos:V(2.85,0,3.35),vy:0,grounded:true,vel:V(),yaw:0,pitch:-.12};
  let joystick=createJoystick(),circleSeen=-Infinity,lastCalibrationStatus='';
- const walk=createArmDrive(),bodyMotion=createBodyMotion();let eyeHeight=1.65,jumpRequested=false;
+ const walk=createArmDrive(),bodyMotion=createBodyMotion(),stance=createStanceGuard();let eyeHeight=1.65,jumpRequested=false;
  const avatarQ=new THREE.Quaternion(),avatarOrigin=V(2.85,1.65,3.35);let fullView=false,avatarPose=null;const leanOffset=V();
  const handMat=[mat(0x465b62,.54),mat(0x515b45,.54)], fingerMat=[mat(0x93a9ac,.53),mat(0xafb68d,.53)],armMat=mat(0x30382e,.8);
  const chains=[[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]];
@@ -159,7 +160,7 @@ function boot(){
  function clearGrip(h){
   h.closed=false;h.lastClosed=false;h.gripState={value:false,candidate:false,since:0,samples:0};
  }
- function resetWalking(){resetArmDrive(walk);resetBodyMotion(bodyMotion);jumpRequested=false;}
+ function resetWalking(){resetArmDrive(walk);resetBodyMotion(bodyMotion);resetStanceGuard(stance);jumpRequested=false;}
  function calibrate(){
   if(!activeCamera)return;
   const now=performance.now(),bodyCount=calibrateBody(body,now);let count=0;
@@ -254,7 +255,7 @@ function boot(){
    lookPair[i]={x:wrist.x*aspect,y:wrist.y,scale:spanForDrag,circle,held:!!h.held};
    h.closed=stableGrip(h.gripState,!circle&&(metricGrip(world,h.closed)??grip(lms,h.closed)),now);
    if(!h.closed)h.openSeen=now;
-   drivePair[i]={x:((walkFrame?.center.x??.5)-wrist.x)*aspect/spanForDrag,y:(wrist.y-(walkFrame?.center.y??.35))/spanForDrag,z:mapped?.z??z,space:walkFrame?'torso':'camera',circle,closed:h.closed,held:!!h.held};
+   drivePair[i]={x:((walkFrame?.center.x??.5)-wrist.x)*aspect/spanForDrag,y:(wrist.y-(walkFrame?.center.y??.35))/spanForDrag,z:mapped?.z??z,space:walkFrame?'torso':'camera',circle,closed:h.closed||!drivePalmOpen(lms,world,aspect),held:!!h.held};
    const motion=!first&&age<300&&!h.closed&&!h.held&&h.previousMeasured?strokeSpeed(h.previousMeasured,measured,dt):0;
    h.stroke=damp(h.stroke,motion,dt,motion>h.stroke?22:14);
    palms[i]=clapPalm(lms,aspect,!h.closed&&!h.held&&!circle,z);
@@ -272,7 +273,7 @@ function boot(){
    updateJoystick(joystick,lookPair,capture,now,Number($('lookSensitivity').value));
   }else{resetJoystick(joystick);circleSeen=-Infinity;}
   const looking=circles>0||joystick.owner!==null||now-circleSeen<170;
-  if(!overlayOpen()&&$('gestureMove').checked)updateArmDrive(walk,drivePair.map((p,i)=>p?{...p,circle:p.circle||joystick.owner===i}:null),capture,now);else resetArmDrive(walk);
+  if(!overlayOpen()&&$('gestureMove').checked&&!stanceBlocked(stance,now))updateArmDrive(walk,drivePair.map((p,i)=>p?{...p,circle:p.circle||joystick.owner===i}:null),capture,now);else resetArmDrive(walk);
   if(!overlayOpen()&&!looking&&!hands.some(h=>h.held)&&$('clapEnabled').checked)clapFeedback(updateClap(clapState,palms[0],palms[1],now,aspect),now);
   else{clapState.armed=false;clapState.lastPair=null;clapState.anchor=null;}
   drawLandmarks(slots);
@@ -289,10 +290,10 @@ function boot(){
   const label=$('calibrationStatus');if(label.textContent!==calibrationText)label.textContent=calibrationText;
   label.dataset.state=calibration;lastCalibrationStatus=calibration;
   const look=joystick.owner!==null&&now-joystick.received<260?(joystick.owner===0?'L':'R')+' JOYSTICK · '+(Math.abs(joystick.yaw)>.04?(joystick.yaw>0?'LEFT':'RIGHT'):'CENTERED'):joystick.candidate!==null?'Circle detected…':'Pinch thumb + index to steer';
-  $('walkStatus').textContent=!$('gestureMove').checked?'Move: off':'Move: '+armDriveLabel(walk,now);
+  $('walkStatus').textContent=!$('gestureMove').checked?'Move: off':stanceBlocked(stance,now)?'Move: stance detected · paused':'Move: '+armDriveLabel(walk,now);
   $('rangeStatus').textContent=(captureWidth()?captureWidth()+'×'+captureHeight():'Camera')+(remote?' · iPhone data only':(wideZoom?' · widest zoom':' · native view')+(isFullFrame(lastRange)?' · full-frame search':' · distance assist'));
   $('trackingLabel').textContent='Body '+joints+'/33 · Hands '+count+'/2 · '+Math.round(trackingHz)+' Hz · '+Math.round(trackingLatency)+' ms';
-  $('bodyStatus').textContent=(poseMode==='loading'?'Body AI loading…':poseMode==='off'?'Body AI unavailable · hand fallback':joints?'Body tracking · '+Math.round(poseLatency)+' ms': 'Show shoulders / arms')+' · '+look;
+  $('bodyStatus').textContent=(poseMode==='loading'?'Body AI loading…':poseMode==='off'?'Body AI unavailable · hand fallback':joints?'Body tracking · '+Math.round(poseLatency)+' ms': 'Show shoulders / arms')+' · '+look+(now-bodyMotion.jumpSeen<400?' · Jump ready':' · Jump button');
  }
  function updatePose(landmarks,world,stamp,latency){
   if(!activeCamera)return;
@@ -300,7 +301,7 @@ function boot(){
   avatarPose=fullBodyPoints(body.points.map((p,i)=>body.observed[i]?p:null),body.world,captureAspect());
   poseLatency=poseLatency?poseLatency*.82+latency*.18:latency;
   const now=performance.now(),aspect=captureAspect();
-  if(!overlayOpen())updateBodyMotion(bodyMotion,landmarks,stamp,now,aspect,false);
+  if(!overlayOpen()){updateBodyMotion(bodyMotion,landmarks,stamp,now,aspect,false);updateStanceGuard(stance,landmarks,stamp,now,aspect);if(stanceBlocked(stance,now))resetArmDrive(walk);}
   // Only fresh raw lower-body pose observations drive locomotion.
   // Body pose supplies crouching, not movement or turning.
   drawLandmarks(hands.map(h=>h.observed&&performance.now()-h.seen<420?h.raw:null));
@@ -370,7 +371,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.6.0',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.6.1',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -417,7 +418,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.6.0',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.6.1',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -638,7 +639,7 @@ function boot(){
   if(dir.lengthSq()>0)dir.normalize().multiplyScalar(3.2);
   // Consume only displacement earned by a fresh, intentional palm push.
   const crouch=activeCamera?crouchAmount(bodyMotion,now):0;
-  const push=activeCamera&&$('gestureMove').checked?consumeArmDrive(walk,now,dt,Number($('strideScale').value)):{x:0,z:0};
+  const push=activeCamera&&$('gestureMove').checked&&!stanceBlocked(stance,now)?consumeArmDrive(walk,now,dt,Number($('strideScale').value)):{x:0,z:0};
   dir.clampLength(0,3.2);
   player.vel.lerp(dir,1-Math.exp(-dt*(activeCamera?38:9)));
   const motion=player.vel.clone().multiplyScalar(dt);

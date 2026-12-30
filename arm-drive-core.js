@@ -22,24 +22,26 @@ export function updateArmDrive(s,pair,stamp,now=stamp){
   // Bringing a hand upward to reset never propels the player backwards.
   if(!h.planted||dy<-.040){h.active=false;continue;}
   const down=Math.max(0,dy-.009),back=Math.max(0,dz-.023);
-  const side=Math.abs(dx)>.020&&last.y>.32?-(dx-Math.sign(dx)*.020)*1.65:0;
+  const side=Math.abs(dx)>.020&&last.y>.32?-(dx-Math.sign(dx)*.020)*2.10:0;
   // Downward motion simulates pushing the virtual floor behind the player.
   // Opposite horizontal displacement simulates palm traction.
-  const forward=down*2.85+back*1.45;
+  const forward=down*4.0+back*2.05;
   if(forward<.018&&Math.abs(side)<.025){h.active=false;continue;}
   if(!h.active)s.count++;
-  h.active=true;h.x=clamp(h.x+side,-.45,.45);h.z=clamp(h.z-forward,-.65,.45);
+  h.active=true;h.x=clamp(h.x+side,-.80,.80);h.z=clamp(h.z-forward,-1.15,.65);
  }
 }
 export function consumeArmDrive(s,now,dt,gain=1){
- let x=0,z=0;
+ let x=0,z=0;const contributions=[];
+ const d=clamp(dt,0,.06),g=clamp(gain,.5,3),cap=5.4*d;
  for(const h of s.hands){
-  if(now-h.seen>260){h.x=h.z=0;h.active=false;continue;}
-  const f=1-Math.exp(-clamp(dt,0,.06)*16);
-  const dx=h.x*f,dz=h.z*f;h.x-=dx;h.z-=dz;x+=dx;z+=dz;
+  if(now-h.seen>300){h.x=h.z=0;h.active=false;continue;}
+  const f=1-Math.exp(-d*13);
+  const dx=h.x*f,dz=h.z*f;contributions.push({h,dx,dz});x+=dx;z+=dz;
  }
- const g=clamp(gain,.5,2),cap=3.9*clamp(dt,0,.06);
  const length=Math.hypot(x*g,z*g),scale=length>cap&&length>0?cap/length:1;
+ // Do not discard movement simply because the speed cap was reached.
+ for(const {h,dx,dz} of contributions){h.x-=dx*scale;h.z-=dz*scale;}
  return {x:x*g*scale,z:z*g*scale};
 }
 export function armDriveLabel(s,now){
@@ -47,4 +49,21 @@ export function armDriveLabel(s,now){
  if(!live.length)return 'Show open hands';
  if(live.some(h=>h.active||Math.hypot(h.x,h.z)>.025))return 'Pushing · '+s.count;
  return 'Ready · '+s.count;
+}
+
+// A relaxed, partially folded hand is not an intentional palm push.
+// Metric landmarks avoid confusing fingers pointing into the camera with a fist.
+export function drivePalmOpen(image,world,aspect=4/3){
+ const open=(pts,metric)=>{
+  if(pts?.length!==21||!pts.every(p=>Number.isFinite(p.x+p.y+(p.z??0))))return null;
+  const d=(a,b)=>Math.hypot((a.x-b.x)*(metric?1:aspect),a.y-b.y,metric?a.z-b.z:0);
+  const palm=d(pts[0],pts[9]);if(palm<(metric?.009:.003))return null;
+  let n=0;
+  for(const [base,mid,tip] of [[5,6,8],[9,10,12],[13,14,16],[17,18,20]]){
+   const chain=d(pts[base],pts[mid])+d(pts[mid],pts[tip]);
+   if(chain>0&&d(pts[base],pts[tip])/chain>.78&&d(pts[base],pts[tip])>palm*.47)n++;
+  }
+  return n>=3;
+ };
+ return open(world,true)??open(image,false)??false;
 }

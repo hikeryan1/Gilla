@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.6.0)
+# Yellow Room — Motion Lab (prototype 0.6.1)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -64,3 +64,5 @@ Version 0.5.8: fixed shoulder anchors with rigid rotation-based visibility corre
 Version 0.5.9: removed head-controlled camera turning. Camera yaw and pitch now respond only to intentional screen drag, Q/E or touch turn buttons, or the optional circle-and-drag clutch. Full-body tracking, crouching and other existing controls remain.
 
 Version 0.6.0: original Gilla-branded first-person horror test room, joystick-only camera steering (thumb-index clutch, held deflection), and independent open-palm arm pushes with virtual surface traction. No real surface contact needed. Keyboard/touch translation remains fallback; head, touch drag, and keys do not turn camera.
+
+Version 0.6.1: longer palm-push displacement with retained capped movement budget, walking/repositioning suppression from lower-body and torso motion, and an independent multi-frame airborne detector requiring both visible ankles and torso. Jump button remains the reliable grounded alternative.

@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Gilla — Motion Sandbox</title>
-<link rel="stylesheet" href="./style.css?v=0.6.0"/>
+<link rel="stylesheet" href="./style.css?v=0.6.1"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">GILLA · V0.6.0</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: show hands</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">GILLA · V0.6.1</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: show hands</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -29,7 +29,7 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.6.0</div>
+  <div class="eyebrow">PROTOTYPE 0.6.1</div>
   <h1>Gilla.</h1>
   <p>Explore an eerie yellow room with motion-controlled hands and arm-powered movement.</p>
   <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep your shoulders and hands visible. Remain stationary and use small, comfortable hand gestures while looking at your screen.</small></div></div>
@@ -45,11 +45,11 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Motion controls</h3><ul><li>Make a thumb-index circle to activate the virtual joystick. Move it a little to the side and hold to turn continuously. Move back to its starting point or open the circle to stop. Move up or down to look up or down. No screen dragging or head turning.</li><li>With an open palm below chest level, gently push down or back to move forward. A sideways palm push moves you away from that direction. Lift the hand to reset. The game simulates surface traction; do not touch actual floors or walls.</li><li>Make a fist near an object to grab; open to release. Your joystick hand cannot also move or grab. Use the other hand to interact.</li><li>Use the Jump button for virtual jumping. Crouching remains available when body tracking is reliable.</li><li>Keyboard or touch movement remains available as backup; camera rotation requires a tracked hand.</li></ul>
+  <h3>Motion controls</h3><ul><li>Make a thumb-index circle to activate the virtual joystick. Move it a little to the side and hold to turn continuously. Move back to its starting point or open the circle to stop. Move up or down to look up or down. No screen dragging or head turning.</li><li>With a flat, open palm below chest level, gently push down or back to move forward. A sideways palm push moves you away from that direction. Lift the hand to reset. Real walking pauses palm movement when leg and torso tracking detect it. The game simulates surface traction; do not touch actual floors or walls.</li><li>Make a fist near an object to grab; open to release. Your joystick hand cannot also move or grab. Use the other hand to interact.</li><li>Use the Jump button for virtual jumping without physically jumping. Automatic airborne detection needs both ankles and torso visible; crouching remains available when body tracking is reliable.</li><li>Keyboard or touch movement remains available as backup; camera rotation requires a tracked hand.</li></ul>
   <label class="option"><input id="gestureMove" type="checkbox" checked> Enable arm-powered movement</label>
   <label class="option"><input id="clapEnabled" type="checkbox" checked> Recognize claps separately</label>
   <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.05"></label>
-  <label>Push distance <input id="strideScale" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+  <label>Push distance <input id="strideScale" type="range" min="0.5" max="3" step="0.1" value="1.7"></label>
   <label>Sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
@@ -69,6 +69,6 @@
   <button id="cancelPair" class="secondary">Cancel</button>
  </div>
 </section>
-<script type="module" src="./game.js?v=0.6.0"></script>
+<script type="module" src="./game.js?v=0.6.1"></script>
 </body>
 </html>

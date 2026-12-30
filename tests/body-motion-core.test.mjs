@@ -66,3 +66,14 @@ test('game can track body movement without evaluating head steering',()=>{
  assert.equal(consumeHeadLook(s,80,.04).yaw,0);
  assert.ok(s.base);
 });
+test('independent airborne detector can use a short rise sequence even with knees cropped',()=>{
+ const s=createBodyMotion();const a=pose();a[25]=a[26]=null;updateBodyMotion(s,a,0,0);
+ for(let i=1;i<=3;i++){const b=pose(-i*.016,-i*.016);b[25]=b[26]=null;updateBodyMotion(s,b,i*70,i*70);}
+ assert.equal(consumeBodyJump(s,210),true);
+});
+test('alternating ankles, torso translation and crouching cannot generate an airborne event',()=>{
+ const s=createBodyMotion();updateBodyMotion(s,pose(),0,0);
+ const b=pose(-.045,-.07);b[28].y=.89;updateBodyMotion(s,b,70,70);assert.equal(consumeBodyJump(s,70),false);
+ const c=pose(-.06,-.065);for(const q of c)if(q)q.x+=.09;
+ updateBodyMotion(s,c,130,130);assert.equal(consumeBodyJump(s,130),false);
+});
