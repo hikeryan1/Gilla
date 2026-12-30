@@ -58,3 +58,11 @@ test('ears can provide yaw even when eye landmarks are lost',async()=>{
  const {headSignal}=await import('../body-motion-core.js');const a=pose();a[2]=null;a[5]=null;a[7]=p(.42,.15);a[8]=p(.58,.15);a[0]=p(.55,.16);
  assert.ok(headSignal(a)[0]>.2);
 });
+
+test('game can track body movement without evaluating head steering',()=>{
+ const s=createBodyMotion();updateBodyMotion(s,pose(),0,0,4/3,false);
+ updateBodyMotion(s,pose(0,0,.04),80,80,4/3,false);
+ assert.equal(s.headSeen,-Infinity);
+ assert.equal(consumeHeadLook(s,80,.04).yaw,0);
+ assert.ok(s.base);
+});

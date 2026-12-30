@@ -47,10 +47,10 @@ function updateHead(s,head,stamp,now){
  });
  s.headTarget=[...s.headFiltered];
 }
-export function updateBodyMotion(s,p,stamp,now,aspect=4/3){
+export function updateBodyMotion(s,p,stamp,now,aspect=4/3,trackHead=true){
  if(!Number.isFinite(stamp)||stamp<=s.stamp)return;
  const dt=(stamp-s.stamp)/1000;s.stamp=stamp;
- updateHead(s,headSignal(p,aspect),stamp,now);
+ if(trackHead)updateHead(s,headSignal(p,aspect),stamp,now);
  if(![11,12,23,24,25,26].every(i=>good(p?.[i])))return;
  const shoulder=avg(p[11],p[12]),hip=avg(p[23],p[24]),knee=avg(p[25],p[26]);
  const feet=[27,28].every(i=>good(p[i]))?[p[27].y,p[28].y]:null;

@@ -41,3 +41,5 @@
 .tracking.compact #trackingLabel,.tracking.compact #bodyStatus,.tracking.compact #calibrationStatus,.tracking.compact #rangeStatus{font-size:9px;line-height:1.2}
 @media(pointer:coarse){.tracking.compact{bottom:146px}}
 @media(max-height:480px){.tracking.compact{bottom:52px}}
+
+.turn-controls{display:flex;gap:6px;pointer-events:none}.turn-controls button{font-size:24px;font-weight:600;pointer-events:auto}
