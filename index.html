@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Yellow Room — Motion Lab</title>
-<link rel="stylesheet" href="./style.css?v=0.5.2"/>
+<link rel="stylesheet" href="./style.css?v=0.5.3"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">MOTION LAB · V0.5.2</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show hips &amp; knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">MOTION LAB · V0.5.3</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show hips &amp; knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -26,7 +26,7 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.5.2</div>
+  <div class="eyebrow">PROTOTYPE 0.5.3</div>
   <h1>Yellow Room.</h1>
   <p>Test virtual hands, movement and physics in a room built for experimentation.</p>
   <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Face the camera and keep your head through knees visible, including both hips and knees. Keep your feet still briefly for automatic calibration. Use small, comfortable motions while looking at your screen.</small></div></div>
@@ -66,6 +66,6 @@
   <button id="cancelPair" class="secondary">Cancel</button>
  </div>
 </section>
-<script type="module" src="./game.js?v=0.5.2"></script>
+<script type="module" src="./game.js?v=0.5.3"></script>
 </body>
 </html>

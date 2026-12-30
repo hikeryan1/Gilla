@@ -1,19 +1,21 @@
-import {openLink} from './pair-link.js?v=0.5.2';
-import {visibleLegJoints} from './leg-core.js?v=0.5.2';
-import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.2';
+import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.5.3';
+import {openLink} from './pair-link.js?v=0.5.3';
+import {visibleLegJoints} from './leg-core.js?v=0.5.3';
+import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.3';
 const $=id=>document.getElementById(id),video=$('video');
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const ASSETS='https://storage.googleapis.com/mediapipe-models/';
 const HANDS='https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.4675469240/';
+let distance=createDistanceState();
 let link=null,stream=null,version=0,running=false,starting=false,wake=null,heartbeat=null,lastFrame=-1,lastStats=0,mainBusy=false,vision=null;
 const engines=['hand','pose'].map(kind=>({kind,worker:null,model:null,legacy:false,state:'off',busy:false,since:0,due:0,seq:0,count:0,rate:0,last:0,timer:null}));
 const status=s=>$('status').textContent=s;
 const active=token=>running&&token===version;
 function controls(){const busy=!!link;$('connect').disabled=busy;$('code').disabled=busy;$('start').disabled=!link?.connected||running||starting;$('stop').disabled=!busy;}
 const code=new URL(location.href).searchParams.get('code');if(validCode(code))$('code').value=normalizeCode(code);
-function closeEngine(e){clearTimeout(e.timer);e.worker?.terminate();e.worker=null;try{Promise.resolve(e.model?.close()).catch(()=>{});}catch{}e.model=null;e.legacy=false;e.busy=false;e.state='off';e.count=e.rate=e.last=e.seq=e.legs=0;e.due=0;}
+function closeEngine(e){clearTimeout(e.timer);e.worker?.terminate();e.worker=null;try{Promise.resolve(e.model?.close()).catch(()=>{});}catch{}e.model=null;e.legacy=false;e.busy=false;e.state='off';e.count=e.rate=e.last=e.seq=e.legs=0;e.due=0;e.region=null;e.canvas=null;}
 function stopCapture(){
- ++version;running=starting=false;mainBusy=false;for(const e of engines)closeEngine(e);
+ ++version;distance=createDistanceState();running=starting=false;mainBusy=false;for(const e of engines)closeEngine(e);
  stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;
  clearInterval(heartbeat);heartbeat=null;wake?.release().catch(()=>{});wake=null;
  $('stats').textContent='Camera off';controls();
@@ -37,13 +39,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){d
 addEventListener('pagehide',()=>disconnect());
 function sendResult(e,r,token){
  if(!active(token))return;
- if(e.kind==='pose')e.legs=visibleLegJoints(r.landmarks);
+ r=restoreDetection(e.kind,r,e.region);
+ if(e.kind==='pose'){e.legs=visibleLegJoints(r.landmarks);rememberPose(distance,r.landmarks,r.timestamp,video.videoWidth/(video.videoHeight||1));}
  e.count=e.kind==='hand'?(r.multiHandLandmarks?.length||0):(r.landmarks?.filter(p=>(p.visibility??1)>.4).length||0);
  const now=performance.now();if(e.last){const hz=1000/Math.max(1,now-e.last);e.rate=e.rate?e.rate*.8+hz*.2:hz;}e.last=now;
  link?.send(packet(e.kind,r,++e.seq,video.videoWidth,video.videoHeight,now));
 }
 function stats(){
  $('stats').textContent=engines.map(e=>e.kind==='hand'?'Hands '+e.count+'/2 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':''):'Body '+e.count+'/33 · '+e.state+(e.rate?' · '+Math.round(e.rate)+' Hz':'')).join(' | ');
+ $('stats').textContent+=' | '+(distance.distant?'Distance assist':'Full frame');
  const pose=engines.find(e=>e.kind==='pose');
  if(pose.state==='worker'||pose.state==='compatible'){const n=performance.now()-pose.last<400?(pose.legs||0):0;$('stats').textContent+=' | Legs '+n+'/4';status(n===4?'Hip and knee tracking · ready for walking calibration on iPad.':'Keep both hips and knees visible. Hands alone cannot walk.');}
  else if(engines.some(e=>e.state==='worker'||e.state==='compatible'))status('Body model is not ready yet. Walking requires leg tracking.');
@@ -83,7 +87,7 @@ function startEngine(e,token){
  e.state='loading';
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void fallback(e,token);return;}
  try{
-  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.2',import.meta.url));e.worker=w;
+  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.3',import.meta.url));e.worker=w;
   const fail=()=>{if(active(token)&&e.worker===w)void fallback(e,token);};
   e.timer=setTimeout(fail,60000);
   w.onerror=fail;w.onmessage=({data:m})=>{
@@ -94,22 +98,39 @@ function startEngine(e,token){
   };w.postMessage({type:'init'});
  }catch{void fallback(e,token);}
 }
+function frameCrop(e,now){
+ const count=e.kind==='pose'?(e.legs||0):e.count;
+ const region=detectionRegion(distance,e.kind,now,count);
+ const r=pixelRegion(region,video.videoWidth,video.videoHeight);
+ e.region=r.region;
+ // Preserve more native pixels on distant subjects while avoiding huge
+ // inference inputs. The model sees a magnified region, not fabricated detail.
+ const limit=e.kind==='hand'?960:960;
+ const scale=Math.min(1,limit/Math.max(r.sw,r.sh));
+ return {...r,width:Math.max(1,Math.round(r.sw*scale)),height:Math.max(1,Math.round(r.sh*scale))};
+}
+function croppedCanvas(e,r){
+ const c=e.canvas||(e.canvas=document.createElement('canvas'));
+ if(c.width!==r.width)c.width=r.width;if(c.height!==r.height)c.height=r.height;
+ c.getContext('2d').drawImage(video,r.sx,r.sy,r.sw,r.sh,0,0,r.width,r.height);return c;
+}
 function scanWorker(e,now,token){
  if(e.state!=='worker')return;
  if(e.busy){if(now-e.since>5000)void fallback(e,token);return;}
  if(now<e.due)return;
- const w=e.worker;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?45:45);
- const width=Math.min(video.videoWidth,e.kind==='hand'?960:768),height=Math.max(1,Math.round(video.videoHeight*width/video.videoWidth));
- createImageBitmap(video,{resizeWidth:width,resizeHeight:height,resizeQuality:'low'}).catch(()=>createImageBitmap(video)).then(bitmap=>{
+ const w=e.worker;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?29:24);
+ const r=frameCrop(e,now);
+ createImageBitmap(video,r.sx,r.sy,r.sw,r.sh,{resizeWidth:r.width,resizeHeight:r.height,resizeQuality:'low'}).catch(()=>createImageBitmap(croppedCanvas(e,r))).then(bitmap=>{
   if(!active(token)||e.worker!==w){bitmap.close();return;}
   try{w.postMessage({type:'frame',bitmap,timestamp:now,sequence:e.seq+1},[bitmap]);}catch(err){bitmap.close();throw err;}
  }).catch(()=>{if(active(token)&&e.worker===w)void fallback(e,token);});
 }
 async function scanMain(e,now,token){
- mainBusy=true;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?65:90);
+ mainBusy=true;e.busy=true;e.since=now;e.due=now+(e.kind==='hand'?48:32);
  try{
-  if(e.legacy)await e.model.send({image:video});
-  else{const r=e.model.detectForVideo(video,now);sendResult(e,{timestamp:now,landmarks:r.landmarks?.[0]||[],world:r.worldLandmarks?.[0]||[]},token);}
+  const r=frameCrop(e,now),image=croppedCanvas(e,r);
+  if(e.legacy)await e.model.send({image});
+  else{const result=e.model.detectForVideo(image,now);sendResult(e,{timestamp:now,landmarks:result.landmarks?.[0]||[],world:result.worldLandmarks?.[0]||[]},token);}
  }catch(err){if(active(token)){e.state='unavailable';console.warn(e.kind,err);}}
  finally{if(active(token)){e.busy=false;mainBusy=false;}}
 }
@@ -131,7 +152,7 @@ $('start').onclick=async()=>{
  if(!link?.connected||running||starting)return;starting=true;const token=++version;controls();status('Requesting camera permission…');
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera access needs HTTPS and permission.');
-  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:960},frameRate:{ideal:30,max:60}}});
+  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:60}}});
   if(token!==version||!link?.connected){s.getTracks().forEach(t=>t.stop());return;}
   stream=s;const track=s.getVideoTracks()[0];
   try{const z=track.getCapabilities?.().zoom;if(z&&Number.isFinite(z.min))await track.applyConstraints({advanced:[{zoom:z.min}]});}catch{}

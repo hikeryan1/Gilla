@@ -1,13 +1,13 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.2';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.2';
-import {createLegWalk,resetLegWalk,updateLegWalk,legWalkSpeed,legWalkLabel} from './leg-core.js?v=0.5.2';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.2';
-import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.2';
-import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.2';
-import {openLink} from './pair-link.js?v=0.5.2';
-import {decode,PROTOCOL} from './pair-core.js?v=0.5.2';
-import {retargetElbow} from './arm-rig-core.js?v=0.5.2';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.3';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.3';
+import {createLegWalk,resetLegWalk,updateLegWalk,legWalkSpeed,legWalkLabel} from './leg-core.js?v=0.5.3';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.3';
+import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.3';
+import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.3';
+import {openLink} from './pair-link.js?v=0.5.3';
+import {decode,PROTOCOL} from './pair-core.js?v=0.5.3';
+import {retargetElbow} from './arm-rig-core.js?v=0.5.3';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -342,7 +342,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.5.2',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.5.3',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -389,7 +389,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.5.2',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.5.3',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -613,12 +613,13 @@ function boot(){
   const facing=player.yaw,dir=V(Math.sin(facing)*-forward+Math.cos(facing)*side,0,-Math.cos(facing)*forward-Math.sin(facing)*side);
   if(dir.lengthSq()>0)dir.normalize().multiplyScalar(3.2);
   // Leg movement is independent of looking, gripping or hand visibility.
+  let legSpeed=0;
   if(activeCamera&&$('gestureMove').checked){
-   const speed=legWalkSpeed(walk,now);
+   const speed=legSpeed=legWalkSpeed(walk,now);
    if(speed>0)dir.add(V(-Math.sin(facing)*speed,0,-Math.cos(facing)*speed));
   }
   dir.clampLength(0,activeCamera?5.6:3.2);
-  player.vel.lerp(dir,1-Math.exp(-dt*(activeCamera?(dir.lengthSq()===0?25:15):9)));
+  player.vel.lerp(dir,1-Math.exp(-dt*(activeCamera?(dir.lengthSq()===0?38:legSpeed>0?55:15):9)));
   const nx=clamp(player.pos.x+player.vel.x*dt,-14.55,14.55),nz=clamp(player.pos.z+player.vel.z*dt,-14.55,14.55);
   if(canMove(nx,player.pos.z))player.pos.x=nx;else player.vel.x=0;
   if(canMove(player.pos.x,nz))player.pos.z=nz;else player.vel.z=0;

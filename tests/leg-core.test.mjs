@@ -27,10 +27,10 @@ test('hands and arms never create walking',()=>{
  for(let t=350;t<1500;t+=50)update(s,body({arm:Math.sin(t/50)*.27}),t);
  assert.equal(s.count,0);assert.equal(legWalkSpeed(s,1499),0);
 });
-test('one lift needs two samples, held leg does not sustain movement',()=>{
+test('marginal lift needs two samples, held leg does not sustain movement',()=>{
  const s=calibrated();
- assert.equal(update(s,body({left:.054}),350),false);
- assert.equal(update(s,body({left:.065}),400),true);assert.equal(s.count,1);
+ assert.equal(update(s,body({left:.026}),350),false);
+ assert.equal(update(s,body({left:.029}),400),true);assert.equal(s.count,1);
  assert.ok(legWalkSpeed(s,410)>0);
  for(let t=450;t<1400;t+=50)update(s,body({left:.065}),t);
  assert.equal(s.count,1);assert.equal(legWalkSpeed(s,1400),0);
@@ -75,4 +75,23 @@ test('feet and ankles outside capture do not prevent walking',()=>{
  assert.equal(s.ready,true);assert.equal(visibleLegJoints(cropped()),4);
  update(s,cropped(.05),350);update(s,cropped(.06),400);update(s,cropped(),450);update(s,cropped(0,.05),500);update(s,cropped(0,.06),550);
  assert.equal(s.count,2);
+});
+
+test('clear knee onset starts on the first high-confidence frame',()=>{
+ const s=calibrated();
+ assert.equal(update(s,body({left:.06}),325),true);assert.ok(legWalkSpeed(s,325)>0);
+ assert.equal(update(s,body({left:.06}),350),false);
+});
+test('small distant subject still calibrates and walks with hips and knees alone',()=>{
+ const s=createLegWalk();
+ for(let t=0;t<=300;t+=50)update(s,body({scale:.22}),t);
+ assert.equal(s.ready,true);
+ assert.equal(update(s,body({scale:.22,left:.06}),325),true);
+ assert.equal(s.count,1);
+});
+test('one marginal or low-confidence observation never moves alone',()=>{
+ const s=calibrated(),p=body({left:.06});
+ for(const i of [23,24,25,26])p[i].visibility=.55;
+ assert.equal(update(s,p,325),false);assert.equal(legWalkSpeed(s,325),0);
+ update(s,body(),350);assert.equal(s.count,0);
 });

@@ -1,4 +1,4 @@
-import {PROTOCOL,roomId,normalizeCode,roomCode} from './pair-core.js?v=0.5.2';
+import {PROTOCOL,roomId,normalizeCode,roomCode} from './pair-core.js?v=0.5.3';
 let library;
 function loadPeer(){
  if(window.Peer)return Promise.resolve(window.Peer);
@@ -48,5 +48,5 @@ export function openLink({host=false,code=host?roomCode():'',onState=()=>{},onDa
    });
   }catch(e){fail(e.message||'Unable to connect.');}
  }
- return {code,start,close,get connected(){return connected;},send(m){if(!connected||!conn?.open)return false;try{if((conn.dataChannel?.bufferedAmount||0)>64000)return false;conn.send(m);return true;}catch{return false;}}};
+ return {code,start,close,get connected(){return connected;},send(m){if(!connected||!conn?.open)return false;try{if(['hand','pose'].includes(m?.t)&&(conn.dataChannel?.bufferedAmount||0)>12000)return false;conn.send(m);return true;}catch{return false;}}};
 }

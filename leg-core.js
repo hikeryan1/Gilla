@@ -10,13 +10,13 @@ export function legSample(points,aspect=4/3){
  // The longer thigh provides scale without needing feet or ankles.
  const lens=h.map((p,i)=>d(p,k[i]));
  const scale=Math.max(...lens,d(h[0],h[1])*.85);
- if(scale<.055||scale>1.2||Math.min(...lens)<scale*.12)return null;
+ if(scale<.025||scale>1.2||Math.min(...lens)<scale*.12)return null;
  const knee=h.map((p,i)=>(k[i].y-p.y)/scale);
  if(knee.some(v=>v<-.10)||Math.max(...knee)<.37)return null;
- return {knee,kDiff:knee[1]-knee[0],scale};
+ return {knee,kDiff:knee[1]-knee[0],scale,confidence:Math.min(...LEG_IDS.map(i=>Math.min(points[i].visibility??0,points[i].presence??1)))};
 }
 export function createLegWalk(){
- return {count:0,lastStamp:-Infinity,lastSeen:-Infinity,visible:0,ready:false,base:null,neutralSince:null,neutralSamples:0,candidate:null,candidateTime:0,candidateSamples:0,lastSide:null,lastStep:-Infinity,pulseUntil:-Infinity,latched:null,phase:'framing',valid:false};
+ return {count:0,lastStamp:-Infinity,lastSeen:-Infinity,visible:0,ready:false,base:null,neutralSince:null,neutralSamples:0,candidate:null,candidateTime:0,candidateSamples:0,lastSide:null,lastStep:-Infinity,pulseUntil:-Infinity,latched:null,phase:'framing',valid:false,previous:null,noise:0};
 }
 export function resetLegWalk(s){
  const count=s.count;Object.assign(s,createLegWalk());s.count=count;return s;
@@ -29,6 +29,8 @@ export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
  if(now-s.lastSeen>450&&Number.isFinite(s.lastSeen))resetLegWalk(s);
  const visible=visibleLegJoints(points),p=legSample(points,aspect);
  if(!p){lose(s,visible,stamp);return false;}
+ const prior=s.previous;
+ s.previous={kDiff:p.kDiff,knee:[...p.knee],stamp};
  s.visible=visible;s.valid=true;s.lastStamp=stamp;s.lastSeen=now;
  // Begin with a balanced, nearly still stance. A held raised foot should
  // not become the neutral calibration. Smooth only while balanced.
@@ -49,9 +51,11 @@ export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
  const kneeLift=s.base.knee[side]-p.knee[side];
  // A knee must rise relative to its own hip and the opposite knee.
  // Equal motion, body bobbing, and hands cannot trigger a step.
- const raised=Math.abs(k)>=.078&&kneeLift>=.055;
- const balanced=Math.abs(k)<.035;
+ const threshold=Math.max(.054,s.noise*3.2);
+ const raised=Math.abs(k)>=threshold&&kneeLift>=Math.max(.038,s.noise*2);
+ const balanced=Math.abs(k)<.030;
  if(balanced){
+  if(prior)s.noise=clamp(s.noise*.85+Math.abs(p.kDiff-prior.kDiff)*.15,0,.045);
   s.latched=null;s.candidate=null;s.candidateSamples=0;s.phase='ready';
   // Slow neutral correction avoids learning a sustained lift.
   if(now-s.lastStep>700){
@@ -63,12 +67,16 @@ export function updateLegWalk(s,points,stamp,now=stamp,aspect=4/3){
  if(!raised||s.latched===side){
   s.candidate=null;s.candidateSamples=0;s.phase='ready';return false;
  }
- // Confirm consecutive fresh observations. Once accepted, a foot held up
- // cannot keep moving; repeated lifts on one side do not become continuous gait.
- if(s.candidate!==side){s.candidate=side;s.candidateTime=stamp;s.candidateSamples=1;s.phase='step';return false;}
- s.candidateSamples++;
- if(s.candidateSamples<2||stamp-s.candidateTime<28)return false;
- if(now-s.lastStep<145||s.lastSide===side&&now-s.lastStep<950){s.latched=side;s.candidate=null;return false;}
+ // A clear, high-confidence lift with a fresh onset starts immediately.
+ // Smaller/uncertain changes must be confirmed by the next camera frame.
+ const delta=prior?p.kDiff-prior.kDiff:0,dt=prior?stamp-prior.stamp:Infinity;
+ const strong=p.confidence>=.68&&dt>=12&&dt<=155&&Math.abs(k)>=Math.max(.115,threshold*1.5)&&kneeLift>=.075&&Math.sign(delta)===Math.sign(k)&&Math.abs(delta)>=Math.max(.045,s.noise*3);
+ if(!strong){
+  if(s.candidate!==side){s.candidate=side;s.candidateTime=stamp;s.candidateSamples=1;s.phase='step';return false;}
+  s.candidateSamples++;
+  if(s.candidateSamples<2||stamp-s.candidateTime<12)return false;
+ }
+ if(now-s.lastStep<120||s.lastSide===side&&now-s.lastStep<950){s.latched=side;s.candidate=null;return false;}
  s.lastSide=side;s.lastStep=now;s.latched=side;s.candidate=null;s.candidateSamples=0;s.count++;
  // A bounded pulse carries movement through the brief transition between
  // feet. Stopping, stale pose or missing legs immediately end locomotion.
