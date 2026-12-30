@@ -18,3 +18,12 @@ export function updateFloorAnchor(old,shoulder,desired,floorY,plant,maxReach=.72
 export function floorStanceWeight(previous,wanted,dt){
  return clamp(previous+(Number(wanted)-previous)*(1-Math.exp(-clamp(dt,0,.075)*(wanted?21:9))),0,1);
 }
+
+// A stroke owns exactly one ground anchor. Exceeding anatomical reach
+// releases it until the next independently detected stroke.
+export function updateStrokePlant(s,id,shoulder,desired,floorY,active,maxReach){
+ if(!active){s.anchor=null;return null;}
+ if(s.id!==id){s.id=id;s.anchor=floorWristTarget(shoulder,desired,floorY,maxReach);}
+ if(s.anchor&&Math.hypot(s.anchor.x-shoulder.x,s.anchor.y-shoulder.y,s.anchor.z-shoulder.z)>maxReach+.002)s.anchor=null;
+ return s.anchor;
+}

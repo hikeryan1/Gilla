@@ -13,9 +13,11 @@ function classify(points,aspect,metric,latched){
  return index.ratio>(latched?.78:.86)&&index.reach>(latched?.56:.67)&&rest.filter(f=>f.ratio<(latched?.84:.77)||f.reach<.56||f.tip<f.mid*.96).length===3;
 }
 export function indexPose(image,world,aspect=4/3,latched=false){
- return classify(world,1,true,latched)??classify(image,aspect,false,latched)??false;
+ // When a distant hand is foreshortened, either observation may carry the
+ // clearer finger silhouette. Temporal confirmation below rejects one-frame noise.
+ return classify(world,1,true,latched)===true||classify(image,aspect,false,latched)===true;
 }
-export function createIndexSteer(){return {owner:null,candidate:null,start:null,anchor:null,scale:.4,lastStamp:-Infinity,received:-Infinity,yaw:0,pitch:0,dx:0,dy:0};}
+export function createIndexSteer(){return {owner:null,candidate:null,start:null,anchor:null,scale:.4,lastStamp:-Infinity,received:-Infinity,yaw:0,pitch:0,dx:0,dy:0,missingAt:-Infinity,releaseAt:-Infinity};}
 export function resetIndexSteer(s){Object.assign(s,createIndexSteer());}
 const usable=p=>p?.pointing&&!p.held&&Number.isFinite(p.x+p.y);
 export function updateIndexSteer(s,pair,stamp,now=stamp,gain=1){
@@ -23,29 +25,43 @@ export function updateIndexSteer(s,pair,stamp,now=stamp,gain=1){
  if(now-stamp>300){resetIndexSteer(s);return false;}
  const ids=[0,1].filter(i=>usable(pair?.[i]));
  if(s.owner!==null){
-  if(ids.length!==1||ids[0]!==s.owner||now-s.received>280){resetIndexSteer(s);s.lastStamp=stamp;return false;}
-  const p=pair[s.owner],scale=clamp(p.scale||s.scale,.07,.75);
-  // Anchor accumulates tiny changes until they exceed a small dead zone;
-  // no motion is produced by holding the finger still.
+  const p=pair?.[s.owner];
+  if(p?.held||now-s.received>330){resetIndexSteer(s);s.lastStamp=stamp;return false;}
+  if(!usable(p)){
+   // Preserve the owner through a brief missed/folded-finger frame. Do not
+   // apply motion from a missing landmark or rebase to the other hand.
+   if(!Number.isFinite(s.missingAt))s.missingAt=now;
+   s.lastStamp=stamp;s.yaw=s.pitch=s.dx=s.dy=0;
+   if(now-s.missingAt>115){resetIndexSteer(s);s.lastStamp=stamp;}
+   return false;
+  }
+  const scale=clamp(p.scale||s.scale,.055,.90);
+  if(Number.isFinite(s.missingAt)){
+   s.anchor={x:p.x,y:p.y};s.missingAt=-Infinity;
+   s.lastStamp=stamp;s.received=now;return true;
+  }
+  // Relative swipe: tolerate quick movement without allowing stationary
+  // fingers to spin. A second hand does not steal an established clutch.
   const dx=(p.x-s.anchor.x)/scale,dy=(p.y-s.anchor.y)/scale;
-  const gx=clamp(gain,.25,2.2)*5.8;
-  const x=dead(dx,.012),y=dead(dy,.017);
-  if(x){s.yaw=clamp(s.yaw+clamp(x*gx,-1.15,1.15),-1.5,1.5);s.anchor.x=p.x-Math.sign(dx)*scale*.006;}
-  if(y){s.pitch=clamp(s.pitch-clamp(y*gx*.43,-.48,.48),-.65,.65);s.anchor.y=p.y-Math.sign(dy)*scale*.009;}
+  if(Math.abs(dx)>1.8||Math.abs(dy)>1.8){s.anchor={x:p.x,y:p.y};s.lastStamp=stamp;s.received=now;return true;}
+  const gx=clamp(gain,.25,2.2)*7.1;
+  const x=dead(dx,.009),y=dead(dy,.014);
+  if(x){s.yaw=clamp(s.yaw+clamp(x*gx,-1.8,1.8),-2.7,2.7);s.anchor.x=p.x-Math.sign(dx)*scale*.004;}
+  if(y){s.pitch=clamp(s.pitch-clamp(y*gx*.45,-.65,.65),-.90,.90);s.anchor.y=p.y-Math.sign(dy)*scale*.006;}
   s.dx=clamp(x,-.45,.45);s.dy=clamp(y,-.55,.55);s.lastStamp=stamp;s.received=now;return true;
  }
  s.lastStamp=stamp;s.received=now;
  if(ids.length!==1){s.candidate=null;s.start=null;return false;}
  const i=ids[0],p=pair[i];
- if(s.candidate!==i||!s.start||stamp-s.start.t>250){s.candidate=i;s.start={t:stamp,x:p.x,y:p.y};return false;}
+ if(s.candidate!==i||!s.start||stamp-s.start.t>320){s.candidate=i;s.start={t:stamp,x:p.x,y:p.y};return false;}
  if(stamp-s.start.t<12)return false;
- s.owner=i;s.anchor={x:s.start.x,y:s.start.y};s.scale=clamp(p.scale||.4,.07,.75);s.candidate=null;s.start=null;
+ s.owner=i;s.anchor={x:s.start.x,y:s.start.y};s.scale=clamp(p.scale||.4,.055,.90);s.candidate=null;s.start=null;
  // Count the first intentional swipe too.
  s.lastStamp=-Infinity;return updateIndexSteer(s,pair,stamp,now,gain);
 }
 export function consumeIndexSteer(s,now,dt){
  if(s.owner===null)return {yaw:0,pitch:0};
- if(now-s.received>240){resetIndexSteer(s);return {yaw:0,pitch:0};}
+ if(now-s.received>300){resetIndexSteer(s);return {yaw:0,pitch:0};}
  const f=1-Math.exp(-clamp(dt,0,.05)*48),yaw=s.yaw*f,pitch=s.pitch*f;
  s.yaw-=yaw;s.pitch-=pitch;s.dx*=1-f;s.dy*=1-f;
  if(Math.abs(s.yaw)<.00015)s.yaw=0;if(Math.abs(s.pitch)<.00015)s.pitch=0;
