@@ -1,7 +1,7 @@
-import {measuredArmTriangle} from './arm-rig-core.js?v=0.6.1';
+import {measuredArmTriangle} from './arm-rig-core.js?v=0.6.2';
 // Body landmarks use MediaPipe's anatomical indices, not screen order.
 // The front-camera image is NOT mirrored until display/retargeting.
-import {clamp,damp,deadzone} from './tracking-core.js?v=0.6.1';
+import {clamp,damp,deadzone} from './tracking-core.js?v=0.6.2';
 export const BODY_CONNECTIONS=[[0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],[12,14],[14,16],[16,18],[16,20],[16,22],[18,20],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[29,31],[27,31],[24,26],[26,28],[28,30],[30,32],[28,32]];
 export const ARM_IDS=[[11,13,15],[12,14,16]];
 export const confidence=p=>p&&Number.isFinite(p.x+p.y+p.z)?Math.min(p.visibility??1,p.presence??1):0;

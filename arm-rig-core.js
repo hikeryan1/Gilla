@@ -88,3 +88,21 @@ export function fitVisibleArm(rig,aspect=4/3,fov=90){
  }
  return best;
 }
+
+// The detailed hand wrist is authoritative. Solve the elbow using the
+// observed upper arm's bend plane, maintaining both anatomical bone lengths.
+export function wristDrivenArm(shoulder,target,dirs,upperLength=.58,lowerLength=.54){
+ if(!good(shoulder)||!good(target))return null;
+ let chord=sub(target,shoulder);
+ if(len(chord)<.001)chord=V(0,-.1,-.01);
+ const axis=unit(chord),max=upperLength+lowerLength;
+ const d=dirs?.straight&&len(chord)>max*.63?max-.0001:clamp(len(chord),Math.abs(upperLength-lowerLength)+.005,max-.001);
+ const wrist=add(shoulder,mul(axis,d)),a=(upperLength**2-lowerLength**2+d*d)/(2*d);
+ let bend=dirs?.upper?sub(dirs.upper,mul(axis,dot(dirs.upper,axis))):V(0,0,0);
+ if(len(bend)<.025){
+  const hint=V(shoulder.x<0?-.25:.25,-1,.15);bend=sub(hint,mul(axis,dot(hint,axis)));
+  if(len(bend)<.01)bend=cross(axis,V(0,0,1));
+ }
+ const elbow=add(add(shoulder,mul(axis,a)),mul(unit(bend),Math.sqrt(Math.max(0,upperLength**2-a*a))));
+ return {shoulder,elbow,wrist};
+}

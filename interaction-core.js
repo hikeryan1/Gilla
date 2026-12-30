@@ -39,3 +39,29 @@ export function metricGrip(world,was=false){
  }
  return folded>=3;
 }
+
+// Store raw tracked wrist samples, not rendered arms or avatar locomotion.
+// The final opening frame may be still; select a recent coherent reach.
+export function recordThrowMotion(samples,point,stamp){
+ if(!Number.isFinite(stamp)||!Number.isFinite(point.x+point.y+point.z)||stamp<=(samples.at(-1)?.stamp??-Infinity))return;
+ samples.push({...point,stamp});
+ while(samples.length>1&&stamp-samples[0].stamp>275)samples.shift();
+}
+export function measuredThrowVelocity(samples,now){
+ const last=samples.at(-1),zero={x:0,y:0,z:0};
+ if(!last||now-last.stamp>230)return zero;
+ let best=null;
+ for(let j=samples.length-1;j>0;j--){
+  const b=samples[j];if(last.stamp-b.stamp>145)break;
+  for(let i=j-1;i>=0;i--){
+   const a=samples[i],ms=b.stamp-a.stamp;if(ms>180)break;if(ms<45)continue;
+   const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,speed=Math.hypot(x,y,z)/(ms/1000);
+   if(Math.hypot(x,y,z)<.065||speed<.38)continue;
+   const score=speed*(1-(last.stamp-b.stamp)/300)*(z<-.05?1.15:1);
+   if(!best||score>best.score)best={x:x/(ms/1000),y:y/(ms/1000),z:z/(ms/1000),speed,score};
+  }
+ }
+ if(!best)return zero;
+ const gain=Math.min(2.25,9/best.speed);
+ return {x:best.x*gain,y:best.y*gain,z:best.z*gain};
+}

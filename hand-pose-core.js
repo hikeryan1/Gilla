@@ -1,7 +1,7 @@
 // Fused local hand retargeting. Screen coordinates preserve the measured
 // silhouette, metric landmarks supply depth, and calibrated segment lengths
 // limit implausible stretching. No pose or camera data leaves the browser.
-import {clamp,damp,palmSize,metricHandPoints,visibleHandPoint} from './tracking-core.js?v=0.6.1';
+import {clamp,damp,palmSize,metricHandPoints,visibleHandPoint} from './tracking-core.js?v=0.6.2';
 const PARENTS=[-1,0,1,2,3,0,5,6,7,0,9,10,11,0,13,14,15,0,17,18,19];
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const valid=p=>p&&Number.isFinite(p.x+p.y+p.z);
@@ -90,7 +90,7 @@ export function sampleHandPose(state,now,predict=true){
  return state.points.map((p,i)=>add(p,limit(sub(state.velocity?.[i]||zero(),zero(),seconds),.018)));
 }
 export function createWristDepth(){return {anchor:null,space:null,z:null,stamp:-Infinity};}
-export function wristDepth(state,correctedSize,torsoSpan,poseZ,fallbackZ,stamp,sensitivity=1,steady=false){
+export function wristDepth(state,correctedSize,torsoSpan,poseZ,fallbackZ,stamp,sensitivity=1,steady=false,poseWeight=.66){
  const useTorso=Number.isFinite(torsoSpan)&&torsoSpan>.06,space=useTorso?'torso':'image';
  const scale=correctedSize/(useTorso?torsoSpan:1),pose=Number.isFinite(poseZ)?clamp(poseZ,-2.7,-.53):null;
  if(!Number.isFinite(scale)||scale<=0)return clamp(pose??fallbackZ,-2.7,-.53);
@@ -100,7 +100,7 @@ export function wristDepth(state,correctedSize,torsoSpan,poseZ,fallbackZ,stamp,s
  }
  const relative=Math.log(clamp(scale/state.anchor.scale,.35,2.8));
  const inferred=state.anchor.z-relative*1.28*sensitivity;
- const target=clamp(pose===null?inferred:pose*.66+inferred*.34,-2.7,-.53);
+ const target=clamp(pose===null?inferred:pose*clamp(poseWeight,.15,.85)+inferred*(1-clamp(poseWeight,.15,.85)),-2.7,-.53);
  // Calibration adapts only to tiny drift, not an intentional reach.
  if(steady&&pose!==null&&Math.abs(relative)<.075&&Math.abs(pose-state.anchor.z)<.12){
   state.anchor.scale=damp(state.anchor.scale,scale,dt,.42);

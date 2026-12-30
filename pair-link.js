@@ -1,4 +1,4 @@
-import {PROTOCOL,roomId,normalizeCode,roomCode} from './pair-core.js?v=0.6.1';
+import {PROTOCOL,roomId,normalizeCode,roomCode} from './pair-core.js?v=0.6.2';
 let library;
 function loadPeer(){
  if(window.Peer)return Promise.resolve(window.Peer);
@@ -54,5 +54,5 @@ export function openLink({host=false,code=host?roomCode():'',onState=()=>{},onDa
    });
   }catch(e){fail(e.message||'Unable to connect.');}
  }
- return {code,start,close,approve(){if(!host||closed||!opened||connected||!conn?.open)return false;try{conn.send({v:PROTOCOL,t:'approved'});clear();connected=true;notify('connected','Phone connected');return true;}catch{fail('Approval failed. Pair again.');return false;}},get connected(){return connected;},send(m){if(!connected||!conn?.open)return false;try{if(['hand','pose'].includes(m?.t)&&(conn.dataChannel?.bufferedAmount||0)>12000)return false;conn.send(m);return true;}catch{return false;}}};
+ return {code,start,close,approve(){if(!host||closed||!opened||connected||!conn?.open)return false;try{conn.send({v:PROTOCOL,t:'approved'});clear();connected=true;notify('connected','Phone connected');return true;}catch{fail('Approval failed. Pair again.');return false;}},get connected(){return connected;},send(m){if(!connected||!conn?.open)return false;try{if(['hand','pose'].includes(m?.t)&&(conn.dataChannel?.bufferedAmount||0)>4800)return false;conn.send(m);return true;}catch{return false;}}};
 }
