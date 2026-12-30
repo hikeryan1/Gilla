@@ -90,7 +90,7 @@ export function smoothArmWrist(s,shoulder,target,dt,immediate=false){
 // Preserve a projected previous bend direction when the measured arm is
 // nearly straight or views are ambiguous. A new pole rotates smoothly
 // around the wrist axis, even when the observed direction is opposite.
-export function solveStableArm(s,shoulder,actualWrist,upperHint,dt,side=1){
+export function solveStableArm(s,shoulder,actualWrist,upperHint,dt,side=1,poleRate=9){
  const U=s.lengths.upper,L=s.lengths.lower;
  let chord=sub(actualWrist,shoulder);if(len(chord)<.001)chord=v(0,-1,0);
  const axis=unit(chord),d=clamp(len(sub(actualWrist,shoulder)),Math.abs(U-L)+.009,U+L-.001);
@@ -104,7 +104,7 @@ export function solveStableArm(s,shoulder,actualWrist,upperHint,dt,side=1){
  if(len(wanted)>.055&&height>.035){
   wanted=unit(wanted);
   const angle=Math.atan2(dot(axis,cross(prior,wanted)),clamp(dot(prior,wanted),-1,1));
-  const limited=clamp(angle,-dt*9,dt*9);
+  const limited=clamp(angle,-dt*poleRate,dt*poleRate);
   prior=unit(add(mul(prior,Math.cos(limited)),cross(axis,prior),Math.sin(limited)));
  }
  s.pole=prior;s.axis=axis;

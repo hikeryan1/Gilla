@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.8.1)
+# Yellow Room — Motion Lab (prototype 0.8.2)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -94,3 +94,6 @@ Version 0.8.0: optional tablet motion look uses local device orientation events 
 
 
 Version 0.8.1: walk-only gameplay. Removed jump gestures, touch/keyboard jump, bounded hops, wall launches and climbing from the active game. The walk controller prioritizes short measured backward motion with either or both hands, accepts relaxed lower-than-shoulder strokes, accelerates and brakes at render-frame speed, and discards stale travel. The avatar walks at fixed floor elevation and the camera no longer changes height with locomotion. The walking animation uses actual horizontal distance, while the phone's arm tracking and tablet motion look are preserved. Optional virtual palm planting defaults off so tracked arms stay closer to observed movement.
+
+
+Version 0.8.2: spatial wrist fusion. Raw timestamped body observations estimate shoulder scale, calibrated arm length and elbow direction. Detailed wrist rays are reprojected at an estimated depth based on camera-relative body pose and orientation-corrected palm size; stale body depth yields to new hand evidence. The resulting shoulder-relative wrist drives the fixed-length arm solver directly, independent of walking and device look. Per-bone finger lengths remain calibrated through palm rotation and temporary missing metric landmarks. Raw anatomical wrist matching supports more distant and crossed hands; ambiguous overlap holds the last reliable identity and falls back to body wrists. Throw sampling uses the same spatial wrist when available. Single-camera depth is still an estimate (the tracker does not have true range sensing or camera intrinsics); physical iPhone/iPad testing is necessary.

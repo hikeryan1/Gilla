@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Gilla — Motion Sandbox</title>
-<link rel="stylesheet" href="./style.css?v=0.8.1"/>
+<link rel="stylesheet" href="./style.css?v=0.8.2"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">GILLA · V0.8.1</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: relaxed palm pushes</span><label id="travelControl" class="travel-control" hidden>Travel <output id="travelValue" for="strideScale">1.8×</output><input id="strideScale" aria-label="Travel distance" type="range" min="0.2" max="4" step="0.1" value="1.8"></label><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">GILLA · V0.8.2</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: relaxed palm pushes</span><label id="travelControl" class="travel-control" hidden>Travel <output id="travelValue" for="strideScale">1.8×</output><input id="strideScale" aria-label="Travel distance" type="range" min="0.2" max="4" step="0.1" value="1.8"></label><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="deviceLookBtn" aria-pressed="false" title="Turn or tilt your tablet to look">Device look</button><button id="recenterLookBtn" hidden>Recenter view</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -29,16 +29,16 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.8.1</div>
+  <div class="eyebrow">PROTOTYPE 0.8.2</div>
   <h1>Gilla.</h1>
   <p>Explore an eerie yellow room with motion-controlled hands and palm-stroke movement.</p>
-  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep your shoulders, elbows and hands visible. Stay in one place and keep the screen in sight. Use small, comfortable movements.</small></div></div>
+  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep both shoulders, elbows and hands visible for depth calibration. Stay in one place, keep the screen in sight, and use small comfortable movements.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for a virtual object, close your hand to grab and open to release. Both hands can hold the same object; pass it by opening one hand.</small></div></div>
   <div class="instruction"><span>03</span><div><b>Move and look</b><small>Tap Device look to turn the camera by gently rotating or tilting your tablet, or use one index finger to steer. Use one or both open palms facing the floor in small backward strokes.</small></div></div>
   <button id="startPair" class="primary">Connect iPhone tracker</button>
   <button id="startCamera" class="secondary">Start with camera</button>
   <button id="startKeyboard" class="secondary">Continue without camera</button>
-  <p class="privacy">Camera video is processed locally on the camera device. Phone pairing sends only motion landmarks, not images or audio. Body pose and detailed hand AI run on-device, using background workers when supported. Camera is optional; keep clear space around you and use touch controls whenever needed.</p>
+  <p class="privacy">Hand depth is estimated from the camera image and body landmarks. Camera video is processed locally on the camera device. Phone pairing sends only motion landmarks, not images or audio. Body pose and detailed hand AI run on-device, using background workers when supported. Camera is optional; keep clear space around you and use touch controls whenever needed.</p>
   <div id="loadingError" role="alert"></div>
  </div>
 </section>
@@ -75,6 +75,6 @@
  </div>
 </section>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
-<script type="module" src="./game.js?v=0.8.1"></script>
+<script type="module" src="./game.js?v=0.8.2"></script>
 </body>
 </html>
