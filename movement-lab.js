@@ -2,7 +2,7 @@
 import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.8.3';
 import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.8.3';
 import {horizontalPalm} from './row-drive-core.js?v=0.8.3';
-import {createHop,resetHop,stopHop,hopSample,updateHop,stepHop,hopLabel,manualHop} from './hop-core.js?v=0.8.5';
+import {createHop,resetHop,stopHop,hopSample,updateHop,stepHop,hopLabel,manualHop} from './hop-core.js?v=0.8.6';
 import {motionFrame,motionHandSample,motionPoseSamples} from './motion-input-core.js?v=0.8.3';
 import {drivePalmOpen} from './arm-drive-core.js?v=0.8.3';
 import {createSpatialBody,updateSpatialBody,createSpatialHand,observeSpatialHand,sampleSpatialHand,poseSpatialReach,resetSpatialHand,matchSpatialHands} from './spatial-hand-core.js?v=0.8.3';
@@ -677,10 +677,10 @@ function boot(){
  renderer.domElement.addEventListener('pointerdown',e=>{if(!started||overlayOpen()||deviceLookActive(deviceLook))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId);});
  renderer.domElement.addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;player.yaw-=(e.clientX-drag.x)*.005;player.pitch=clamp(player.pitch-(e.clientY-drag.y)*.005,-1.53,1.30);drag.x=e.clientX;drag.y=e.clientY;});
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(ev,()=>{drag=null;});
- addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
+ addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();resetWalking();});
  document.querySelectorAll('[data-key]').forEach(b=>{const key=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key);});for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>keys.delete(key));});
  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderBudget=createRenderBudget(innerWidth,innerHeight,devicePixelRatio);renderer.setPixelRatio(renderBudget.scale);renderer.setSize(innerWidth,innerHeight);});
- document.addEventListener('visibilitychange',()=>{reanchorDeviceLook();if(document.hidden&&remote)cancelPair();});
+ document.addEventListener('visibilitychange',()=>{reanchorDeviceLook();if(document.hidden){keys.clear();resetWalking();if(remote)cancelPair();}});
  addEventListener('pagehide',()=>{stopDeviceLook('');pairLink?.close();activeCamera=false;closeHandWorker();closePose();resetIndexSteer(joystick);if(stream)stream.getTracks().forEach(t=>t.stop());});
  function updatePlayer(dt,now){
   if(!started||overlayOpen()){if(deviceLook.enabled)recenterDeviceLook(deviceLook,player);player.vel.set(0,0,0);resetHop(walk);player.pos.y=0;bodyWalking=false;return;}

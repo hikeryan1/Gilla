@@ -1,7 +1,7 @@
 // Original motion lab: an open-air palm stroke propels a short virtual arc.
 // Hand recognition does not depend on arm height or rendered hand contact.
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const hand=()=>({samples:{hand:null,pose:null},source:null,space:null,last:null,drive:0,peak:0,fired:false,quiet:0,recovery:0,arrival:-Infinity});
+const hand=()=>({samples:{hand:null,pose:null},source:null,space:null,last:null,drive:0,peak:0,fired:false,quiet:0,recovery:0,noise:.004,anchor:null,steps:0,boostSteps:0,lastBoost:null,arrival:-Infinity});
 export function createHop(){return {hands:[hand(),hand()],stamps:{hand:-Infinity,pose:-Infinity},count:0,height:0,vy:0,vx:0,vz:0,speed:0,active:false,launchTime:-Infinity,launchPower:0,launchHands:0,strokePower:[0,0,0],lastPush:-Infinity,lastObservation:-Infinity,pending:null,events:[]};}
 export function resetHop(s){const count=s.count;Object.assign(s,createHop(),{count});}
 export function stopHop(s){resetHop(s);}
@@ -9,10 +9,30 @@ export function stopHop(s){resetHop(s);}
 export function hopSample(p,spatial=null){
  if(!p||!Number.isFinite(p.x+p.height+p.depth))return null;
  const d=spatial?.delta;
- return d&&Number.isFinite(d.x+d.y+d.z)?{...d,space:'spatial',blocked:p.blocked,open:p.open,quality:spatial.quality}:{x:p.x*.70,y:p.height*.66,z:p.depth*.82,space:p.space||'image',blocked:p.blocked,open:p.open,quality:p.calibrated?'camera':'estimated'};
+ // Independent image-space wrist and apparent palm size help reject
+ // depth corrections that move a virtual wrist but not the observed hand.
+ const ref={x:p.x*.70,y:p.height*.66,z:p.depth*.82,poseZ:p.poseDepth,poseStamp:p.poseStamp};
+ return d&&Number.isFinite(d.x+d.y+d.z)?{...d,ref,space:'spatial',blocked:p.blocked,open:p.open,quality:spatial.quality}:{...ref,ref,space:p.space||'image',blocked:p.blocked,open:p.open,quality:p.calibrated?'camera':'estimated'};
 }
 const fresh=(p,now,ms)=>p&&now-p.arrival<=ms&&now-p.stamp<=300;
-function clearStroke(h){h.drive=0;h.peak=0;h.fired=false;h.quiet=0;h.recovery=0;}
+function clearStroke(h){h.drive=0;h.peak=0;h.fired=false;h.quiet=0;h.recovery=0;h.anchor=null;h.steps=0;h.boostSteps=0;h.lastBoost=null;}
+function confidence(p){return p.quality==='fused'?0:p.quality==='estimated'||p.quality==='palm-depth'?2:1;}
+function evidence(a,b){
+ const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z;
+ const down=Math.max(0,-y)*.85,back=Math.max(0,z),advance=Math.hypot(back,down);
+ const reverse=Math.hypot(Math.max(0,-z),Math.max(0,y));
+ return {advance,reverse,side:Math.abs(x)};
+}
+function corroborated(a,b){
+ if(!a?.ref||!b?.ref)return true; // pure core clients may provide calibrated points only
+ const real=evidence(a.ref,b.ref),virtual=evidence(a,b);
+ // A rendered/estimated depth jump with no corresponding change in the
+ // raw camera evidence is not a push. A fresh body-depth change can
+ // corroborate a straight rearward stroke without a large 2D displacement.
+ const pose=Number.isFinite(a.ref.poseZ+b.ref.poseZ)&&b.ref.poseStamp>a.ref.poseStamp&&Math.abs(b.stamp-b.ref.poseStamp)<180
+  ?Math.max(0,b.ref.poseZ-a.ref.poseZ):0;
+ return Math.max(real.advance,pose)>=Math.max(.012,Math.min(.032,virtual.advance*.22))&&real.reverse<Math.max(.045,real.advance*1.2,pose);
+}
 export function updateHop(s,source,pair,stamp,now=stamp,opt={}){
  if(!['hand','pose'].includes(source)||!Number.isFinite(stamp)||stamp<=s.stamps[source]||now-stamp>300)return;
  s.stamps[source]=stamp;
@@ -21,34 +41,58 @@ export function updateHop(s,source,pair,stamp,now=stamp,opt={}){
   const h=s.hands[i],raw=pair?.[i];
   h.samples[source]=raw&&Number.isFinite(raw.x+raw.y+raw.z)?{...raw,stamp,arrival:now,source}:null;
   const p=fresh(h.samples.hand,now,128)?h.samples.hand:fresh(h.samples.pose,now,180)?h.samples.pose:null;
-  if(!p||p.blocked||opt.blocked?.[i]||opt.steer===i||opt.candidate===i){clearStroke(h);h.last=null;h.source=null;continue;}
+  if(!p||p.blocked||p.open===false||opt.blocked?.[i]||opt.steer===i||opt.candidate===i){clearStroke(h);h.last=null;h.source=null;continue;}
   h.arrival=p.arrival;s.lastObservation=Math.max(s.lastObservation,p.arrival);
   if(p.source!==h.source||p.space!==h.space){clearStroke(h);h.source=p.source;h.space=p.space;h.last=p;continue;}
   const q=h.last;if(q&&p.stamp<=q.stamp)continue;
   h.last=p;
   const dt=q?(p.stamp-q.stamp)/1000:0;if(dt<.007||dt>.25){clearStroke(h);continue;}
-  const dx=p.x-q.x,dy=p.y-q.y,dz=p.z-q.z,delta=Math.hypot(dx,dy,dz);
-  if(delta>.64){clearStroke(h);continue;}
-  // A horizontal backward or vertical downward push works at any height.
-  // Side-only motions, upward/forward recovery, and tracker jitter do not.
-  const back=Math.max(0,dz),down=Math.max(0,-dy),effort=Math.hypot(back,down*.85);
-  const opposite=Math.hypot(Math.max(0,-dz),Math.max(0,dy));
-  const dead=p.quality==='estimated'?.010:.006;
-  const recovery=opposite>dead&&opposite>effort*1.25;
-  const purposeful=effort>dead&&effort>Math.abs(dx)*.58&&effort>opposite*1.15;
-  if(recovery){h.recovery+=opposite;if(h.recovery>=.017)clearStroke(h);continue;}
-  if(!purposeful){h.quiet+=dt;h.drive=Math.max(0,h.drive-dt*.095);if(h.quiet>.17)clearStroke(h);continue;}
-  h.quiet=0;h.recovery=0;h.drive+=Math.max(0,effort-dead*.65);
-  const speed=Math.min(4,effort/dt);h.peak=Math.max(h.peak,speed);
-  if(!h.fired&&h.drive>=.018&&h.peak>=.16){
-   h.fired=true;s.events.push({hand:i,time:now,power:power(h,opt),boost:false});
-  }else if(h.fired&&effort>.012)s.events.push({hand:i,time:now,power:power(h,opt),boost:true});
+  const delta=Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z);
+  // Re-baseline discontinuous tracker corrections and depth-source changes.
+  if(delta>Math.min(.34,.09+4.3*dt)||p.quality!==q.quality&&delta>.055){clearStroke(h);continue;}
+  const level=confidence(p),dead=[.0045,.007,.010][level],minTravel=Math.max([.035,.048,.065][level],h.noise*3.5);
+  const d=evidence(q,p),effort=d.advance;
+  const recovery=d.reverse>dead&&d.reverse>effort*1.22;
+  const purposeful=effort>dead&&effort>d.side*.58&&effort>d.reverse*1.15;
+  if(recovery){
+   // Any meaningful reversal cancels an unconfirmed candidate. A fired
+   // stroke re-arms only after a genuine return, never from one jitter frame.
+   if(!h.fired){h.noise=h.noise*.84+Math.min(.030,d.reverse)*.16;clearStroke(h);continue;}
+   h.recovery+=d.reverse;h.boostSteps=0;
+   if(h.recovery>=.017)clearStroke(h);
+   continue;
+  }
+  if(!purposeful){
+   h.quiet+=dt;h.boostSteps=0;h.noise=Math.max(.004,h.noise*Math.exp(-dt*.9));
+   if(!h.fired&&h.quiet>.055||h.fired&&h.quiet>.18)clearStroke(h);
+   continue;
+  }
+  if(!h.fired&&(!h.anchor||p.stamp-h.anchor.stamp>220)){
+   clearStroke(h);h.anchor=q;
+  }
+  // A valid stroke needs at least two consistently directed intervals,
+  // enough net displacement, and corroboration from raw camera evidence.
+  h.quiet=0;h.recovery=0;h.steps++;
+  h.drive+=Math.max(0,effort-dead*.45);
+  h.peak=Math.max(h.peak,Math.min(4,effort/dt));
+  const net=evidence(h.anchor??q,p);
+  if(!h.fired&&h.steps>=2&&net.advance>=minTravel&&net.advance>net.reverse*1.35&&net.advance>net.side*.64&&h.peak>=.16&&corroborated(h.anchor,p)){
+   h.fired=true;h.noise=Math.max(.004,h.noise*.85);h.lastBoost=p;h.boostSteps=0;
+   s.events.push({hand:i,time:now,power:power(h,opt),boost:false});
+  }else if(h.fired){
+   // Do not amplify a confirmed hop with a later isolated depth spike.
+   h.boostSteps++;
+   const extra=evidence(h.lastBoost??q,p);
+   if(h.boostSteps>=2&&extra.advance>=minTravel*.70&&extra.advance>extra.reverse*1.3&&corroborated(h.lastBoost??q,p)){
+    s.events.push({hand:i,time:now,power:power(h,opt),boost:true});h.lastBoost=p;h.boostSteps=0;
+   }
+  }
  }
 }
 function power(h,opt){return clamp((h.peak*.29+h.drive*1.8)*clamp(opt.gain??1,.2,4),.12,1.8);}
 // A stroke supplies horizontal impulse. The vertical arc stays shallow
 // even at high velocity; there is no need for large real-world gestures.
-const MAX_SPEED=12.5, GRAVITY=11.2, GROUP_MS=60, CHAIN_MS=350;
+const MAX_SPEED=12.5, GRAVITY=11.2, GROUP_MS=60, CHAIN_MS=240;
 const startSpeed=p=>Math.min(MAX_SPEED,3.3+4.7*p);
 const lift=p=>1.72+.32*p;
 function addForward(s,amount,yaw){
