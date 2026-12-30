@@ -45,3 +45,16 @@ test('single bad face sample is rejected after stable calibration',()=>{
  assert.equal(consumeHeadLook(s,200,.04).yaw,0);
  updateBodyMotion(s,pose(),240,240);assert.equal(consumeHeadLook(s,240,.04).yaw,0);
 });
+test('head steering keeps turning while intentionally deflected and stops on neutral or loss',async()=>{
+ const {consumeHeadSteering}=await import('../body-motion-core.js');
+ const s=createBodyMotion();updateBodyMotion(s,pose(),0,0);
+ let angle=0;for(let i=1;i<30;i++){updateBodyMotion(s,pose(0,0,.025),i*40,i*40);angle+=consumeHeadSteering(s,i*40,.04,1).yaw;}
+ assert.ok(angle>1);
+ for(let i=30;i<55;i++){updateBodyMotion(s,pose(),i*40,i*40);consumeHeadSteering(s,i*40,.04);}
+ assert.equal(consumeHeadSteering(s,2200,.04).yaw,0);
+ assert.equal(consumeHeadSteering(s,2600,.04).yaw,0);
+});
+test('ears can provide yaw even when eye landmarks are lost',async()=>{
+ const {headSignal}=await import('../body-motion-core.js');const a=pose();a[2]=null;a[5]=null;a[7]=p(.42,.15);a[8]=p(.58,.15);a[0]=p(.55,.16);
+ assert.ok(headSignal(a)[0]>.2);
+});

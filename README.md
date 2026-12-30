@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.5.7)
+# Yellow Room — Motion Lab (prototype 0.5.8)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -58,3 +58,5 @@ Version 0.5.5: compact default preview, six-character expiring pairing code and 
 Version 0.5.6: forward depth-based reach correction, overlapping-hand uncertainty hold, recent local-wrist release velocity, head-controlled camera with hand fallback, crouch-height adjustment, ankle-confirmed airborne detection, and a virtual Jump button. Face and both ankles must be visible for head and airborne tracking respectively. Keep the screen visible; the virtual jump button avoids a physical jump.
 
 Version 0.5.7: camera-relative first-person arm rendering with a rigid viewport fit; face-relative head measurement with sample filtering, a neutral dead zone, speed limits and smoother crouch height. Circle steering is opt-in to avoid accidental camera motion.
+
+Version 0.5.8: fixed shoulder anchors with rigid rotation-based visibility correction, deflection head steering, improved partial-face tracking, and a third-person full-body avatar view. Missing joints are not inferred in the avatar when tracking is active.

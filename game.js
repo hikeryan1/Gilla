@@ -1,15 +1,16 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.7';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.7';
-import {createLegWalk,resetLegWalk,updateLegWalk,consumeLegDistance,legWalkLabel} from './leg-core.js?v=0.5.7';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.7';
-import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.7';
-import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.7';
-import {openLink} from './pair-link.js?v=0.5.7';
-import {decode,PROTOCOL} from './pair-core.js?v=0.5.7';
-import {armDirections,articulatedArm,fitVisibleArm} from './arm-rig-core.js?v=0.5.7';
-import {createBodyMotion,resetBodyMotion,updateBodyMotion,consumeBodyJump,crouchAmount,consumeHeadLook} from './body-motion-core.js?v=0.5.7';
-import {handsOverlap,recordMotion,throwVelocity,metricGrip} from './interaction-core.js?v=0.5.7';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.8';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.8';
+import {createLegWalk,resetLegWalk,updateLegWalk,consumeLegDistance,legWalkLabel} from './leg-core.js?v=0.5.8';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.8';
+import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.8';
+import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.8';
+import {openLink} from './pair-link.js?v=0.5.8';
+import {decode,PROTOCOL} from './pair-core.js?v=0.5.8';
+import {armDirections,articulatedArm,fitVisibleArm} from './arm-rig-core.js?v=0.5.8';
+import {createBodyMotion,resetBodyMotion,updateBodyMotion,consumeBodyJump,crouchAmount,consumeHeadSteering} from './body-motion-core.js?v=0.5.8';
+import {handsOverlap,recordMotion,throwVelocity,metricGrip} from './interaction-core.js?v=0.5.8';
+import {fullBodyPoints,torsoLean} from './full-body-core.js?v=0.5.8';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -94,7 +95,7 @@ function boot(){
  const player={pos:V(2.85,0,3.35),vy:0,grounded:true,vel:V(),yaw:0,pitch:-.12};
  let circleDrag=createCircleDrag(),circleSeen=-Infinity,lastCalibrationStatus='';
  const walk=createLegWalk(),bodyMotion=createBodyMotion();let eyeHeight=1.65,jumpRequested=false;
- const avatarQ=new THREE.Quaternion();
+ const avatarQ=new THREE.Quaternion(),avatarOrigin=V(2.85,1.65,3.35);let fullView=false,avatarPose=null;const leanOffset=V();
  const handMat=[mat(0x465b62,.54),mat(0x515b45,.54)], fingerMat=[mat(0x93a9ac,.53),mat(0xafb68d,.53)],armMat=mat(0x30382e,.8);
  const chains=[[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]];
  const segments=chains.flatMap(ch=>ch.slice(1).map((v,i)=>[ch[i],v]));
@@ -112,7 +113,23 @@ function boot(){
   group.add(upperArm,forearm);
   return {side,i,group,palm,dots,bones,upperArm,forearm,joints,cuffs,local:V(side*.48,-.47,-1.05),target:V(side*.48,-.47,-1.05),world:V(),lastWorld:V(),lastLocal:V(),vel:V(),seen:-Infinity,observed:false,closed:false,lastClosed:false,held:null,raw:null,rawWorld:null,posePoints:null,shape:createHandPose(),depth:createWristDepth(),neutral:null,steerPoint:null,elbowLocal:null,shoulderLocal:null,depthFactor:1,reference:0,lastSize:0,previousPoint:null,imageVelocity:{x:0,y:0},previousMeasured:null,sampleTime:-Infinity,measureVel:V(),openSeen:-Infinity,gripState:{value:false,candidate:false,since:0,samples:0},stroke:0,palmQ:new THREE.Quaternion(),valid:false,init:false,motion:[],ambiguous:false};
  }
- const hands=[newHand(-1,0),newHand(1,1)]; const video=$('video'),canvas=$('landmarks'),ctx=canvas.getContext('2d');
+ const hands=[newHand(-1,0),newHand(1,1)];
+ // Full-body view uses the same captured joints, hands and physics objects.
+ const bodyGroup=new THREE.Group();scene.add(bodyGroup);bodyGroup.visible=false;
+ const bodyMat=mat(0x49565a),jointMat=mat(0x8fabae);
+ const bodyPairs=[[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];
+ const bodyBones=bodyPairs.map(()=>{const m=new THREE.Mesh(cylGeo,bodyMat);bodyGroup.add(m);return m;});
+ const bodyDots=[0,11,12,23,24,25,26,27,28,29,30,31,32].map(i=>{const m=new THREE.Mesh(sphereGeo,jointMat);m.scale.setScalar(i===0?.17:.073);bodyGroup.add(m);return [i,m];});
+ function drawFullBody(now){
+  bodyGroup.visible=fullView;
+  if(!fullView)return;
+  const pts=avatarPose&&now-body.time<650?avatarPose:null;
+  const rest={0:V(0,-.04,0),11:V(-.22,-.40,0),12:V(.22,-.40,0),23:V(-.20,-.85,0),24:V(.20,-.85,0),25:V(-.20,-1.24,0),26:V(.20,-1.24,0),27:V(-.20,-1.60,0),28:V(.20,-1.60,0),29:V(-.20,-1.60,.04),30:V(.20,-1.60,.04),31:V(-.20,-1.60,-.13),32:V(.20,-1.60,-.13)};
+  const point=i=>{const p=pts?pts[i]:rest[i];return p?V(p.x,p.y,p.z).applyQuaternion(avatarQ).add(avatarOrigin):null;};
+  bodyPairs.forEach(([a,b],i)=>{const p=point(a),q=point(b),m=bodyBones[i];m.visible=!!(p&&q);if(m.visible)tube(m,p,q,i<4?.11:.075);});
+  bodyDots.forEach(([i,m])=>{const p=point(i);m.visible=!!p;if(p)m.position.copy(p);});
+ }
+ const video=$('video'),canvas=$('landmarks'),ctx=canvas.getContext('2d');
  const keys=new Set();let started=false,activeCamera=false,startingCamera=false,stream=null,handsModel=null,trackingToken=0,mode='keyboard';
  let handIdentity=createHandIdentity(),rangeState=createRangeState(),lastRange=FULL_FRAME,legacyCaptureRegion=FULL_FRAME,wideZoom=false;
  let handWorker=null,workerBusy=false,workerStarted=0,workerSequence=0,slowWorkerFrames=0,trackerName='AI',legacyLoading=false,legacyCaptureTime=0,trackingLatency=0,clapState=createClapState(),clapUntil=0;
@@ -269,7 +286,7 @@ function boot(){
   const calibrationText=remote&&remotePaused?'Waiting for phone motion':calibration==='ready'?'Auto calibrated · motion ready':'Show hands / shoulders';
   const label=$('calibrationStatus');if(label.textContent!==calibrationText)label.textContent=calibrationText;
   label.dataset.state=calibration;lastCalibrationStatus=calibration;
-  const look=$('headLook').checked&&now-bodyMotion.headSeen<420?'Head tracked · stabilized':$('headLook').checked?'Head out of frame · hand look fallback':!$('dragLook').checked?'Manual view':circleDrag.owner!==null&&now-circleDrag.received<300?(circleDrag.owner===0?'Left':'Right')+' circle · DRAGGING':circleDrag.candidate!==null?'Circle detected…':'Circle thumb + index to look';
+  const look=$('headLook').checked&&now-bodyMotion.headSeen<330?'Head steering · '+(Math.abs(bodyMotion.headRate[0])>.07?(bodyMotion.headRate[0]>0?'left':'right'):'neutral'):$('headLook').checked?'Head out of frame · hand look fallback':!$('dragLook').checked?'Manual view':circleDrag.owner!==null&&now-circleDrag.received<300?(circleDrag.owner===0?'Left':'Right')+' circle · DRAGGING':circleDrag.candidate!==null?'Circle detected…':'Circle thumb + index to look';
   $('walkStatus').textContent=!$('gestureMove').checked?'Walk: off':'Walk: '+legWalkLabel(walk,now)+' · legs '+(now-walk.lastStamp<420?walk.visible:0)+'/4';
   $('rangeStatus').textContent=(captureWidth()?captureWidth()+'×'+captureHeight():'Camera')+(remote?' · iPhone data only':(wideZoom?' · widest zoom':' · native view')+(isFullFrame(lastRange)?' · full-frame search':' · distance assist'));
   $('trackingLabel').textContent='Body '+joints+'/33 · Hands '+count+'/2 · '+Math.round(trackingHz)+' Hz · '+Math.round(trackingLatency)+' ms';
@@ -278,6 +295,7 @@ function boot(){
  function updatePose(landmarks,world,stamp,latency){
   if(!activeCamera)return;
   updateBody(body,landmarks,world,stamp,captureAspect());
+  avatarPose=fullBodyPoints(body.points.map((p,i)=>body.observed[i]?p:null),body.world,captureAspect());
   poseLatency=poseLatency?poseLatency*.82+latency*.18:latency;
   const now=performance.now(),aspect=captureAspect();
   if(!overlayOpen())updateBodyMotion(bodyMotion,landmarks,stamp,now,aspect);
@@ -351,7 +369,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.5.7',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.5.8',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -398,7 +416,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.5.7',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.5.8',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -618,7 +636,7 @@ function boot(){
   // changes the view; keeping the hand still or opening it stops rotation.
   const look=activeCamera&&$('dragLook').checked?consumeCircleDrag(circleDrag,now,dt):{yaw:0,pitch:0};
   $('crosshair').classList.toggle('dragging',activeCamera&&circleDrag.owner!==null);
-  const head=activeCamera&&$('headLook').checked?consumeHeadLook(bodyMotion,now,dt,Number($('lookSensitivity').value)):{yaw:0,pitch:0};
+  const head=activeCamera&&$('headLook').checked?consumeHeadSteering(bodyMotion,now,dt,Number($('lookSensitivity').value)):{yaw:0,pitch:0};
   player.yaw+=look.yaw;player.pitch=clamp(player.pitch+look.pitch,-1.1,1);
   if(circleDrag.owner===null){player.yaw+=head.yaw;player.pitch=clamp(player.pitch+head.pitch,-1.1,1);}
   const facing=player.yaw,dir=V(Math.sin(facing)*-forward+Math.cos(facing)*side,0,-Math.cos(facing)*forward-Math.sin(facing)*side);
@@ -640,8 +658,22 @@ function boot(){
   jumpRequested=false;player.vy-=9.8*dt;const prevY=player.pos.y;player.pos.y+=player.vy*dt;
   let ground=0;for(const o of obstacles)if(Math.abs(player.pos.x-o.x)<o.w/2&&Math.abs(player.pos.z-o.z)<o.d/2&&prevY>=o.top-.1)ground=Math.max(ground,o.top);
   if(player.pos.y<=ground){player.pos.y=ground;player.vy=0;player.grounded=true;}else player.grounded=false;
-  eyeHeight=damp(eyeHeight,1.65-.73*crouch,dt,8);camera.position.copy(player.pos).add(V(0,eyeHeight,0));camera.rotation.set(clamp(player.pitch,-1.12,1),player.yaw,0,'YXZ');camera.updateMatrixWorld();
-  avatarQ.copy(camera.quaternion);
+  eyeHeight=damp(eyeHeight,1.65-.73*crouch,dt,8);
+  const lean=activeCamera&&now-body.time<400?torsoLean(avatarPose):{x:0,z:0};
+  leanOffset.lerp(V(Math.abs(lean.x)>.045?lean.x*.32:0,0,Math.abs(lean.z)>.045?lean.z*.32:0),1-Math.exp(-dt*6));
+  avatarOrigin.copy(player.pos).add(V(0,eyeHeight,0));
+  avatarQ.setFromEuler(new THREE.Euler(fullView?0:player.pitch,player.yaw,0,'YXZ'));
+  if(fullView){
+   const offset=V(0,1.55,4.4).applyAxisAngle(UP,player.yaw);
+   camera.position.copy(avatarOrigin).add(offset);
+   camera.position.x=clamp(camera.position.x,-14.65,14.65);camera.position.z=clamp(camera.position.z,-14.65,14.65);
+   camera.lookAt(avatarOrigin.clone().add(V(0,-.65,0)));
+  }else{
+   camera.position.copy(avatarOrigin).add(leanOffset.clone().applyAxisAngle(UP,player.yaw));
+   camera.rotation.set(clamp(player.pitch,-1.12,1),player.yaw,0,'YXZ');
+   avatarOrigin.copy(camera.position);
+  }
+  camera.updateMatrixWorld();
  }
  function fallbackPoints(h){
   const out=[V(0,0,0)];const close=h===hands[1]&&manualGrip;
@@ -671,11 +703,12 @@ function boot(){
   if(activeCamera&&fresh&&age<130){
    renderTarget=predictPoint(h.target,h.measureVel,Math.min(.060,Math.max(0,(now-h.sampleTime)/1000)),h.held?.065:.10);
   }
-  const fallbackShoulder=V(h.side*.37,-.50,-.58),directions=arm&&now-arm.time<320?armDirections(arm.triangle,arm.imageTriangle):null;
+  const anchor=fullView&&avatarPose?.[h.i===0?11:12]&&now-body.time<600?avatarPose[h.i===0?11:12]:null;
+  const fallbackShoulder=anchor?V(anchor.x,anchor.y,anchor.z):fullView?V(h.side*.22,-.40,0):V(h.side*.37,-.55,-.64),directions=arm&&now-arm.time<320?armDirections(arm.triangle,arm.imageTriangle):null;
   let rig=null;
   const shoulderTarget=fallbackShoulder.clone();
   if(directions){
-   shoulderTarget.x=clamp(arm.shoulder.x,h.side===-1?-.49:.25,h.side===-1?-.25:.49);
+   // First-person shoulders remain anchored; full-body mode uses the actual torso anchors.
    if(!h.shoulderLocal)h.shoulderLocal=shoulderTarget.clone();
    else h.shoulderLocal.lerp(shoulderTarget,1-Math.exp(-dt*35));
    const a=V(directions.upper.x,directions.upper.y,directions.upper.z),b=V(directions.lower.x,directions.lower.y,directions.lower.z);
@@ -685,16 +718,20 @@ function boot(){
     if(h.armUpper.lengthSq()<.1)h.armUpper.copy(a);if(h.armLower.lengthSq()<.1)h.armLower.copy(b);
    }
    if(directions.straight){h.armUpper.add(h.armLower).normalize();if(h.armUpper.lengthSq()<.1)h.armUpper.copy(a);h.armLower.copy(h.armUpper);}
-   rig=fitVisibleArm(articulatedArm(h.shoulderLocal,{upper:h.armUpper,lower:h.armLower}),camera.aspect,camera.fov);
+   rig=articulatedArm(h.shoulderLocal,{upper:h.armUpper,lower:h.armLower},fullView?.31:.58,fullView?.29:.54);
+   if(fullView&&avatarPose&&now-body.time<450){
+    const ids=h.i===0?[11,13,15]:[12,14,16],parts=ids.map(i=>avatarPose[i]);
+    if(parts.every(Boolean))rig={shoulder:parts[0],elbow:parts[1],wrist:parts[2]};
+   }else if(!fullView)rig=fitVisibleArm(rig,camera.aspect,camera.fov);
   }else{h.armUpper=h.armLower=null;}
-  const visible=rig?rig.wrist:activeCamera?fitTrackedWrist(renderTarget,camera.aspect,camera.fov):visibleHandPoint(renderTarget,camera.aspect,camera.fov),target=V(visible.x,visible.y,visible.z);
+  const visible=rig?rig.wrist:fullView?renderTarget:activeCamera?fitTrackedWrist(renderTarget,camera.aspect,camera.fov):visibleHandPoint(renderTarget,camera.aspect,camera.fov),target=V(visible.x,visible.y,visible.z);
   h.lastLocal.copy(h.local);
   // Both bone directions were smoothed together, so do not independently
   // delay the wrist: doing so would stretch/bend the fixed-length rig.
   if(rig||!h.init)h.local.copy(target);
   else h.local.lerp(target,1-Math.exp(-dt*(activeCamera?(fresh?62:22):19)));
   if(!h.init)h.lastLocal.copy(h.local);
-  const center=h.local.clone().applyQuaternion(avatarQ).add(camera.position);
+  const center=h.local.clone().applyQuaternion(avatarQ).add(avatarOrigin);
   center.set(clamp(center.x,-14.89,14.89),clamp(center.y,.08,4.77),clamp(center.z,-14.89,14.89));
   h.lastWorld.copy(h.world);h.world.copy(center);
   if(h.init){const v=h.world.clone().sub(h.lastWorld).divideScalar(Math.max(dt,.006)).clampLength(0,9);h.vel.lerp(v,.32);}else h.vel.set(0,0,0);
@@ -721,14 +758,14 @@ function boot(){
   wp.forEach((p,i)=>h.dots[i].position.copy(p));segments.forEach(([a,b],i)=>tube(h.bones[i],wp[a],wp[b],i%4===0?.027:.019));
   // Use the measured articulated elbow, retaining the anatomical shoulder.
   // If pose is unavailable, fall back to the existing resting arm geometry.
-  const wrist=wp[0],wristLocal=wrist.clone().sub(camera.position).applyQuaternion(avatarQ.clone().invert());
+  const wrist=wp[0],wristLocal=wrist.clone().sub(avatarOrigin).applyQuaternion(avatarQ.clone().invert());
   if(!rig){
    if(!h.shoulderLocal)h.shoulderLocal=fallbackShoulder.clone();else h.shoulderLocal.lerp(fallbackShoulder,1-Math.exp(-dt*22));
   }
   const fallbackElbow=armElbow(h.side,h.shoulderLocal,wristLocal);
   const elbowLocal=rig?V(rig.elbow.x,rig.elbow.y,rig.elbow.z):V(fallbackElbow.x,fallbackElbow.y,fallbackElbow.z);
   h.elbowLocal=elbowLocal;
-  const shoulder=(rig?V(rig.shoulder.x,rig.shoulder.y,rig.shoulder.z):h.shoulderLocal.clone()).applyQuaternion(avatarQ).add(camera.position),elbow=elbowLocal.clone().applyQuaternion(avatarQ).add(camera.position);
+  const shoulder=(rig?V(rig.shoulder.x,rig.shoulder.y,rig.shoulder.z):h.shoulderLocal.clone()).applyQuaternion(avatarQ).add(avatarOrigin),elbow=elbowLocal.clone().applyQuaternion(avatarQ).add(avatarOrigin);
   tube(h.upperArm,shoulder,elbow,.078);
   tube(h.forearm,elbow,wrist,.060);
   [elbow,wrist].forEach((p,i)=>h.joints[i].position.copy(p));
@@ -751,12 +788,13 @@ function boot(){
  const oName=o=>o.name;
  let prev=performance.now(),tick=0;
  camera.position.set(2.85,1.65,3.35);camera.rotation.x=-.12;
+ $('viewBtn').onclick=()=>{fullView=!fullView;$('viewBtn').textContent=fullView?'First person':'Full body';$('viewBtn').setAttribute('aria-pressed',String(fullView));for(const h of hands){h.shoulderLocal=null;h.motion.length=0;} };
  function frame(now){
   requestAnimationFrame(frame);const dt=Math.min(.09,(now-prev)/1000||1/60);prev=now;
   if(remote&&!remotePaused&&now-remoteLast>600)pauseRemote('Motion data paused · waiting for iPhone');
   updatePlayer(dt,now);world.step(1/60,dt,5);
   for(const o of objects){o.mesh.position.copy(o.body.position);o.mesh.quaternion.copy(o.body.quaternion);}
-  hands.forEach(h=>drawHand(h,dt,now));
+  hands.forEach(h=>drawHand(h,dt,now));drawFullBody(now);
   for(const o of objects)if(o.holder){o.mesh.position.copy(o.body.position);o.mesh.quaternion.copy(o.body.quaternion);}
   if(activeCamera){++tick;if(tick%20===0)refreshTrackingLabel(now);}
   // Update expensive shadows less often during camera inference.

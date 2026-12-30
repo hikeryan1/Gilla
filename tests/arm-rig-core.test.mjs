@@ -54,7 +54,10 @@ test('first-person rig keeps resting, lowered and rearward wrists visible withou
   assert.ok(Math.abs(d(fitted.shoulder,fitted.elbow)-.58)<1e-6);
   assert.ok(Math.abs(d(fitted.elbow,fitted.wrist)-.54)<1e-6);
   assert.ok(fitted.wrist.z<-.35);
-  assert.ok(Math.abs(fitted.wrist.x)+.20<=-fitted.wrist.z*aspect*.88+.001);
-  assert.ok(Math.abs(fitted.wrist.y)+.20<=-fitted.wrist.z*.86+.001);
+  assert.deepEqual(fitted.shoulder,rig.shoulder);
+  assert.ok(Math.abs(fitted.wrist.x)+.16<=-fitted.wrist.z*aspect*.96+.001);
+  assert.ok(Math.abs(fitted.wrist.y)+.16<=-fitted.wrist.z*.96+.001);
  }
 });
+
+test('visibility correction never moves shoulder when wrist goes down or sideways',async()=>{const {fitVisibleArm}=await import('../arm-rig-core.js');const shoulder=p(-.37,-.55,-.64);for(const dir of [p(-1,0,0),p(0,-1,0),p(0,0,1),p(0,1,0)]){const r=articulatedArm(shoulder,{upper:dir,lower:dir});assert.deepEqual(fitVisibleArm(r,.8,90).shoulder,shoulder);}});

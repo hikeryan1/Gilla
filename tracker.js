@@ -1,7 +1,7 @@
-import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.5.7';
-import {openLink} from './pair-link.js?v=0.5.7';
-import {visibleLegJoints} from './leg-core.js?v=0.5.7';
-import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.7';
+import {createDistanceState,rememberPose,detectionRegion,restoreDetection,pixelRegion} from './distance-core.js?v=0.5.8';
+import {openLink} from './pair-link.js?v=0.5.8';
+import {visibleLegJoints} from './leg-core.js?v=0.5.8';
+import {packet,normalizeCode,validCode,PROTOCOL} from './pair-core.js?v=0.5.8';
 const $=id=>document.getElementById(id),video=$('video');
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const ASSETS='https://storage.googleapis.com/mediapipe-models/';
@@ -87,7 +87,7 @@ function startEngine(e,token){
  e.state='loading';
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void fallback(e,token);return;}
  try{
-  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.7',import.meta.url));e.worker=w;
+  const w=new Worker(new URL('./'+e.kind+'-worker.js?v=0.5.8',import.meta.url));e.worker=w;
   const fail=()=>{if(active(token)&&e.worker===w)void fallback(e,token);};
   e.timer=setTimeout(fail,60000);
   w.onerror=fail;w.onmessage=({data:m})=>{

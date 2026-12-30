@@ -68,27 +68,23 @@ export function articulatedArm(shoulder,dirs,upperLength=.58,lowerLength=.54){
  return {shoulder,elbow,wrist};
 }
 
-// First-person presentation: translate the complete rigid triangle together.
-// Keep elbows and wrists inside the view without stretching either bone.
+// Keep the shoulder fixed. If the real arm extends beyond the view, rotate
+// its whole triangle around the shoulder rather than translating the body.
 export function fitVisibleArm(rig,aspect=4/3,fov=90){
  if(!rig||![rig.shoulder,rig.elbow,rig.wrist].every(good))return rig;
  const slope=Math.tan(fov*Math.PI/360),hSlope=slope*Math.max(.35,aspect);
- const points=[rig.shoulder,rig.elbow,rig.wrist];
- let retreat=Math.max(0,...points.map(p=>p.z+.38),rig.wrist.z+.245/Math.min(hSlope*.88,slope*.86),rig.elbow.z+.115/Math.min(hSlope*.88,slope*.86));
- const bounds=()=>{
-  const constraints=[{p:rig.elbow,pad:.09},{p:rig.wrist,pad:.22}];
-  let minX=-Infinity,maxX=Infinity,minY=-Infinity,maxY=Infinity;
-  for(const {p,pad} of constraints){
-   const depth=retreat-p.z;
-   const x=Math.max(.025,depth*hSlope*.88-pad),y=Math.max(.025,depth*slope*.86-pad);
-   minX=Math.max(minX,-x-p.x);maxX=Math.min(maxX,x-p.x);
-   minY=Math.max(minY,-y-p.y);maxY=Math.min(maxY,y-p.y);
-  }
-  return {minX,maxX,minY,maxY};
- };
- let b=bounds();
- for(let i=0;i<24&&(b.minX>b.maxX||b.minY>b.maxY);i++){retreat+=.08;b=bounds();}
- const nearestZero=(a,b)=>a>b?(a+b)/2:clamp(0,a,b);
- const delta=V(nearestZero(b.minX,b.maxX),nearestZero(b.minY,b.maxY),-retreat);
- return {shoulder:add(rig.shoulder,delta),elbow:add(rig.elbow,delta),wrist:add(rig.wrist,delta)};
+ const s=rig.shoulder,w=sub(rig.wrist,s),e=sub(rig.elbow,s);
+ const fits=p=>p.z<-.22&&Math.abs(p.x)+.16<=-p.z*hSlope*.96&&Math.abs(p.y)+.16<=-p.z*slope*.96;
+ if(fits(rig.wrist))return rig;
+ // Prefer the smallest rotation toward a comfortable point ahead and below.
+ const axis=unit(w),safe=unit(sub(V(clamp(s.x,-.25,.25),-.32,-1.8),s));
+ if(len(w)<.001)return rig;
+ let best=rig;
+ for(let i=1;i<=32;i++){
+  const f=i/32,blend=add(mul(axis,1-f),mul(safe,f));
+  const target=len(blend)>.001?unit(blend):safe;
+  const next={shoulder:s,elbow:add(s,rotate(e,axis,target)),wrist:add(s,rotate(w,axis,target))};
+  best=next;if(fits(next.wrist))return next;
+ }
+ return best;
 }
