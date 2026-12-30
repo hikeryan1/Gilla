@@ -1,6 +1,6 @@
 // Hip/knee-only stride recognition. Every confirmed lift earns bounded
 // virtual distance, independently of hands, feet or camera turning.
-import {legSample,visibleLegJoints} from './leg-core.js?v=0.7.3';
+import {legSample,visibleLegJoints} from './leg-core.js?v=0.7.4';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function createLegDrive(){return {ready:false,count:0,base:null,calibration:0,first:-Infinity,stamp:-Infinity,seen:-Infinity,prev:null,latch:null,candidate:null,lastStep:-Infinity,lastSide:null,peak:0,earned:0,pending:0,progress:-Infinity,noise:0,visible:0};}
 export function resetLegDrive(s){const count=s.count;Object.assign(s,createLegDrive());s.count=count;}

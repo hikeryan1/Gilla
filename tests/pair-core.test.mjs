@@ -23,3 +23,10 @@ test('empty hand results and world-missing results are safe',()=>{
  const p=packet('hand',{timestamp:10,multiHandLandmarks:[points(21)]},1,640,480,15);assert.deepEqual(decode(p,{},50).multiHandWorldLandmarks,[[]]);
  const empty=packet('hand',{timestamp:10,multiHandLandmarks:[]},2,640,480,15);assert.deepEqual(decode(empty,{},50).multiHandLandmarks,[]);
 });
+test('phone capture clock preserves motion intervals despite different network arrival delays',()=>{
+ const last={};const msg=t=>packet('hand',{timestamp:t,multiHandLandmarks:[points(21)]},Math.round(t),640,480,t+30);
+ const first=decode(msg(100),last,1000),second=decode(msg(133),last,1076),third=decode(msg(166),last,1078);
+ assert.ok(Math.abs(second.timestamp-first.timestamp-33)<.1);
+ assert.ok(Math.abs(third.timestamp-second.timestamp-33)<.1);
+ assert.ok(second.latency>first.latency);
+});

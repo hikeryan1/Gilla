@@ -26,7 +26,7 @@ function unpackPoints(points,n){
  return points.map(([x,y,z,visibility,presence])=>({x,y,z,visibility,presence}));
 }
 export function packet(kind,result,seq,width,height,now=performance.now()){
- const m={v:PROTOCOL,t:kind,seq,w:width,h:height,age:Math.round(Math.max(0,now-result.timestamp))};
+ const m={v:PROTOCOL,t:kind,seq,w:width,h:height,age:Math.round(Math.max(0,now-result.timestamp)),capture:Math.round(result.timestamp*100)/100};
  if(kind==='hand'){
   m.hands=(result.multiHandLandmarks||[]).slice(0,2).map((p,i)=>{
    const l=result.multiHandedness?.[i];return {p:packPoints(p,21),world:packPoints(result.multiHandWorldLandmarks?.[i],21),label:l?.label==='Left'?'Left':l?.label==='Right'?'Right':'',score:num(l?.score,0,1)?l.score:0};
@@ -46,6 +46,19 @@ export function decode(m,last={},now=performance.now()){
  }else{
   const p=m.pose===null?[]:unpackPoints(m.pose,33);if(!p)return null;
   Object.assign(base,{landmarks:p,world:unpackPoints(m.world,33)||[]});
+ }
+ // Arrival-time jitter used to distort the measured speed of consecutive
+ // hand strokes. Preserve the phone's own capture clock when available.
+ if(num(m.capture,0,1e10)){
+  const offset=now-m.age-m.capture;
+  const prior=last.clockOffset;
+  // The lowest observed clock offset excludes most transient network delay.
+  const clock=prior===undefined?offset:Math.min(prior+.02,offset);
+  const estimate=m.capture+clock,previous=last[m.t+'Stamp'];
+  base.timestamp=Math.min(now-m.age,estimate);
+  if(Number.isFinite(previous)&&base.timestamp<=previous)base.timestamp=Math.min(now,previous+.01);
+  base.latency=Math.round(Math.max(0,now-base.timestamp));
+  last.clockOffset=clock;last[m.t+'Stamp']=base.timestamp;
  }
  last[m.t]=m.seq;return base;
 }

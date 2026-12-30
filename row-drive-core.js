@@ -1,4 +1,4 @@
-// One open, horizontal palm at a time. Input is relative to the body;
+// One or two open, horizontal palms. Input is relative to the body;
 // virtual momentum is bounded, and stationary or lost tracking earns nothing.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
@@ -10,62 +10,73 @@ export function horizontalPalm(image,world,aspect=4/3,was=false){
  const n=cross(sub(points[5],points[17]),sub(points[9],points[0])),d=norm(n);
  return d>1e-7&&Math.abs(n.y)/d>(was?.49:.59);
 }
+// Independent left/right strokes. Small deliberate gestures are amplified
+// in software; the camera estimates displacement and speed, not force.
 const slot=()=>({last:null,seen:-Infinity,origin:null,active:false,armed:true,lastGood:-Infinity});
-export function createRowDrive(){return {hands:[slot(),slot()],owner:null,lastSide:null,lastStamp:-Infinity,lastStroke:-Infinity,speed:0,count:0,ready:false,blocked:false};}
+export const ROW_MAX_SPEED=10;
+export function createRowDrive(){return {hands:[slot(),slot()],lastSide:null,lastStamp:-Infinity,lastStroke:-Infinity,speed:0,targetSpeed:0,count:0,ready:false,activeMask:0};}
 export function resetRowDrive(s){const count=s.count;Object.assign(s,createRowDrive());s.count=count;}
 const valid=p=>p?.open&&p.horizontal&&!p.blocked&&Number.isFinite(p.x+p.y+p.depth);
 export function updateRowDrive(s,pair,stamp,now=stamp,gain=2.5){
  if(!Number.isFinite(stamp)||stamp<=s.lastStamp)return;
  if(now-stamp>300){resetRowDrive(s);return;}
  const dt=(stamp-s.lastStamp)/1000;s.lastStamp=stamp;
- const candidates=[];s.ready=false;
+ const candidates=[];s.ready=false;s.activeMask=0;
  for(let i=0;i<2;i++){
   const p=pair?.[i],h=s.hands[i];
-  if(!valid(p)){s.hands[i]=slot();if(s.owner===i)s.owner=null;continue;}
+  if(!valid(p)){s.hands[i]=slot();continue;}
   s.ready=true;h.seen=now;
   const last=h.last;h.last={...p};
-  if(!last||dt<.008||dt>.25||p.space!==last.space){h.origin=p.depth;h.active=false;h.armed=true;if(s.owner===i)s.owner=null;continue;}
+  if(!last||dt<.006||dt>.25||p.space!==last.space){h.origin=p.depth;h.active=false;h.armed=true;continue;}
   const dz=p.depth-last.depth,dx=p.x-last.x,dy=p.y-last.y;
-  if(Math.abs(dz)>.48||Math.hypot(dx,dy)>.55){h.origin=p.depth;h.active=false;h.armed=false;if(s.owner===i)s.owner=null;continue;}
-  // The forward recovery phase rearms the next backward stroke.
-  if(dz<-.008){h.origin=p.depth;h.active=false;h.armed=true;if(s.owner===i)s.owner=null;continue;}
-  if(!h.active){h.origin=Math.min(h.origin??p.depth,p.depth);}
+  if(Math.abs(dz)>.40||Math.hypot(dx,dy)>.55){h.origin=p.depth;h.active=false;h.armed=false;continue;}
+  // Return forward to rearm. Neither moving forward nor holding still earns energy.
+  if(dz<-.006){h.origin=p.depth;h.active=false;h.armed=true;continue;}
+  if(!h.active)h.origin=Math.min(h.origin??p.depth,p.depth);
   const travel=p.depth-(h.origin??p.depth);
-  const directed=dz>.006&&dz>Math.hypot(dx,dy)*.19;
-  if(!directed){if(now-h.lastGood>130){if(h.active)h.armed=false;h.active=false;h.origin=p.depth;if(s.owner===i)s.owner=null;}continue;}
-  if(h.armed&&(h.active||travel>.042)){candidates.push({i,h,dz,travel});h.lastGood=now;}
+  const velocity=Math.max(0,dz)/dt;
+  const directed=dz>.0025&&velocity>.115&&dz>Math.hypot(dx,dy)*.23;
+  if(!directed){
+   if(now-h.lastGood>115){if(h.active)h.armed=false;h.active=false;h.origin=p.depth;}
+   continue;
+  }
+  // A confident first sample is enough to begin moving. Slow gestures can
+  // accumulate over a couple of samples rather than needing a large stroke.
+  if(h.armed&&(h.active||travel>.017)){
+   const onset=!h.active;if(onset){h.active=true;s.count++;}
+   h.lastGood=now;s.activeMask|=1<<i;
+   // Charge once for distance, including the small onset dead zone.
+   candidates.push({i,distance:Math.min(onset?travel:dz,.12),velocity});
+  }
  }
- // Both palms sweeping backwards together are not a rowing stroke.
- if(candidates.length>1){s.blocked=true;s.owner=null;s.speed=0;for(const c of candidates){c.h.active=false;c.h.armed=false;c.h.origin=c.h.last.depth;}return;}
- s.blocked=false;
- const c=candidates[0];if(!c)return;
- if(s.owner!==null&&s.owner!==c.i){
-  // A stationary previous hand must not delay the next alternating stroke.
-  const prior=s.hands[s.owner];
-  if(now-prior.lastGood<55)return;
-  prior.active=false;prior.armed=false;s.owner=null;
+ if(!candidates.length)return;
+ s.lastSide=candidates.length===2?'both':candidates[0].i;s.lastStroke=now;
+ const g=clamp(gain,.5,4);
+ let impulse=0;
+ for(const c of candidates){
+  // Rate-based acceleration makes a brisk, short gesture feel stronger
+  // than an equally long slow one, without ever requiring forceful movement.
+  const rate=clamp(c.velocity/.72,.35,1.7);
+  impulse+=c.distance*10*g*(.68+.55*rate);
  }
- const {i,h,dz,travel}=c;
- if(!h.active){
-  // Prefer alternating hands; allow one hand if the other is unavailable.
-  if(s.lastSide===i&&now-s.lastStroke<650&&now-s.hands[1-i].seen<250){h.armed=false;return;}
-  h.active=true;s.owner=i;s.count++;
-  s.speed=clamp(s.speed+Math.min(travel,.13)*16*clamp(gain,.5,4),0,9);
- }
- s.lastSide=i;s.lastStroke=now;
- // Integrate measured displacement, not the number of camera/render packets.
- s.speed=clamp(s.speed+Math.min(dz,.085)*12*clamp(gain,.5,4),0,9);
+ s.targetSpeed=clamp(s.targetSpeed+impulse,0,ROW_MAX_SPEED);
 }
 export function consumeRowDrive(s,now,dt){
- if(now-s.lastStamp>270||now-s.lastStroke>650){s.speed=0;return 0;}
- const d=clamp(dt,0,.075),decay=Math.exp(-d*4.5),distance=s.speed*(1-decay)/4.5;
- s.speed*=decay;return distance;
+ const d=clamp(dt,0,.075);
+ if(now-s.lastStamp>420||now-s.lastStroke>1100){s.speed=s.targetSpeed=0;return 0;}
+ const stale=now-s.lastStamp>245||!s.ready;
+ s.targetSpeed*=Math.exp(-d*(stale?12:2.9));
+ // Attack quickly, release continuously on render frames between camera
+ // samples. No stair-step speed even if the tracking rate varies.
+ const previous=s.speed,rate=stale?21:s.targetSpeed>previous?48:19;
+ s.speed=clamp(s.targetSpeed+(previous-s.targetSpeed)*Math.exp(-d*rate),0,ROW_MAX_SPEED);
+ if(s.speed<.015&&s.targetSpeed<.015)s.speed=s.targetSpeed=0;
+ return (previous+s.speed)*.5*d;
 }
 export function rowDriveLabel(s,now){
  if(now-s.lastStamp>270||!s.ready)return 'Open palms facing the floor';
- if(s.blocked)return 'Alternate one hand at a time';
- if(s.speed>.18)return (s.lastSide===0?'Left':'Right')+' stroke · '+s.count;
- return 'Ready · '+s.count;
+ if(s.targetSpeed>.18||s.speed>.18)return (s.lastSide==='both'?'Both hands':s.lastSide===0?'Left hand':'Right hand')+' · '+Math.round(s.speed*10)/10+' speed';
+ return 'One or both palms ready';
 }
 export function createWallPush(){return {lastStamp:-Infinity,lastPush:-Infinity};}
 export function virtualWallPush(s,contacts,velocity,stamp,now,gain=2.5){

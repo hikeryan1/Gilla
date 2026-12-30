@@ -1,6 +1,6 @@
 // Phone-side adaptive reframing. Crop the actual source pixels before inference,
 // then restore all image landmarks to the original sensor coordinate space.
-import {FULL_FRAME,isFullFrame,pixelRegion} from './range-core.js?v=0.7.3';
+import {FULL_FRAME,isFullFrame,pixelRegion} from './range-core.js?v=0.7.4';
 export {FULL_FRAME,isFullFrame,pixelRegion};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const good=p=>p&&Number.isFinite(p.x+p.y+p.z)&&Math.min(p.visibility??1,p.presence??1)>=.38&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
@@ -35,7 +35,7 @@ export function detectionRegion(s,kind,now,count=0){
  const px=Math.max(.025,span*.28/aspect),py=Math.max(.025,torso*.22);
  const dx=span*(kind==='hand'?1.65:1.35)/aspect;
  const left=Math.min(cx-dx,...anchors.map(q=>q.x-px)),right=Math.max(cx+dx,...anchors.map(q=>q.x+px));
- const top=Math.min(cy-torso*(kind==='hand'?.80:1.05),...anchors.map(q=>q.y-py));
+ const top=Math.min(cy-torso*(kind==='hand'?1.15:1.05),...anchors.map(q=>q.y-py));
  const bottom=Math.max(kind==='hand'?hy+torso*.3:hy+torso*1.75,...anchors.map(q=>q.y+py));
  const [x,w]=fit(left,right,kind==='hand'?.22:.28),[y,h]=fit(top,bottom,kind==='hand'?.24:.37);
  const r={x,y,w,h},old=s.regions[kind];
