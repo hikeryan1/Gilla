@@ -1,10 +1,12 @@
 // Original webcam-driven physics test. Camera frames remain local.
-import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.4.4';
-import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.4.4';
-import {createSweepGesture,resetSweepGesture,updateSweepGesture,sweepSpeed,sweepArmed,raisedSweepPair,handSweepSample,poseSweepSample} from './sweep-core.js?v=0.4.4';
-import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.4.4';
-import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.4.4';
-import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.4.4';
+import {assignHands,createHandIdentity,armElbow,palmSize,strokeSpeed,adaptivePoint,stableGrip,damp,predictPoint,createClapState,clapPalm,updateClap,visibleHandPoint,restingHandTarget,worldPalmMetrics} from './tracking-core.js?v=0.5.0';
+import {BODY_CONNECTIONS,createBodyState,updateBody,calibrateBody,bodyArm,poseHandSlots,mapBodyPoint,getJoint} from './pose-core.js?v=0.5.0';
+import {createSweepGesture,resetSweepGesture,updateSweepGesture,sweepSpeed,sweepArmed,raisedSweepPair,handSweepSample,poseSweepSample} from './sweep-core.js?v=0.5.0';
+import {createRangeState,chooseTrackingRegion,pixelRegion,mapFrameLandmarks,handInputWidth,FULL_FRAME,isFullFrame} from './range-core.js?v=0.5.0';
+import {circlePose,createCircleDrag,cancelCircleDrag,updateCircleDrag,consumeCircleDrag} from './drag-core.js?v=0.5.0';
+import {createHandPose,updateHandPose,sampleHandPose,createWristDepth,wristDepth,fitTrackedWrist} from './hand-pose-core.js?v=0.5.0';
+import {openLink} from './pair-link.js?v=0.5.0';
+import {decode,PROTOCOL} from './pair-core.js?v=0.5.0';
 const $=id=>document.getElementById(id);
 const CDN='https://cdn.jsdelivr.net/npm/';
 let THREE,C;
@@ -113,7 +115,11 @@ function boot(){
  let body=createBodyState(),poseWorker=null,poseModel=null,poseBusy=false,poseStarted=0,poseLastSubmit=-Infinity,poseLatency=0,poseMode='off',poseLoadTimer=null,poseGeneration=0;
  let drag=null,manualGrip=false,frameCount=0,trackingHz=0,lastHandPacket=-Infinity,lastLabel=0;
  const status=t=>{$('status').textContent=t;};const prompt=t=>{$('prompt').textContent=t;};
- const overlayOpen=()=>!$('intro').hidden||!$('help').hidden;
+ let pairLink=null,remote=false,remoteWidth=0,remoteHeight=0,remoteLast=-Infinity,remotePaused=true,remoteSeq={};
+ const captureWidth=()=>remote?remoteWidth:video.videoWidth;
+ const captureHeight=()=>remote?remoteHeight:video.videoHeight;
+ const captureAspect=()=>captureWidth()/(captureHeight()||1)||4/3;
+ const overlayOpen=()=>!$('intro').hidden||!$('help').hidden||!$('pairPanel').hidden;
  function release(h,throwIt=true){
   if(!h.held)return;const ob=h.held;h.held=null;ob.holder=null;ob.body.type=C.Body.DYNAMIC;ob.body.mass=ob.mass;ob.body.updateMassProperties();ob.body.collisionResponse=true;
   const v=throwIt?h.vel.clone().clampLength(0,7):V();ob.body.velocity.set(v.x,v.y,v.z);ob.body.angularVelocity.set(0,0,0);ob.body.aabbNeedsUpdate=true;ob.body.wakeUp();
@@ -142,9 +148,9 @@ function boot(){
   if(!bodyCount&&!count){prompt('Show your relaxed hands and shoulders for auto calibration.');return;}
   prompt('Arms calibrated. Make a thumb-index circle and drag to look.');
  }
- function dist2(a,b){return Math.hypot((a.x-b.x)*(video.videoWidth/(video.videoHeight||1)||4/3),a.y-b.y);}
+ function dist2(a,b){return Math.hypot((a.x-b.x)*(captureAspect()),a.y-b.y);}
  function grip(l,was){
-  const s=Math.max(.003,palmSize(l,video.videoWidth/(video.videoHeight||1)||4/3));let folded=0;
+  const s=Math.max(.003,palmSize(l,captureAspect()));let folded=0;
   for(const [base,mid,tip] of [[5,6,8],[9,10,12],[13,14,16],[17,18,20]]){
    if(dist2(l[tip],l[0])<dist2(l[mid],l[0])*(was?1.09:.93)||dist2(l[tip],l[base])<s*(was?.85:.67))folded++;
   }
@@ -161,7 +167,7 @@ function boot(){
  }
  function updateHands(res){
   if(!activeCamera)return;
-  const now=performance.now(),capture=Number.isFinite(res.timestamp)?res.timestamp:now,aspect=video.videoWidth/(video.videoHeight||1)||4/3;
+  const now=performance.now(),capture=Number.isFinite(res.timestamp)?res.timestamp:now,aspect=captureAspect();
   lastRange=res.region||FULL_FRAME;
   // Convert region-local image landmarks before identity assignment, body
   // fusion, grip detection, gestures, and preview. World landmarks stay metric.
@@ -266,22 +272,22 @@ function boot(){
  function refreshTrackingLabel(now){
   const count=hands.filter(h=>h.observed&&now-h.seen<400).length, joints=body.observed.filter((good,i)=>good&&now-body.seen[i]<420).length;
   const calibration=body.frame&&now-body.frame.time<450||count>0?'ready':'waiting';
-  const calibrationText=calibration==='ready'?'Auto calibrated · motion ready':'Show hands / shoulders';
+  const calibrationText=remote&&remotePaused?'Waiting for phone motion':calibration==='ready'?'Auto calibrated · motion ready':'Show hands / shoulders';
   const label=$('calibrationStatus');if(label.textContent!==calibrationText)label.textContent=calibrationText;
   label.dataset.state=calibration;lastCalibrationStatus=calibration;
   const look=!$('dragLook').checked?'Manual view':circleDrag.owner!==null&&now-circleDrag.received<300?(circleDrag.owner===0?'Left':'Right')+' circle · DRAGGING':circleDrag.candidate!==null?'Circle detected…':'Circle thumb + index to look';
   const pushing=sweepSpeed(walk,now)>0,armed=sweepArmed(walk,now);
   const ready=now-walk.lastPacket<520;
   $('walkStatus').textContent=!$('gestureMove').checked?'Walk: off':circleDrag.owner!==null?'Walk: view drag active':pushing?'Walking · sweep '+walk.count:armed?'Walk: sweep out + back':ready?'Walk: lift both hands':'Walk: show both hands';
-  $('rangeStatus').textContent=(video.videoWidth?video.videoWidth+'×'+video.videoHeight:'Camera')+(wideZoom?' · widest zoom':' · native view')+(isFullFrame(lastRange)?' · full-frame search':' · distance assist');
+  $('rangeStatus').textContent=(captureWidth()?captureWidth()+'×'+captureHeight():'Camera')+(remote?' · iPhone data only':(wideZoom?' · widest zoom':' · native view')+(isFullFrame(lastRange)?' · full-frame search':' · distance assist'));
   $('trackingLabel').textContent='Body '+joints+'/33 · Hands '+count+'/2 · '+Math.round(trackingHz)+' Hz · '+Math.round(trackingLatency)+' ms';
   $('bodyStatus').textContent=(poseMode==='loading'?'Body AI loading…':poseMode==='off'?'Body AI unavailable · hand fallback':joints?'Body tracking · '+Math.round(poseLatency)+' ms': 'Show shoulders / arms')+' · '+look;
  }
  function updatePose(landmarks,world,stamp,latency){
   if(!activeCamera)return;
-  updateBody(body,landmarks,world,stamp,video.videoWidth/(video.videoHeight||1)||4/3);
+  updateBody(body,landmarks,world,stamp,captureAspect());
   poseLatency=poseLatency?poseLatency*.82+latency*.18:latency;
-  const now=performance.now(),aspect=video.videoWidth/(video.videoHeight||1)||4/3;
+  const now=performance.now(),aspect=captureAspect();
   // The rendered skeleton is smoothed, but the gesture needs the newest
   // observed joints; a 120 ms sweep must not wait for render smoothing.
   const good=(p,min=.39)=>p&&Number.isFinite(p.x+p.y+p.z)&&Math.min(p.visibility??1,p.presence??1)>=min&&p.x>-.10&&p.x<1.10&&p.y>-.10&&p.y<1.10;
@@ -301,7 +307,7 @@ function boot(){
   refreshTrackingLabel(performance.now());
  }
  function drawLandmarks(slots){
-  if(video.videoWidth&&(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight)){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
+  if(captureWidth()&&(canvas.width!==captureWidth()||canvas.height!==captureHeight())){canvas.width=captureWidth();canvas.height=captureHeight();}
   ctx.clearRect(0,0,canvas.width,canvas.height);ctx.lineWidth=2.5;
   const now=performance.now();ctx.strokeStyle='#7ff5b8';ctx.fillStyle='#d4ffdd';
   for(const [a,b] of BODY_CONNECTIONS){const p=getJoint(body,a,now,400),q=getJoint(body,b,now,400);if(!p||!q||!body.observed[a]||!body.observed[b])continue;ctx.beginPath();ctx.moveTo(p.x*canvas.width,p.y*canvas.height);ctx.lineTo(q.x*canvas.width,q.y*canvas.height);ctx.stroke();}
@@ -313,7 +319,7 @@ function boot(){
    ctx.fillStyle='#eafff5';for(const p of lms){ctx.beginPath();ctx.arc(p.x*canvas.width,p.y*canvas.height,2.8,0,Math.PI*2);ctx.fill();}
   }
  }
- const HANDS_URL=CDN+'@mediapipe/hands@0.4.4675469240/';
+ const HANDS_URL=CDN+'@mediapipe/hands@0.5.0675469240/';
  function loadLibrary(url,name,timeout=22000){
   if(window[name])return Promise.resolve();
   return new Promise((resolve,reject)=>{
@@ -363,7 +369,7 @@ function boot(){
   const generation=++poseGeneration;poseMode='loading';
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap){void poseFallback(generation,'Worker unsupported');return;}
   try{
-   const worker=new Worker(new URL('./pose-worker.js?v=0.4.4',import.meta.url));poseWorker=worker;
+   const worker=new Worker(new URL('./pose-worker.js?v=0.5.0',import.meta.url));poseWorker=worker;
    const fail=reason=>{if(poseWorker===worker&&generation===poseGeneration)void poseFallback(generation,reason);};
    poseLoadTimer=setTimeout(()=>fail('Initialization timed out'),65000);
    worker.onmessage=({data:m})=>{
@@ -410,7 +416,7 @@ function boot(){
  }
  async function startFastWorker(){
   if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw new Error('Background model is not supported.');
-  const worker=new Worker(new URL('./hand-worker.js?v=0.4.4',import.meta.url));handWorker=worker;
+  const worker=new Worker(new URL('./hand-worker.js?v=0.5.0',import.meta.url));handWorker=worker;
   await withTimeout(new Promise((resolve,reject)=>{
    worker.onmessage=event=>{
     const m=event.data;
@@ -444,7 +450,7 @@ function boot(){
   else requestAnimationFrame(scan);
  }
  async function enableCamera(){
-  if(activeCamera||startingCamera)return;startingCamera=true;$('cameraBtn').disabled=true;$('startCamera').disabled=true;status('Requesting camera…');$('loadingError').textContent='';
+  if(activeCamera||startingCamera)return;if(pairLink)cancelPair();startingCamera=true;$('pairBtn').disabled=$('startPair').disabled=true;$('cameraBtn').disabled=true;$('startCamera').disabled=true;status('Requesting camera…');$('loadingError').textContent='';
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera requires HTTPS or localhost.');
    const constraints={facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:960},aspectRatio:{ideal:4/3},frameRate:{ideal:45,max:60}};
@@ -467,7 +473,7 @@ function boot(){
    const token=++trackingToken;let lastVideoTime=-1;
    const legacyCanvas=document.createElement('canvas'),legacyCtx=legacyCanvas.getContext('2d');
    function captureRegion(){
-    const now=performance.now(),aspect=video.videoWidth/(video.videoHeight||1)||4/3;
+    const now=performance.now(),aspect=captureAspect();
     const anchors=[13,14,15,16].map(i=>body.observed[i]?getJoint(body,i,now,350):null);
     // Detailed hand landmarks can also maintain the crop envelope when a
     // pose wrist is briefly occluded.
@@ -522,9 +528,12 @@ function boot(){
   }catch(err){
    console.error(err);stopCamera();const message=err.name==='NotAllowedError'?'Camera permission denied. Use keyboard mode or allow camera access in your browser.':(err.message||'Unable to start camera.');
    $('loadingError').textContent=message;status('Camera unavailable');prompt(message);
-  }finally{startingCamera=false;$('cameraBtn').disabled=false;$('startCamera').disabled=false;}
+  }finally{startingCamera=false;$('cameraBtn').disabled=false;$('startCamera').disabled=false;$('pairBtn').disabled=$('startPair').disabled=false;}
  }
  function stopCamera(){
+  if(pairLink){const old=pairLink;pairLink=null;old.close();}
+  remote=false;remotePaused=true;remoteWidth=remoteHeight=0;remoteLast=-Infinity;remoteSeq={};
+  $('cameraFrame').classList.remove('remote-preview');$('trackingTitle').textContent='Live motion camera';$('pairBtn').textContent='Connect phone';
   activeCamera=false;trackingToken++;mode='keyboard';closeHandWorker();closePose();
   for(const h of hands){release(h,false);clearGrip(h);h.seen=-Infinity;h.observed=false;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createHandPose();h.depth=createWristDepth();h.neutral=null;h.steerPoint=null;h.elbowLocal=null;h.shoulderLocal=null;h.depthFactor=1;h.previousPoint=null;h.imageVelocity={x:0,y:0};h.previousMeasured=null;h.valid=false;h.reference=0;h.init=false;h.stroke=0;h.measureVel.set(0,0,0);}manualGrip=false;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;
@@ -532,7 +541,66 @@ function boot(){
   cancelCircleDrag(circleDrag);circleSeen=-Infinity;resetWalking();$('walkStatus').hidden=true;cameraQuality(false);$('clapCount').hidden=true;$('clapCount').classList.remove('clap-active');
   $('tracking').hidden=true;$('cameraBtn').textContent='Enable camera';$('calibrateBtn').disabled=true;cancelCircleDrag(circleDrag);circleSeen=-Infinity;
  }
- function keyboardStart(){if(startingCamera)return;started=true;$('intro').hidden=true;status('Keyboard / touch mode');prompt('Look at an object and press F to grab it.');}
+ function pauseRemote(message){
+  if(!remote)return;
+  remotePaused=true;remoteLast=-Infinity;
+  cancelCircleDrag(circleDrag);circleSeen=-Infinity;resetWalking();body=createBodyState();handIdentity=createHandIdentity();clapState=createClapState();clapUntil=0;
+  for(const h of hands){release(h,false);clearGrip(h);h.seen=-Infinity;h.observed=false;h.raw=null;h.rawWorld=null;h.posePoints=null;h.shape=createHandPose();h.depth=createWristDepth();h.reference=0;h.previousPoint=null;h.previousMeasured=null;h.neutral=null;h.steerPoint=null;h.measureVel.set(0,0,0);h.init=false;}
+  player.vel.set(0,0,0);drawLandmarks([null,null]);status(message);prompt('Motion paused. Keep the iPhone tracker open.');
+ }
+ function startRemote(){
+  activeCamera=true;remote=true;remotePaused=true;remoteLast=-Infinity;remoteSeq={};mode='camera';started=true;
+  trackerName='iPhone AI';poseMode='remote';frameCount=0;trackingHz=trackingLatency=0;lastHandPacket=-Infinity;lastLabel=0;poseLatency=0;lastRange=FULL_FRAME;manualGrip=false;
+  $('intro').hidden=true;$('pairPanel').hidden=true;$('tracking').hidden=false;
+  $('trackingTitle').textContent='iPhone motion preview';$('cameraFrame').classList.add('remote-preview');$('cameraFrame').style.aspectRatio='4 / 3';
+  $('pairBtn').textContent='Disconnect phone';$('cameraBtn').textContent='Stop tracker';$('calibrateBtn').disabled=false;$('walkStatus').hidden=false;
+  $('clapCount').hidden=!$('clapEnabled').checked;$('clapCount').textContent='Claps: 0';walk.count=0;cameraQuality(false);
+  pauseRemote('iPhone connected · start camera on phone');
+  prompt('Tap Start camera tracking on the iPhone.');
+ }
+ function remoteData(message){
+  if(!remote||!activeCamera||message?.v!==PROTOCOL)return;
+  if(message.t==='stop'){pauseRemote('Phone camera stopped');return;}
+  if(message.t==='camera'){pauseRemote('Phone AI loading…');return;}
+  const now=performance.now(),result=decode(message,remoteSeq,now);if(!result)return;
+  if(remoteWidth!==result.width||remoteHeight!==result.height){remoteWidth=result.width;remoteHeight=result.height;$('cameraFrame').style.aspectRatio=remoteWidth+' / '+remoteHeight;pauseRemote('Camera framing changed · recalibrating');}
+  if(remotePaused){remotePaused=false;frameCount=0;status('iPhone motion connected');prompt('iPhone motion is live.');}
+  remoteLast=now;
+  if(result.type==='hand')updateHands({...result,region:FULL_FRAME});
+  else updatePose(result.landmarks,result.world,result.timestamp,result.latency);
+ }
+ function cancelPair(){
+  if(remote){stopCamera();status('Phone disconnected · keyboard / touch mode');prompt('Reconnect your phone or enable the local camera.');}
+  else if(pairLink){const old=pairLink;pairLink=null;old.close();}
+  $('pairPanel').hidden=true;
+ }
+ function openPair(){
+  if(startingCamera)return;
+  if(remote){cancelPair();return;}
+  if(activeCamera)stopCamera();
+  if(pairLink)cancelPair();
+  keys.clear();$('pairPanel').hidden=false;$('pairStatus').textContent='Opening connection…';
+  let session;
+  try{
+   session=openLink({host:true,onState:(state,message)=>{
+    if(pairLink!==session)return;
+    $('pairStatus').textContent=message;
+    if(state==='connected'){startRemote();}
+    else if(state==='error'){
+     if(remote){stopCamera();status(message);prompt('Connect the phone again to resume motion.');}
+     else{pairLink=null;$('pairCode').textContent='—';$('copyPair').disabled=true;}
+    }
+   },onData:remoteData});
+   pairLink=session;
+   $('pairCode').textContent=session.code.match(/.{1,4}/g).join(' ');
+   const url=new URL('./tracker.html',location.href);url.searchParams.set('code',session.code);
+   $('trackerLink').href=url.href;$('copyPair').disabled=false;
+   $('copyPair').onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$('pairStatus').textContent='Link copied. Open it on your iPhone.';}catch{$('pairStatus').textContent='Open tracker.html on your iPhone and enter the code above.';}};
+   void session.start();
+  }catch(e){$('pairStatus').textContent=e.message||'Could not create pairing room.';}
+ }
+ $('startPair').onclick=openPair;$('pairBtn').onclick=openPair;$('cancelPair').onclick=cancelPair;
+  function keyboardStart(){if(startingCamera)return;started=true;$('intro').hidden=true;status('Keyboard / touch mode');prompt('Look at an object and press F to grab it.');}
  $('startCamera').onclick=enableCamera;$('startKeyboard').onclick=keyboardStart;
  $('cameraBtn').onclick=()=>{if(activeCamera){stopCamera();status('Keyboard / touch mode');prompt('Camera is off. Press F to grab.');}else enableCamera();};
  $('previewSize').onclick=()=>{
@@ -559,7 +627,8 @@ function boot(){
  renderer.domElement.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;player.yaw-=(e.clientX-drag.x)*.003;player.pitch=clamp(player.pitch-(e.clientY-drag.y)*.003,-1.1,1);drag.x=e.clientX;drag.y=e.clientY;});
  for(const name of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(name,()=>drag=null);
  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
- addEventListener('pagehide',()=>{activeCamera=false;closeHandWorker();closePose();cancelCircleDrag(circleDrag);if(stream)stream.getTracks().forEach(t=>t.stop());});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&remote)cancelPair();});
+ addEventListener('pagehide',()=>{pairLink?.close();activeCamera=false;closeHandWorker();closePose();cancelCircleDrag(circleDrag);if(stream)stream.getTracks().forEach(t=>t.stop());});
  function canMove(x,z){return !obstacles.some(o=>player.pos.y<o.top-.12&&Math.abs(x-o.x)<o.w/2+.32&&Math.abs(z-o.z)<o.d/2+.32);}
  function updatePlayer(dt,now){
   if(!started||overlayOpen()){player.vel.multiplyScalar(Math.exp(-dt*8));return;}
@@ -678,6 +747,7 @@ function boot(){
  camera.position.set(2.85,1.65,3.35);camera.rotation.x=-.12;
  function frame(now){
   requestAnimationFrame(frame);const dt=Math.min(.09,(now-prev)/1000||1/60);prev=now;
+  if(remote&&!remotePaused&&now-remoteLast>600)pauseRemote('Motion data paused · waiting for iPhone');
   updatePlayer(dt,now);world.step(1/60,dt,5);
   for(const o of objects){o.mesh.position.copy(o.body.position);o.mesh.quaternion.copy(o.body.quaternion);}
   hands.forEach(h=>drawHand(h,dt,now));

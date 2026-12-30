@@ -1,4 +1,4 @@
-# Yellow Room — Motion Lab (prototype 0.4.4)
+# Yellow Room — Motion Lab (prototype 0.5.0)
 
 An original first-person camera-controlled physics sandbox for developing a future horror game. The first milestone is deliberately a bright, yellow, empty test room with movable objects, no enemies or horror events.
 
@@ -35,3 +35,14 @@ Three.js (MIT); cannon-es (MIT); MediaPipe Vision Tasks and Hands (Apache-2.0). 
 ## Tracking regression checks
 
 Run `node --test tests/*.test.mjs` to check independent single-hand assignment, identity continuity, adaptive smoothing, grip debounce, head/arm steering, sample-time movement, bounded prediction, hand visibility, metric finger landmarks, strict clap contact and false-positive rejection, rapid two-hand sweep gestures and occluded-wrist recovery, full-body confidence gating, crossed wrist assignment, torso-relative calibration, single-arm steering, and tracking loss. These tests use synthetic landmarks rather than physical camera footage.
+
+
+## Two-device mode (0.5.0)
+
+1. On the iPad, open the game and choose **Connect iPhone tracker**.
+2. On the iPhone, open `tracker.html` on the same HTTPS site. Enter the private code shown on the iPad, or open the copied pairing link.
+3. Tap **Connect to iPad**. When connected, tap **Start camera tracking** and grant camera permission on the phone. Keep the tracker page open.
+4. The iPad runs the game, showing a landmark-only motion preview. The phone runs the same hand and body models, with worker-first and Safari compatibility fallbacks.
+5. Disconnect on either device to stop the session. If fresh motion packets stop arriving, the iPad cancels gesture movement and safely releases objects.
+
+PeerJS 1.5.5 supplies public signaling for a WebRTC data connection. The camera itself stays on the iPhone; only quantized pose/hand coordinates, frame dimensions, sequence numbers and control messages travel. No camera feed or audio is transmitted or recorded. Internet access and a compatible normal network are required; public signaling availability and device-to-device WebRTC connectivity are not guaranteed. This is an experimental single-phone, single-player mode, not a full multi-camera motion capture system.
