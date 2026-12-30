@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
-<title>Yellow Room — Motion Lab</title>
-<link rel="stylesheet" href="./style.css?v=0.5.9"/>
+<title>Gilla — Motion Sandbox</title>
+<link rel="stylesheet" href="./style.css?v=0.6.0"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">MOTION LAB · V0.5.9</span><strong>Yellow Room</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: show hips &amp; knees</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
-  <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="viewBtn" aria-pressed="false">Full body</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
+  <div class="identity"><span class="eyebrow">GILLA · V0.6.0</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Move: show hands</span><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
+<div id="joyHud" class="joy-hud" hidden aria-label="Virtual hand joystick"><span id="joyLabel">JOYSTICK</span><div class="joy-ring"><i id="joyDot"></i></div></div>
 <div class="tracking" id="tracking" hidden>
   <div class="tracking-header"><span id="trackingTitle">Live motion camera</span><button id="previewSize" aria-pressed="false">Smaller</button></div>
   <div class="camera-frame" id="cameraFrame"><video id="video" muted autoplay playsinline></video><canvas id="landmarks"></canvas></div>
@@ -22,18 +23,18 @@
 <div id="prompt">Enable the camera or use keyboard controls.</div>
 <div id="touch" class="touch">
   <div class="direction"><button data-key="KeyW" aria-label="Move forward">↑</button><div><button data-key="KeyA" aria-label="Move left">←</button><button data-key="KeyS" aria-label="Move backwards">↓</button><button data-key="KeyD" aria-label="Move right">→</button></div></div>
-  <div class="turn-controls" aria-label="Camera turning"><button data-key="KeyQ" aria-label="Turn camera left">&#8634;</button><button data-key="KeyE" aria-label="Turn camera right">&#8635;</button></div>
+  
   <button id="touchJump" class="touch-grab" aria-label="Virtual jump">JUMP</button>
   <button id="touchGrab" class="touch-grab">GRAB</button>
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.5.9</div>
-  <h1>Yellow Room.</h1>
-  <p>Test virtual hands, movement and physics in a room built for experimentation.</p>
-  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Face the camera and keep your shoulders, hands, hips and knees visible (head for looking; ankles for jump detection). Keep your feet still briefly for automatic calibration. Use small, comfortable motions while looking at your screen.</small></div></div>
+  <div class="eyebrow">PROTOTYPE 0.6.0</div>
+  <h1>Gilla.</h1>
+  <p>Explore an eerie yellow room with motion-controlled hands and arm-powered movement.</p>
+  <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep your shoulders and hands visible. Remain stationary and use small, comfortable hand gestures while looking at your screen.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for an object, make a fist to grab, and open your hand to release. Gently bring both palms together to test clapping.</small></div></div>
-  <div class="instruction"><span>03</span><div><b>Move and look</b><small>Drag the screen or hold either turn button to look around. Circle-and-drag is optional in Controls. Crouching lowers your view. Use the Jump button instead of physical jumping if using a headset or looking away from your surroundings. Walking uses alternating leg lifts instead of hand gestures. Start with your feet still, then make small steps in place with clear space around you.</small></div></div>
+  <div class="instruction"><span>03</span><div><b>Move and look</b><small>Make a thumb-index circle with one free hand, then move it slightly left, right, up or down and hold to turn. Open the circle to stop. Move with gentle open-palm pushes below chest level; no real floor or wall contact is needed.</small></div></div>
   <button id="startPair" class="primary">Connect iPhone tracker</button>
   <button id="startCamera" class="secondary">Start with camera</button>
   <button id="startKeyboard" class="secondary">Continue without camera</button>
@@ -44,13 +45,11 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Camera controls</h3><ul><li>Face the camera while relaxed; the AI calibrates automatically. Select Recalibrate if you want to reset your neutral. If circle-and-drag is enabled, make a thumb-index circle with one free hand while the other stays relaxed, then drag left, right, up or down to look. Open it to stop.</li><li>Head movement does not turn the camera. Drag the screen, use the turn buttons or enable the optional hand gesture. Full body shows the tracked avatar, including hips, knees and feet. In first person, hands outside the viewing angle are gently brought toward the edge without moving shoulders. Crouching lowers the viewpoint. If both ankles and torso are visible, airborne motion can trigger a virtual jump; otherwise use the Jump button.</li><li>Close a fist near an object to grab; open to release. The thumb-index circle is reserved for looking.</li><li>Move your hand while holding an object, then release gently to throw it.</li><li>Clap gently with both palms in frame; the counter confirms visible contact. Clap recognition is separate from walking and can be switched off below.</li><li>Keep both hips and knees visible. Stand still briefly for automatic leg calibration, then make small alternating steps in place. Walking stops when legs stop moving or tracking is lost. Hand gestures never trigger walking.</li></ul>
-  <h3>Keyboard & touch</h3><ul><li>WASD / arrows — move · Q/E or turn buttons — turn · Space or Jump button — virtual jump</li><li>Drag the scene to look around; F or Grab to pick up / release an object when camera is off.</li><li>Tap Reset room to restore all objects.</li></ul>
-  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable leg-tracked walking</label>
+  <h3>Motion controls</h3><ul><li>Make a thumb-index circle to activate the virtual joystick. Move it a little to the side and hold to turn continuously. Move back to its starting point or open the circle to stop. Move up or down to look up or down. No screen dragging or head turning.</li><li>With an open palm below chest level, gently push down or back to move forward. A sideways palm push moves you away from that direction. Lift the hand to reset. The game simulates surface traction; do not touch actual floors or walls.</li><li>Make a fist near an object to grab; open to release. Your joystick hand cannot also move or grab. Use the other hand to interact.</li><li>Use the Jump button for virtual jumping. Crouching remains available when body tracking is reliable.</li><li>Keyboard or touch movement remains available as backup; camera rotation requires a tracked hand.</li></ul>
+  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable arm-powered movement</label>
   <label class="option"><input id="clapEnabled" type="checkbox" checked> Recognize claps separately</label>
-  <label class="option"><input id="dragLook" type="checkbox"> Circle-and-drag camera steering</label>
-  <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="0.85"></label>
-  <label>Walking distance <input id="strideScale" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+  <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.05"></label>
+  <label>Push distance <input id="strideScale" type="range" min="0.5" max="2" step="0.1" value="1"></label>
   <label>Sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
@@ -70,6 +69,6 @@
   <button id="cancelPair" class="secondary">Cancel</button>
  </div>
 </section>
-<script type="module" src="./game.js?v=0.5.9"></script>
+<script type="module" src="./game.js?v=0.6.0"></script>
 </body>
 </html>

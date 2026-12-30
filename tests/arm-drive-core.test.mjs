@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createArmDrive,updateArmDrive,consumeArmDrive} from '../arm-drive-core.js';
+const p=(x=0,y=.40,z=-1,flags={})=>({x,y,z,space:'torso',...flags});
+test('small downward push produces forward displacement; upward recovery does not create reverse movement',()=>{
+ const s=createArmDrive();updateArmDrive(s,[p(),null],0,0);updateArmDrive(s,[p(0,.55,-.96),null],40,40);
+ assert.ok(consumeArmDrive(s,40,.04).z<0);
+ updateArmDrive(s,[p(0,.40,-1),null],80,80);assert.ok(consumeArmDrive(s,80,.04).z<=0);
+ assert.equal(consumeArmDrive(s,400,.04).z,0);
+});
+test('side pushes move opposite to the hand',()=>{
+ const s=createArmDrive();updateArmDrive(s,[p(),null],0,0);updateArmDrive(s,[p(.18,.40),null],40,40);
+ assert.ok(consumeArmDrive(s,40,.04).x<0);
+});
+test('circle, gripping, occlusion, stale or re-acquired hands cannot produce movement',()=>{
+ for(const flag of [{circle:true},{held:true},{closed:true}]){
+  const s=createArmDrive();updateArmDrive(s,[p(),null],0,0);updateArmDrive(s,[p(0,.60,-.7,flag),null],40,40);assert.deepEqual(consumeArmDrive(s,40,.04),{x:0,z:0});
+ }
+ const s=createArmDrive();updateArmDrive(s,[p(),null],0,0);updateArmDrive(s,[null,null],40,40);updateArmDrive(s,[p(0,.60,-.7),null],80,80);assert.deepEqual(consumeArmDrive(s,80,.04),{x:0,z:0});
+});
