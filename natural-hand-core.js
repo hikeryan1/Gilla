@@ -1,6 +1,6 @@
 // A coherent, calibrated 21-point hand skeleton. Metric landmarks establish
 // depth and bone lengths; the visible image corrects projected direction.
-import {palmProjection} from './spatial-hand-core.js?v=0.8.2';
+import {palmProjection} from './spatial-hand-core.js?v=0.8.3';
 const parents=[-1,0,1,2,3,0,5,6,7,0,9,10,11,0,13,14,15,0,17,18,19];
 const v=(x=0,y=0,z=0)=>({x,y,z});
 const sub=(a,b)=>v(a.x-b.x,a.y-b.y,a.z-b.z);

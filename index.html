@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
 <title>Gilla — Motion Sandbox</title>
-<link rel="stylesheet" href="./style.css?v=0.8.2"/>
+<link rel="stylesheet" href="./style.css?v=0.8.3"/>
 </head>
 <body>
 <main id="game" aria-label="3D yellow physics test room"></main>
 <div id="hud" class="hud">
-  <div class="identity"><span class="eyebrow">GILLA · V0.8.2</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: relaxed palm pushes</span><label id="travelControl" class="travel-control" hidden>Travel <output id="travelValue" for="strideScale">1.8×</output><input id="strideScale" aria-label="Travel distance" type="range" min="0.2" max="4" step="0.1" value="1.8"></label><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
+  <div class="identity"><span class="eyebrow">GILLA · V0.8.3</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status" hidden>Walk: palm traction</span><label id="travelControl" class="travel-control" hidden>Traction <output id="travelValue" for="strideScale">1.8×</output><input id="strideScale" aria-label="Traction strength" type="range" min="0.2" max="4" step="0.1" value="1.8"></label><span id="clapCount" class="gesture-count" role="status" hidden>Claps: 0</span></div>
   <div class="actions"><button id="pairBtn">Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="deviceLookBtn" aria-pressed="false" title="Turn or tilt your tablet to look">Device look</button><button id="recenterLookBtn" hidden>Recenter view</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
 </div>
 <div id="crosshair" aria-hidden="true"></div>
@@ -29,9 +29,9 @@
 </div>
 <section id="intro" class="overlay">
  <div class="panel">
-  <div class="eyebrow">PROTOTYPE 0.8.2</div>
+  <div class="eyebrow">PROTOTYPE 0.8.3</div>
   <h1>Gilla.</h1>
-  <p>Explore an eerie yellow room with motion-controlled hands and palm-stroke movement.</p>
+  <p>Explore an eerie yellow room with motion-controlled hands and virtual palm traction.</p>
   <div class="instruction"><span>01</span><div><b>Position your camera</b><small>Keep both shoulders, elbows and hands visible for depth calibration. Stay in one place, keep the screen in sight, and use small comfortable movements.</small></div></div>
   <div class="instruction"><span>02</span><div><b>Open and close your hands</b><small>Reach for a virtual object, close your hand to grab and open to release. Both hands can hold the same object; pass it by opening one hand.</small></div></div>
   <div class="instruction"><span>03</span><div><b>Move and look</b><small>Tap Device look to turn the camera by gently rotating or tilting your tablet, or use one index finger to steer. Use one or both open palms facing the floor in small backward strokes.</small></div></div>
@@ -45,16 +45,16 @@
 <section id="help" class="overlay" hidden>
  <div class="panel help">
   <div class="eyebrow">CONTROLS</div><h2>Experiment freely.</h2>
-  <h3>Motion controls</h3><ul><li>On the iPad, tap Device look and allow motion access if asked. Hold the tablet comfortably while seated or stationary. Turn it left/right or tilt it up/down to look around. Tap Recenter view to align your current tablet position with the current view. Tap Device look again to return to index steering. The phone remains the hand tracker.</li><li>Extend one index finger with the other fingers folded, at any comfortable height. Slide it slightly sideways to turn, or vertically to look up/down. The opposite hand can still move you. Holding still stops turning.</li><li>Hold an open palm facing the floor and slide it a short distance backward toward your body. Use either hand, alternate, or push both together. Short backward strokes below shoulder height produce smooth walking in your viewing direction. Your travel and speed scale with the measured stroke; alternate hands or use both together. Keep your feet in place; no real floor contact is needed.</li><li>Make a fist near a virtual object to grab. Gently extend your hand and open it to toss the virtual object; opening while still releases it without a toss. No actual object is needed.</li><li>Walking is the only locomotion mode. Keep your feet stationary and use small, comfortable gestures. Raising your hands will not launch the avatar.</li><li>Keyboard or touch movement remains available as backup; camera rotation uses device motion or a tracked index finger.</li></ul>
+  <h3>Motion controls</h3><ul><li>On the iPad, tap Device look and allow motion access if asked. Hold the tablet comfortably while seated or stationary. Turn it left/right or tilt it up/down to look around. Tap Recenter view to align your current tablet position with the current view. Tap Device look again to return to index steering. The phone remains the hand tracker.</li><li>Extend one index finger with the other fingers folded, at any comfortable height. Slide it slightly sideways to turn, or vertically to look up/down. The opposite hand can still move you. Holding still stops turning.</li><li>Hold an open palm facing the floor and slide it a short distance backward toward your body. Use either hand, alternate, or push both together. Your low moving palms grip a virtual floor point. Your avatar travels opposite their backward motion while contact lasts. Return your hands forward or lift them to release; either hand or both can contribute. Keep your feet in place; no real floor contact is needed.</li><li>Make a fist near a virtual object to grab. Gently extend your hand and open it to toss the virtual object; opening while still releases it without a toss. No actual object is needed.</li><li>Walking is the only locomotion mode. Keep your feet stationary and use small, comfortable gestures. Raising your hands will not launch the avatar.</li><li>Keyboard or touch movement remains available as backup; camera rotation uses device motion or a tracked index finger.</li></ul>
   <p>Hands stop at virtual surfaces and push loose props. Touch the orange virtual button to open the door or the blue switch to dim the lights. Pinch the small brass token to pick it up. Walls stop the player instead of launching or lifting it. Hands can still interact with virtual objects. Keep your feet in place and stay clear of real obstacles.</p>
   <label class="option"><input id="mirrorEnabled" type="checkbox"> Live mirror (higher graphics load)</label>
   <label class="option"><input id="shadowEnabled" type="checkbox"> Dynamic shadows (higher graphics load)</label>
   <label class="option"><input id="bodyVisible" type="checkbox" checked> Show body when looking down</label>
   <button id="viewBtn" class="secondary">Avatar preview</button>
-  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable palm-stroke movement</label>
+  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable continuous palm traction</label>
   <label class="option"><input id="clapEnabled" type="checkbox" checked> Recognize claps separately</label>
   <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.05"></label>
-  <label class="option"><input id="groundPush" type="checkbox"> Virtual palm contact</label><p>Use the Travel slider in the game to adjust distance per push. Short backward strokes earn adjustable walking distance; alternating strokes carry speed. Optional virtual palm contact can be enabled if you want the hands to plant during a low stroke.</p>
+  <label class="option"><input id="groundPush" type="checkbox" checked> Show planted palms</label><p>Use the Traction slider to adjust walking speed relative to hand motion. Movement follows live wrist velocity instead of stored travel; when tracking stops, traction fades out. The planted palm display is optional.</p>
   <label>Sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
@@ -75,6 +75,6 @@
  </div>
 </section>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
-<script type="module" src="./game.js?v=0.8.2"></script>
+<script type="module" src="./game.js?v=0.8.3"></script>
 </body>
 </html>

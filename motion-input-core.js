@@ -2,7 +2,7 @@
 // Use the original image coordinates after crop restoration, not renderer
 // transforms. At long distance, do not clamp real shoulder width to a
 // near-camera minimum: that makes gestures artificially tiny.
-import {palmSize,worldPalmMetrics} from './tracking-core.js?v=0.8.2';
+import {palmSize,worldPalmMetrics} from './tracking-core.js?v=0.8.3';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const good=(p,minimum=.40)=>p&&Number.isFinite(p.x+p.y+p.z)&&Math.min(p.visibility??1,p.presence??1)>=minimum&&p.x>=-.03&&p.x<=1.03&&p.y>=-.03&&p.y<=1.03;
 export function motionFrame(points,world,aspect,stamp,previous=null){

@@ -63,7 +63,7 @@ export function palmProjection(image,world,aspect){
  const projection=clamp(pairs.reduce((s,[a,b])=>s+screenDist(world[a],world[b],1),0)/2/length,.06,1);
  return {apparent,length,projection};
 }
-export function createSpatialHand(){return {palmLength:null,delta:null,velocity:v(),upper:null,stamp:-Infinity,quality:'waiting',lastDepth:null};}
+export function createSpatialHand(){return {palmLength:null,delta:null,motionDelta:null,velocity:v(),upper:null,stamp:-Infinity,quality:'waiting',lastDepth:null};}
 export function resetSpatialHand(s,keepCalibration=false){
  const palmLength=keepCalibration?s.palmLength:null;Object.assign(s,createSpatialHand(),{palmLength});
 }
@@ -129,6 +129,9 @@ export function observeSpatialHand(s,body,i,image,world,aspect,stamp,reach=1.13,
   const f=pWeight*.22;d.x+=(arm.delta.x-d.x)*f;d.y+=(arm.delta.y-d.y)*f;
  }
  let target=normalizeReach(d,body,i,reach,sensitivity);
+ // Locomotion uses this unsnapped wrist observation, never the visual
+ // straight-arm reconstruction or extrapolated render position.
+ s.motionDelta={...target};
  // Strongly aligned, extended observations retain full anatomical reach.
  if(arm&&pWeight>.68&&arm.straight>.72&&len(target)>reach*.67){
   const extent=Math.max(len(target),reach*(.92+.075*arm.straight));
