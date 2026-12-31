@@ -4,6 +4,9 @@ const SIDES=['left','right'];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const areaError=(a,b)=>a?.area>0&&b?.area>0?Math.abs(Math.log(a.area/b.area)):0;
 const shapeError=(a,b)=>a?.aspect&&b?.aspect?Math.abs(Math.log(a.aspect/b.aspect)):0;
+// Neon red often appears orange/pink; neon blue often appears cyan under
+// camera white balance. Merge neighbouring shades before component analysis.
+export function controllerColor(h){return h<=.105||h>=.925?'right':h>=.415&&h<=.715?'left':null;}
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
 export function createColorScanner(w,h){
  const n=w*h,labels=new Uint8Array(n),queue=new Int32Array(n),moving=new Uint8Array(n),prev=new Uint8ClampedArray(n*4);let hasPrev=false;
@@ -11,10 +14,10 @@ export function createColorScanner(w,h){
   labels.fill(0);moving.fill(0);
   for(let i=0;i<n;i++){
    const j=i*4,r=rgba[j],g=rgba[j+1],b=rgba[j+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
-   if(hasPrev&&Math.abs(r-prev[j])+Math.abs(g-prev[j+1])+Math.abs(b-prev[j+2])>65)moving[i]=1;
-   if(mx<48||mx-mn<28||(mx-mn)/mx<.38)continue;
+   if(hasPrev&&Math.abs(r-prev[j])+Math.abs(g-prev[j+1])+Math.abs(b-prev[j+2])>36)moving[i]=1;
+   if(mx<38||mx-mn<19||(mx-mn)/mx<.26)continue;
    // Red wraps around zero; bins are centred rather than edge-aligned.
-   const c=hsv(r,g,b);labels[i]=1+Math.round(c.h*12)%12;
+   const c=hsv(r,g,b),family=controllerColor(c.h);labels[i]=family==='left'?13:family==='right'?14:1+Math.round(c.h*12)%12;
   }
   const cand=[];
   for(let p=0;p<n;p++){
@@ -26,9 +29,9 @@ export function createColorScanner(w,h){
     if(y&&labels[i-w]===label){labels[i-w]=0;queue[b++]=i-w;}if(y<h-1&&labels[i+w]===label){labels[i+w]=0;queue[b++]=i+w;}
    }
    const bw=maxX-minX+1,bh=maxY-minY+1,fill=b/(bw*bh),area=b/n;
-   if(b<Math.max(13,n*.00015)||area>.15||bw<3||bh<3||fill<.23)continue;
+   if(b<Math.max(8,n*.000085)||area>.15||bw<2||bh<2||fill<.20)continue;
    const r=sr/b,g=sg/b,bl=sb/b,cv=hsv(r,g,bl);
-   cand.push({...cv,r,g,b:bl,x:(sx/b+.5)/w,y:(sy/b+.5)/h,area,aspect:Math.max(bw,bh)/Math.max(1,Math.min(bw,bh)),fill,motion:motion/b,box:{x:minX/w,y:minY/h,w:bw/w,h:bh/h},confidence:clamp(fill*.58+Math.min(1,b/75)*.42,0,1)});
+   cand.push({...cv,family:label===13?'left':label===14?'right':null,r,g,b:bl,x:(sx/b+.5)/w,y:(sy/b+.5)/h,area,aspect:Math.max(bw,bh)/Math.max(1,Math.min(bw,bh)),fill,motion:motion/b,box:{x:minX/w,y:minY/h,w:bw/w,h:bh/h},confidence:clamp(fill*.58+Math.min(1,b/75)*.42,0,1)});
   }
   prev.set(rgba);hasPrev=true;return cand;
  };
@@ -67,7 +70,7 @@ export function autoCalibrationStep(s,candidates,facing='user'){
 export function createIdentityState(){return {left:{last:null,pending:null,misses:0},right:{last:null,pending:null,misses:0}};}
 export function clearIdentity(s,side){s[side]={last:null,pending:null,misses:0};}
 function profileMatch(c,m){
- return hueDistance(c.h,m.h)<.070&&c.s>=Math.max(.31,m.s*.52)&&c.v>=Math.max(.13,m.v*.30)&&(!m.area||areaError(c,m)<2.0)&&(!m.aspect||shapeError(c,m)<1.25);
+ return (hueDistance(c.h,m.h)<.085||(m.family&&m.family===c.family&&hueDistance(c.h,m.h)<.18))&&c.s>=Math.max(.24,m.s*.40)&&c.v>=Math.max(.12,m.v*.25)&&(!m.area||areaError(c,m)<2.0)&&(!m.aspect||shapeError(c,m)<1.25);
 }
 export function identifyController(s,side,marker,candidates,t){
  if(!marker)return null;const state=s[side],last=state.last,prior=last??marker;
@@ -114,22 +117,50 @@ export function automaticTriggerAssignments(devices,existing={}){
 // Automatic acquisition for the common blue-left/red-right pair. No screen
 // zones, pose ritual, or requirement to see both controllers simultaneously.
 export function createQuickAcquire(){return {left:null,right:null};}
-export function quickAcquire(s,side,candidates){
- const hue=side==='left'?.56:0;
- const eligible=candidates.filter(c=>!c.partial&&hueDistance(c.h,hue)<(side==='left'?.105:.065)&&c.s>.46&&c.area>.00022&&c.area<.085&&c.aspect<8);
- const prior=s[side];let best=null,score=-Infinity;
+export function controllerCandidates(side,candidates){
+ return candidates.filter(c=>!c.partial&&(c.family??controllerColor(c.h))===side&&c.s>=.26&&c.area>=.000085&&c.area<.11&&c.aspect<=11&&c.fill>=.20);
+}
+// A held trigger gives a strong identity cue, not a position measurement.
+// Require visible displacement even with the trigger held; static scenery
+// cannot become a hand merely because the user presses a button.
+export function quickAcquire(s,side,candidates,{pressed=false}={}){
+ const eligible=controllerCandidates(side,candidates);
+ let prior=s[side];
+ // If a static background patch was observed first, allow a newly moving
+ // component to become the seed rather than following the wall forever.
+ if(prior&&prior.moving===0&&eligible.some(c=>c.motion>.07&&distance(c,prior.c)>.045)&&!eligible.some(c=>c.motion>.035&&distance(c,prior.c)<.035))prior=null;
+ let best=null,score=-Infinity,runner=null,runnerScore=-Infinity;
  for(const c of eligible){
-  if(!prior&&c.motion<.07)continue;
-  if(prior&&(distance(c,prior.c)>.25||hueDistance(c.h,prior.c.h)>.08||areaError(c,prior.c)>1.25))continue;
-  const k=c.confidence+c.motion*1.4-(prior?distance(c,prior.c)*3:0);
-  if(k>score){best=c;score=k;}
+  const d=prior?distance(c,prior.c):0,ratio=prior?areaError(c,prior.c):0;
+  if(prior&&(d>.43||ratio>2.1))continue;
+  const k=c.confidence*.65+Math.min(.34,c.motion)*2.2+Math.min(.22,Math.sqrt(c.area)*3)
+   -(prior?d*1.1+ratio*.17:0);
+  if(k>score){runner=best;runnerScore=score;best=c;score=k;}
+  else if(k>runnerScore){runner=c;runnerScore=k;}
  }
- if(!best){s[side]=null;return null;}
- const count=(prior?.count??0)+1,moving=(prior?.moving??0)+(best.motion>.065?1:0);
- const first=prior?.first??best,travel=Math.max(prior?.travel??0,distance(first,best));
- s[side]={c:best,count,moving,first,travel};
- if(count>=3&&moving>=2&&travel>=.012){s[side]=null;return {...best,profile:true};}
+ if(best&&runner&&score-runnerScore<.10&&distance(best,runner)>.05){
+  // Prefer the one already followed; otherwise wait for a clearer motion cue.
+  if(!prior||Math.abs(distance(best,prior.c)-distance(runner,prior.c))<.035)best=null;
+ }
+ if(!best){
+  if(prior&&prior.misses<2)s[side]={...prior,misses:prior.misses+1};else s[side]=null;
+  return null;
+ }
+ const first=prior?.first??best,delta=prior?distance(best,prior.c):0;
+ // If still for a long time, keep the current observation as a fresh anchor.
+ const age=(prior?.age??0)+1,travel=Math.max(prior?.travel??0,distance(first,best));
+ const moving=(prior?.moving??0)+(prior&&delta>=.003&&best.motion>=.018?1:0);
+ const state={c:best,first,age,moving,travel,misses:0};
+ const enough=pressed?age>=2&&moving>=1&&travel>=.005:age>=3&&moving>=2&&travel>=.009;
+ if(enough){s[side]=null;return {...best,profile:true};}
+ s[side]=age>=24?{...state,first:best,age:1,moving:0,travel:0}:state;
  return null;
+}
+// Selecting the visible component (not an individual tiny pixel patch) is a
+// fallback for nonstandard colors or visually ambiguous scenes.
+export function tappedController(candidates,x,y){
+ const near=candidates.filter(c=>c.box&&x>=c.box.x-.012&&y>=c.box.y-.012&&x<=c.box.x+c.box.w+.012&&y<=c.box.y+c.box.h+.012);
+ return near.sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0]??null;
 }
 // Ignore cropped color components: their centroid and apparent area change
 // abruptly at the image boundary even if the actual controller does not.

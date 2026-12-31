@@ -1,5 +1,5 @@
 // Local-only image processing worker; no camera frames leave the browser.
-import {createColorScanner,rejectEdgeComponents} from './joy-identity-core.js?v=2';
+import {createColorScanner,rejectEdgeComponents} from './joy-identity-core.js?v=3';
 let scan=null,epoch=-1,w=0,h=0;
 self.onmessage=e=>{
  const {id,epoch:next,stamp,width,height,rgba,rect}=e.data;

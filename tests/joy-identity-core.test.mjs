@@ -72,3 +72,46 @@ test('a moving controller can return on the far side after a long off-screen los
  for(let i=16;i<23;i++){a=frame();box(a,125+(i-16)*2,54,10,15,red);got=identifyController(s,'right',marker,scan(a),i*33);}
  assert.ok(got&&got.x>.8);
 });
+
+import {controllerCandidates,tappedController} from '../joy-identity-core.js';
+test('dim neon red/orange and blue/cyan shells are recognized as whole components',()=>{
+ const scan=createColorScanner(w,h),a=frame();
+ box(a,20,40,5,12,[103,136,154]);box(a,25,40,5,12,[91,127,183]); // shaded blue/cyan
+ box(a,95,48,5,12,[149,79,61]);box(a,100,48,5,12,[166,82,99]); // orange/pink under white balance
+ const c=scan(a);
+ const [l]=controllerCandidates('left',c),[r]=controllerCandidates('right',c);
+ assert.ok(l&&r);assert.ok(l.box.w>=9/w&&r.box.w>=9/w,'adjacent hues merge rather than fragment');
+ assert.ok(l.area>.005&&r.area>.005);
+});
+test('a small visible distant controller can confirm with a held trigger and tiny stroke',()=>{
+ const scan=createColorScanner(320,240),q=createQuickAcquire();
+ const make=x=>{const a=new Uint8ClampedArray(320*240*4).fill(40);
+ for(let j=108;j<114;j++)for(let i=x;i<x+3;i++)a.set([110,160,180,255],(j*320+i)*4);
+ return a;};
+ assert.equal(quickAcquire(q,'left',scan(make(95)),{pressed:true}),null);
+ const found=quickAcquire(q,'left',scan(make(97)),{pressed:true});
+ assert.ok(found);assert.ok(found.area<.0003);
+});
+test('holding a trigger cannot label stationary colored background as a controller',()=>{
+ const scan=createColorScanner(w,h),q=createQuickAcquire();
+ for(let i=0;i<35;i++){
+  const a=box(frame(),45,32,12,20,red);
+  assert.equal(quickAcquire(q,'right',scan(a),{pressed:true}),null);
+ }
+});
+test('controller entering elsewhere takes precedence over a previously stationary patch',()=>{
+ const scan=createColorScanner(w,h),q=createQuickAcquire();
+ for(let i=0;i<5;i++)quickAcquire(q,'right',scan(box(frame(),10,10,24,22,red)),{pressed:true});
+ let found=null;
+ for(let i=0;i<7&&!found;i++){
+  const a=frame();box(a,10,10,24,22,red);box(a,111-i*2,65,8,14,[170,72,52]);
+  found=quickAcquire(q,'right',scan(a),{pressed:true});
+ }
+ assert.ok(found&&found.x>.55);
+});
+test('a tapped small marker chooses the component profile and not a distant object',()=>{
+ const scan=createColorScanner(w,h),a=frame();box(a,15,40,3,5,blue);box(a,85,30,12,18,blue);
+ const c=scan(a),picked=tappedController(c,16/w,42/h);
+ assert.ok(picked&&picked.x<.2);
+ assert.equal(tappedController(c,.5,.9),null);
+});
