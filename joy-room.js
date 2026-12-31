@@ -1,3 +1,4 @@
+import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
 import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal} from './joy-room-core.js?v=2';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
@@ -120,10 +121,7 @@ export async function createJoyRoom(){
  $('recenter').onclick=()=>{recenterDeviceLook(look,view);turnUntil=performance.now()+250;orientationMessage='Orientation recentered';refreshLook();};
  $('room-reset').onclick=()=>{resetRoom(state);turnUntil=performance.now()+200;};
  if($('climb-start'))$('climb-start').onclick=()=>{startAtClimbingWall(state);turnUntil=performance.now()+200;};
- if($('expand-view'))$('expand-view').onclick=()=>{
-  const on=document.body.classList.toggle('play-view');$('expand-view').textContent=on?'Exit expanded view':'Expand view';
-  if(on){$('room-setup').open=false;container.scrollIntoView({block:'start'});}resize();
- };
+ if($('expand-view'))attachGameFullscreen({panel:container.closest('.room-panel'),button:$('expand-view'),onResize:resize});
  $('gain').oninput=()=>{$('gain-value').textContent=Number($('gain').value).toFixed(2)+'×';};
  const rebase=()=>{if(look.enabled)invalidateDeviceLook(look,view);turnUntil=performance.now()+350;};
  window.addEventListener('orientationchange',rebase);window.screen?.orientation?.addEventListener?.('change',rebase);
