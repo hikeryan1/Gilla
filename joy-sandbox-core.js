@@ -1,0 +1,88 @@
+// Lightweight, original yellow-room object sandbox. All positions, contacts
+// and throws are virtual; camera frames never leave the local device.
+const SIDES=['left','right'];
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const v=(x=0,y=0,z=0)=>({x,y,z});
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+const down=b=>!!b?.pressed||b?.value>=.65;
+export function objectButtons(devices=[]){
+ const paired=devices.find(d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id)&&d.buttons.length>=14);
+ const result={left:false,right:false,available:{left:false,right:false}};
+ for(const [side,index,label] of [['left',13,'l'],['right',3,'r']]){
+  const d=paired??devices.find(d=>d.mapping==='standard'&&new RegExp('joy-con\\s*\\('+label+'\\)','i').test(d.id)&&d.buttons.length>index);
+  if(d?.buttons[index]){result.available[side]=true;result[side]=down(d.buttons[index]);}
+ }
+ return result;
+}
+export const PROPS=[
+ ['amber-cube','box','#bd772d',.22,-.65,2.55],
+ ['blue-ball','ball','#567d9e',.21,.65,2.48],
+ ['green-cylinder','cylinder','#548564',.22,-1.8,1.6],
+ ['red-block','box','#aa5e47',.24,1.75,1.45],
+ ['cream-ball','ball','#e0cba1',.19,-2.5,-1.5],
+ ['purple-cylinder','cylinder','#8880a6',.20,2.35,-1.7],
+ ['teal-ball','ball','#559c9c',.23,.25,-3.0],
+ ['brown-box','box','#966c44',.25,-3.85,3.1],
+ ['gray-cylinder','cylinder','#87928d',.19,3.8,3.15],
+ ['orange-cube','box','#cb9552',.23,-.7,-5.3]
+];
+export function createSandbox(){
+ return {objects:PROPS.map(([id,shape,color,r,x,z])=>({id,shape,color,r,pos:v(x,r,z),velocity:v(),spin:0,holder:null})),held:{left:null,right:null},previous:{left:false,right:false}};
+}
+export function resetSandbox(s){Object.assign(s,createSandbox());}
+export function releaseObject(s,k){
+ const o=s.objects.find(x=>x.id===s.held[k]);if(o)o.holder=null;s.held[k]=null;
+}
+function choose(s,k,hand,player,yaw){
+ if(!hand)return null;
+ const sign=k==='left'?-1:1,c=Math.cos(yaw),n=Math.sin(yaw),sh={x:player.x+c*sign*.31+n*.06,y:player.y+1.13,z:player.z-n*sign*.31+c*.06};
+ let winner=null,score=Infinity;
+ for(const o of s.objects){
+  if(o.holder||dist(o.pos,sh)>1.49+o.r)continue;
+  const h=dist(o.pos,hand),dx=o.pos.x-player.x,dz=o.pos.z-player.z,forward=-dx*n-dz*c,side=dx*c-dz*n;
+  if(h>.48+o.r&&(forward<-.10||sign*side<-.28))continue;
+  const cost=h+(sign*side<-.15?.35:0);if(cost<score){winner=o;score=cost;}
+ }
+ return winner;
+}
+function collideRoom(o,bounds){
+ const p=o.pos,q=o.velocity,r=o.r;
+ const lowX=bounds.minX+r,highX=bounds.maxX-r,lowZ=bounds.minZ+r,highZ=bounds.maxZ-r;
+ if(p.x<lowX||p.x>highX){p.x=clamp(p.x,lowX,highX);q.x*=-.32;}
+ if(p.z<lowZ||p.z>highZ){p.z=clamp(p.z,lowZ,highZ);q.z*=-.32;}
+ if(p.y<r){p.y=r;q.y=q.y<-.55?-q.y*.27:0;q.x*=.87;q.z*=.87;}
+ if(p.y>4.60-r){p.y=4.60-r;q.y=Math.min(0,q.y);}
+}
+export function stepSandbox(s,{dt=0,bounds,player,yaw=0,hands={},buttons={},anchors={},enabled=true}){
+ const now=Object.fromEntries(SIDES.map(k=>[k,!!(buttons[k]&&buttons.available?.[k])]));
+ const dtSafe=clamp(dt,0,.10);
+ if(!enabled){s.previous=now;return;}
+ for(const k of SIDES){
+  if(s.held[k]&&(anchors[k]||!now[k]))releaseObject(s,k);
+  // Hold the face button to grip; release it to drop. A held input may
+  // acquire an object that enters reach later, but never through a wall grip.
+  if(now[k]&&!s.held[k]&&!anchors[k]){
+   const o=choose(s,k,hands[k],player,yaw);if(o){o.holder=k;s.held[k]=o.id;o.velocity=v();}
+  }
+ }
+ s.previous=now;
+ for(const o of s.objects){
+  if(o.holder){
+   const h=hands[o.holder];if(h){
+    const next={x:h.x-Math.sin(yaw)*.13,y:h.y+.015,z:h.z-Math.cos(yaw)*.13};
+    const q=dtSafe>.001?v((next.x-o.pos.x)/dtSafe,(next.y-o.pos.y)/dtSafe,(next.z-o.pos.z)/dtSafe):v();
+    const speed=Math.hypot(q.x,q.y,q.z),scale=Math.min(1,3.8/Math.max(.01,speed));
+    o.velocity={x:q.x*scale,y:q.y*scale,z:q.z*scale};o.pos=next;collideRoom(o,bounds);
+   }continue;
+  }
+  const n=Math.max(1,Math.ceil(dtSafe/.016)),step=dtSafe/n;
+  for(let i=0;i<n;i++){o.velocity.y-=9.8*step;o.pos.x+=o.velocity.x*step;o.pos.y+=o.velocity.y*step;o.pos.z+=o.velocity.z*step;collideRoom(o,bounds);const drag=Math.exp(-(o.pos.y<=o.r+.005?4:.25)*step);o.velocity.x*=drag;o.velocity.z*=drag;}
+  o.spin+=Math.hypot(o.velocity.x,o.velocity.z)*dtSafe/Math.max(.06,o.r);
+ }
+ // Modest bounded object/object separation, excluding occupied hands.
+ for(let i=0;i<s.objects.length;i++)for(let j=i+1;j<s.objects.length;j++){
+  const a=s.objects[i],b=s.objects[j];if(a.holder||b.holder)continue;const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z,d=Math.hypot(dx,dz),over=a.r+b.r-d;
+  if(over<=0||Math.abs(a.pos.y-b.pos.y)>a.r+b.r)continue;
+  const nx=d>.001?dx/d:1,nz=d>.001?dz/d:0; a.pos.x-=nx*over*.5;a.pos.z-=nz*over*.5;b.pos.x+=nx*over*.5;b.pos.z+=nz*over*.5;collideRoom(a,bounds);collideRoom(b,bounds);
+ }
+}

@@ -12,7 +12,7 @@ export function shoulderButtons(devices=[]){
  return result;
 }
 export function createButtonPush(){
- return {mode:null,phase:'idle',time:0,ready:0,latch:0,prepSide:null,previous:{left:false,right:false,l:false,r:false},queue:null,active:null,poses:{left:null,right:null},anchors:{left:null,right:null}};
+ return {mode:null,phase:'idle',time:0,ready:0,latch:0,prepSide:null,previous:{left:false,right:false,l:false,r:false},queue:null,queuePower:1,clock:0,lastPushPress:-Infinity,active:null,poses:{left:null,right:null},anchors:{left:null,right:null}};
 }
 export function clearButtonPush(s){Object.assign(s,createButtonPush());}
 export function updateButtonIntent(s,{mode='buttons',trigger={},shoulders={},enabled=true}={},dt=0){
@@ -21,6 +21,7 @@ export function updateButtonIntent(s,{mode='buttons',trigger={},shoulders={},ena
  const connected=!!(trigger.available?.left||trigger.available?.right)&&((mode==='dual'||mode==='opposite')?!!(trigger.available?.left&&trigger.available?.right):!!(shoulders.available?.left||shoulders.available?.right));
  if(s.mode!==mode){clearButtonPush(s);s.mode=mode;s.previous=now;return {armed:false,connected};}
  if(!enabled||!connected){clearButtonPush(s);s.mode=mode;s.previous=now;return {armed:false,connected};}
+ s.clock+=Math.max(0,dt);
  const prior=s.previous,wasArmed=s.latch>0||prior.left||prior.right;
  const rising={left:zl&&!prior.left,right:zr&&!prior.right,l:l&&!prior.l,r:r&&!prior.r};s.previous=now;
  if(mode==='dual'){
@@ -30,6 +31,11 @@ export function updateButtonIntent(s,{mode='buttons',trigger={},shoulders={},ena
   if(zr)s.latch=Infinity;
   const armed=s.latch>0;
   if(rising.left&&prepared&&armed){
+   const gap=s.clock-s.lastPushPress;s.lastPushPress=s.clock;
+   // Faster *real* button edges increase the next propulsion impulse.
+   // Coalesce rapid taps while recovering into at most one pending push.
+   const rateBoost=Number.isFinite(gap)?Math.max(1,Math.min(1.75,1+(.65-gap)*1.65)):1;
+   s.queuePower=Math.min(1.85,Math.max(s.queuePower,rateBoost)+(s.queue?.length ? .10 : 0));
    s.queue=['left','right'];
    s.latch=zr?Infinity:0;
   }

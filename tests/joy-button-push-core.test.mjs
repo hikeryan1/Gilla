@@ -108,3 +108,13 @@ test('v20: holding ZR and tapping ZL repeatedly launches two-palm pushes without
  m.set({zl:true});m.step(8);m.set({zl:false});m.step(10);m.set({zl:true});m.step(45);
  assert.equal(m.state.hopCount,2);assert.ok(m.state.pos.z<SPAWN.z-.7);
 });
+
+test('v21: rapid ZL presses increase bounded propulsion compared with spaced presses',()=>{
+ const fast=run({mode:'dual'}),slow=run({mode:'dual'});
+ for(const m of [fast,slow]){m.set({zr:true});m.step(10);m.set({zl:true});m.step(8);m.set({zl:false});}
+ fast.step(8);slow.step(52);
+ for(const m of [fast,slow]){m.set({zl:true});m.step(55);}
+ assert.equal(fast.state.hopCount,2);assert.equal(slow.state.hopCount,2);
+ assert.ok(fast.state.travel>slow.state.travel,JSON.stringify({fast:fast.state.travel,slow:slow.state.travel}));
+ assert.ok(Math.hypot(fast.state.velocity.x,fast.state.velocity.z)<=13);
+});

@@ -24,3 +24,5 @@ body.play-view{overflow:hidden;overscroll-behavior:none}
 .practice-turn{grid-template-columns:repeat(2,44px)}.practice-turn button:last-child{grid-column:span 2;font-size:12px}
 .practice-touch button{height:44px;min-width:44px;padding:0;background:#17251de0;color:#fcfbde;border:1px solid #71837b;border-radius:9px;font-size:19px;touch-action:none;user-select:none}
 .practice-touch button:active{background:#b6cc84;color:#14221b}
+
+.practice-turn button{font-size:12px}.practice-turn button:nth-child(-n+2){font-size:19px}.practice-turn button:last-child{grid-column:auto}.room-controls select{max-width:55vw}.room-controls label input[type=checkbox]{vertical-align:middle;accent-color:var(--accent)}

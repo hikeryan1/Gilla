@@ -71,3 +71,11 @@ test('single discontinuous compass rebasing sample is ignored',()=>{
  const {v,sample,frames}=sim();sample(0);sample(180);frames();close(v.yaw,.3);
  sample(190);frames();close(v.yaw,.3+10*rad);
 });
+
+test('level mode isolates horizontal yaw from controller height and pitch changes',()=>{
+ const s=createDeviceLook(),v={yaw:0,pitch:0};enableDeviceLook(s,true,v,true);
+ updateDeviceLook(s,{alpha:20,beta:64,gamma:0},100,0,v);
+ updateDeviceLook(s,{alpha:55,beta:112,gamma:0},200,0,v);
+ for(let i=0;i<80;i++){const d=consumeDeviceLook(s,.016,v);v.yaw+=d.yaw;v.pitch+=d.pitch;}
+ close(v.pitch,0,.00001);close(v.yaw,35*rad);
+});

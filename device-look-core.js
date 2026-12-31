@@ -11,19 +11,19 @@ export function deviceAngles({alpha,beta,gamma}={}){
  const y=-Math.cos(b)*Math.cos(g);
  const z=Math.sin(a)*Math.sin(g)-Math.cos(a)*Math.sin(b)*Math.cos(g);
  const horizontal=Math.hypot(x,z);
- return {yaw:horizontal>.13?Math.atan2(-x,-z):null,pitch:Math.atan2(y,horizontal)};
+ return {yaw:horizontal>.13?Math.atan2(-x,-z):null,pitch:Math.atan2(y,horizontal),horizontal};
 }
 export const deviceLookActive=s=>s.enabled&&s.ready;
 export function createDeviceLook(){
- return {enabled:false,ready:false,anchor:true,screen:null,lastYaw:null,lastAt:-Infinity,
+ return {enabled:false,level:false,ready:false,anchor:true,screen:null,lastYaw:null,lastAt:-Infinity,
   sample:null,baseSensorPitch:0,baseViewPitch:0,targetYaw:0,targetPitch:0};
 }
 function anchor(s,view,angles=null){
  s.targetYaw=view.yaw;s.targetPitch=view.pitch;s.baseViewPitch=view.pitch;
  s.lastYaw=angles?.yaw??null;s.baseSensorPitch=angles?.pitch??0;s.anchor=!angles;
 }
-export function enableDeviceLook(s,enabled,view){
- Object.assign(s,createDeviceLook(),{enabled});anchor(s,view);
+export function enableDeviceLook(s,enabled,view,level=false){
+ Object.assign(s,createDeviceLook(),{enabled,level});anchor(s,view);
 }
 // Recenter without changing the player's current virtual heading.
 export function recenterDeviceLook(s,view){
@@ -35,6 +35,7 @@ export function invalidateDeviceLook(s,view){
 export function updateDeviceLook(s,sample,at,screen,view){
  if(!s.enabled||!Number.isFinite(at)||at<s.lastAt)return false;
  const angles=deviceAngles(sample);if(!angles)return false;
+ if(s.level&&angles.horizontal<.25)angles.yaw=null;
  const reset=s.anchor||s.screen!==screen;
  const dt=at-s.lastAt;s.lastAt=at;s.sample=angles;s.screen=screen;s.ready=true;
  if(reset){anchor(s,view,angles);return true;}
@@ -44,7 +45,7 @@ export function updateDeviceLook(s,sample,at,screen,view){
   if(!(dt<60&&Math.abs(dy)>1.75))s.targetYaw+=dy;
  }
  s.lastYaw=angles.yaw;
- s.targetPitch=clamp(s.baseViewPitch+angles.pitch-s.baseSensorPitch,-1.53,1.30);
+ s.targetPitch=s.level?s.baseViewPitch:clamp(s.baseViewPitch+angles.pitch-s.baseSensorPitch,-1.53,1.30);
  return true;
 }
 export function consumeDeviceLook(s,dt,view){
