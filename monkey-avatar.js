@@ -3,8 +3,8 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const MONKEY_SHOULDER={x:.31,y:1.13,z:.06};
 export const FINGER_LENGTHS=[.128,.154,.146,.111];
-export function fingerShape(length,curl,splay=0){
- const bend=.12+clamp(curl,0,1)*.85,angles=[bend*.14,bend*.62,bend*1.16],weights=[.43,.34,.23],p=[{x:0,y:0,z:0}];
+export function fingerShape(length,curl,splay=0,planted=false){
+ const bend=planted?0:.15+clamp(curl,0,1)*.92,angles=[bend*.14,bend*.62,bend*1.16],weights=[.43,.34,.23],p=[{x:0,y:0,z:0}];
  for(let i=0;i<3;i++){const a=angles[i],last=p.at(-1),d=length*weights[i];p.push({x:last.x+splay*d,y:last.y-Math.sin(a)*d,z:last.z-Math.cos(a)*d});}
  return p;
 }
@@ -91,14 +91,17 @@ export function createMonkeyAvatar(T){
   hand.add(palm.mesh);
   ell(hand,pad,0,-.035,-.084,.069,.019,.076);
   for(let i=0;i<4;i++){
-   const finger=sweep(10,10,fur),baseX=(i-1.5)*.044,baseZ=-.142+Math.abs(i-1.5)*.009;
+   const finger=sweep(10,10,fur),baseX=(i-1.5)*.046,baseZ=-.145+Math.abs(i-1.5)*.012;
    finger.mesh.position.set(baseX,0,baseZ);hand.add(finger.mesh);
-   fingers.push({finger,length:FINGER_LENGTHS[s===1?3-i:i],splay:(i-1.5)*.095,rad:[.020,.021,.021,.0195,.0185,.018,.017,.015,.011,.002]});
+   fingers.push({finger,length:FINGER_LENGTHS[s===1?3-i:i],splay:(i-1.5)*.085,rad:[.022,.023,.022,.021,.020,.019,.018,.016,.012,.003]});
   }
   const thumb=sweep(10,10,fur);thumb.mesh.position.set(s*.067,-.005,-.042);hand.add(thumb.mesh);
   ell(hand,fur,s*.064,-.006,-.053,.036,.038,.058,s*.26);
   const contact=ell(group,new T.MeshBasicMaterial({color:'#d6f4ad',transparent:true,opacity:.75}),0,0,0,.025,.025,.025);contact.visible=false;
-  const rotation=new T.Quaternion(),targetQuat=new T.Quaternion(),matrix=new T.Matrix4(),axisZ=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),up=new T.Vector3(0,1,0);let closed=-1,initial=true;const twist=new T.Quaternion(),twistAxis=new T.Vector3(0,0,1);
+  const shadow=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:'#171c13',transparent:true,opacity:.20,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+  shadow.rotation.x=-Math.PI/2;shadow.scale.set(.115,.158,1);shadow.visible=false;group.add(shadow);
+  const shadeOffset=new T.Vector3(0,0,-.10);
+  const rotation=new T.Quaternion(),targetQuat=new T.Quaternion(),matrix=new T.Matrix4(),axisZ=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),up=new T.Vector3(0,1,0);let closed=-1,initial=true,wasPlanted=false;const twist=new T.Quaternion(),twistAxis=new T.Vector3(0,0,1);
   const resample=(points)=>{const output=[];for(let j=0;j<10;j++){const t=j/9*3,i=Math.min(2,Math.floor(t)),f=t-i;const a=points[i],b=points[i+1];output.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f});}return output;};
   function update(solved,grip,dt,active,surfaceNormal=null,roll){
    const {shoulder,elbow,wrist}=solved,{points,radii}=armSamples(shoulder,elbow,wrist);
@@ -113,19 +116,27 @@ export function createMonkeyAvatar(T){
     axisY.copy(up).addScaledVector(axisZ,-up.dot(axisZ));
     if(axisY.lengthSq()<.045){axisY.set(0,0,-1);axisY.addScaledVector(axisZ,-axisY.dot(axisZ));}
    }
+   const planted=!!(surfaceNormal&&surfaceNormal.y>.8);
+   if(planted){axisZ.lerp(up.set(0,0,1),.45).normalize();up.set(0,1,0);}
    axisY.normalize();axisX.crossVectors(axisY,axisZ).normalize();axisY.crossVectors(axisZ,axisX).normalize();
    matrix.makeBasis(axisX,axisY,axisZ);targetQuat.setFromRotationMatrix(matrix);
    if(!surfaceNormal&&Number.isFinite(roll))targetQuat.multiply(twist.setFromAxisAngle(twistAxis,Math.max(-1.3,Math.min(1.3,roll))));
    if(initial||surfaceNormal){rotation.copy(targetQuat);initial=false;}else rotation.slerp(targetQuat,1-Math.exp(-Math.max(.001,dt)*25));
    hand.quaternion.copy(rotation);
-   const goal=surfaceNormal?.y>.8?.04:grip?.67:.05;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));
-   if(closed<0||Math.abs(curl-closed)>.003){
-    closed=curl;
-    for(const f of fingers)f.finger.set(resample(fingerShape(f.length,curl,f.splay)),f.rad,.91);
+   const goal=planted?0:grip?.67:.12;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));
+   if(closed<0||Math.abs(curl-closed)>.003||planted!==wasPlanted){
+    closed=curl;wasPlanted=planted;
+    for(const f of fingers){
+     f.finger.mesh.position.y=planted?-.031:0;
+     f.finger.set(resample(fingerShape(f.length,curl,f.splay,planted)),f.rad,.91);
+    }
     // Mirrored opposable thumb, with rounded tip and two bending joints.
+    thumb.mesh.position.y=planted?-.021:-.005;
     const tp=[{x:0,y:0,z:0},{x:s*.043,y:-.007,z:-.028},{x:s*(.064-.018*curl),y:-.012-.02*curl,z:-.062},{x:s*(.070-.036*curl),y:-.014-.045*curl,z:-.095}];
     thumb.set(resample(tp),[.029,.027,.025,.023,.021,.020,.018,.015,.010,.002],.93);
    }
+   shadow.visible=planted;
+   if(planted){shadow.position.copy(shadeOffset).applyQuaternion(rotation).add(new T.Vector3(wrist.x,wrist.y,wrist.z));shadow.position.y=wrist.y-.054;shadow.rotation.z=Math.atan2(axisZ.x,axisZ.z);}
    contact.visible=!!active&&!surfaceNormal;contact.position.copy(wrist);contact.position.y+=.13;
   }
   rigs[side]={hand,arm,update,contact};

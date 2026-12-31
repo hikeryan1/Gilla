@@ -18,3 +18,10 @@ test('continuous arm retains shoulder and wrist and tapers without separated joi
   assert.equal(result.points.length,16);assert.equal(result.radii.length,16);assert.ok(result.radii[0]>result.radii.at(-1));assert.ok(result.radii.every(r=>r>0));
  }
 });
+
+test('planted fingers flatten without shortening the finger bones',()=>{
+ for(const l of FINGER_LENGTHS){
+  const p=fingerShape(l,.8,0,true);
+  assert.ok(p.every(x=>Math.abs(x.y)<1e-10));assert.ok(Math.abs(p.at(-1).z+l)<1e-10);
+ }
+});

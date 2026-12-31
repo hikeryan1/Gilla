@@ -13,7 +13,7 @@ let scan=makeScanner();const identity=createIdentityState(),mail=createScanMailb
 let scanWorker=null,captureTimer=null,workerUnavailable=false,workerDrops=0,workerReplies=0,workerTimeouts=0,lastNativeFrame=-Infinity,scanLatency=0,scanSkips=0,videoGate=createVideoFrameGate(),cameraStartedAt=0,lastPlayAttempt=0,playPending=false,cameraHealth='off',cameraError='',rebindAttempts=0,lastRebindAt=0,frameCallback=null,presented=0,observedPresented=0,observedDecoded=null,frameSerial=0,videoFpsAt=0,videoFpsCount=0,videoFPS=0;
 let auto=null,quick=createQuickAcquire(),alignment=createHandAlignment(),lastSetupMessage=0,lastTrackingMessage=0,lastCandidates=[],colorCounts={left:0,right:0};
 let room=null,previewAt=0;
-if($('room-view'))import('./joy-room.js?v=13').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
+if($('room-view'))import('./joy-room.js?v=14').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
 let imageRect={x:0,y:0,w:1,h:1},motionQueue=[];
 const correctTracks=(source,rect)=>Object.fromEntries(SIDES.map(k=>{const a=source[k];return [k,a?{...a,x:clamp((a.x-rect.x)/rect.w,0,1),y:clamp((a.y-rect.y)/rect.h,0,1),...(Number.isFinite(a.motionX)?{motionX:clamp((a.motionX-rect.x)/rect.w,0,1),motionY:clamp((a.motionY-rect.y)/rect.h,0,1)}:{})}:null];}));
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
@@ -260,7 +260,7 @@ function applyCandidates(candidates,t,rect,buttons=trigger){
 
  for(const side of SIDES){
   tracks[side]=updateTrack(tracks[side],detections[side],t);
-  if(mode==='tag'&&detections[side]&&tracks[side])Object.assign(tracks[side],{motionX:detections[side].x,motionY:detections[side].y,captureHeld:!!(buttons[side]&&buttons.available?.[side])});
+  if(mode==='tag'&&detections[side]&&tracks[side])Object.assign(tracks[side],{motionX:detections[side].x,motionY:detections[side].y,captureHeld:!!(buttons[side]&&buttons.available?.[side]),captureAnyHeld:!!((buttons.left&&buttons.available?.left)||(buttons.right&&buttons.available?.right))});
   const track=tracks[side];if(settings[side])stats[side].frames++;
   if(track?.visible){if(!track.partial){lastSeen[side]=track;stats[side].seen++;}stats[side].max=Math.max(stats[side].max,track.speed);
    if(!neutral[side])neutral[side]=track.area;if(!previewVisible())continue;const b=track.box;

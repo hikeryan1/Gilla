@@ -1,0 +1,47 @@
+// Button-driven locomotion input. ZL/ZR prepare both arms; an explicit
+// second button press drives a virtual push. No camera inference is needed.
+const SIDES=['left','right'];
+const down=b=>!!b?.pressed||b?.value>=.65;
+export function shoulderButtons(devices=[]){
+ const paired=devices.find(d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id)&&d.buttons.length>=8);
+ const result={left:false,right:false,available:{left:false,right:false}};
+ for(const [side,index,label] of [['left',4,'l'],['right',5,'r']]){
+  const d=paired??devices.find(d=>d.mapping==='standard'&&new RegExp('joy-con\\s*\\('+label+'\\)','i').test(d.id)&&d.buttons.length>index);
+  if(d?.buttons[index]){result.available[side]=true;result[side]=down(d.buttons[index]);}
+ }
+ return result;
+}
+export function createButtonPush(){
+ return {mode:null,phase:'idle',time:0,ready:0,latch:0,prepSide:null,previous:{left:false,right:false,l:false,r:false},queue:null,active:null,poses:{left:null,right:null},anchors:{left:null,right:null}};
+}
+export function clearButtonPush(s){Object.assign(s,createButtonPush());}
+export function updateButtonIntent(s,{mode='buttons',trigger={},shoulders={},enabled=true}={},dt=0){
+ const zl=!!(trigger.left&&trigger.available?.left),zr=!!(trigger.right&&trigger.available?.right),l=!!(shoulders.left&&shoulders.available?.left),r=!!(shoulders.right&&shoulders.available?.right);
+ const now={left:zl,right:zr,l,r};
+ const connected=!!(trigger.available?.left||trigger.available?.right)&&(mode==='opposite'?!!(trigger.available?.left&&trigger.available?.right):!!(shoulders.available?.left||shoulders.available?.right));
+ if(s.mode!==mode){clearButtonPush(s);s.mode=mode;s.previous=now;return {armed:false,connected};}
+ if(!enabled||!connected){clearButtonPush(s);s.mode=mode;s.previous=now;return {armed:false,connected};}
+ const prior=s.previous,wasArmed=s.latch>0||prior.left||prior.right;
+ const rising={left:zl&&!prior.left,right:zr&&!prior.right,l:l&&!prior.l,r:r&&!prior.r};s.previous=now;
+ s.latch=Math.max(0,s.latch-dt);
+ if((rising.left||rising.right)&&(!wasArmed||mode==='buttons')){
+  s.prepSide=rising.left?'left':'right';s.latch=2.5;
+ }
+ if(zl||zr){s.latch=Math.max(s.latch,.18);if(!s.prepSide)s.prepSide=zl?'left':'right';}
+ const armed=s.latch>0||zl||zr;
+ let sides=[];
+ if(mode==='buttons'&&armed){
+  if(rising.l)sides.push('left');if(rising.r)sides.push('right');
+ }else if(mode==='opposite'&&wasArmed&&s.prepSide){
+  const opposite=s.prepSide==='left'?'right':'left';if(rising[opposite])sides=[opposite];
+ }
+ if(sides.length){
+  s.queue=[...new Set([...(s.queue??[]),...sides])];
+  // A tapped preparation is consumed by the next explicit push.
+  if(!zl&&!zr)s.latch=0;
+ }
+ return {armed,connected};
+}
+export const readyWrist=side=>({x:side==='left'?-.43:.43,y:1.17,z:-1.02});
+export const smoothstep=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
+export const mixWrist=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});

@@ -1,9 +1,10 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=9';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=10';
 import {constrainFreeWrist,keepElbowOutside,sideX} from './joy-arm-visual-core.js?v=2';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
-import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=4';
+import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=5';
+import {shoulderButtons,readyWrist,mixWrist} from './joy-button-push-core.js?v=1';
 import {frameTiming,motionTimeline} from './relay-frame-core.js?v=3';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -75,24 +76,28 @@ export async function createJoyRoom(){
  }
  $('avatar-view').onclick=()=>setInspect(!inspecting);$('avatar-close').onclick=()=>setInspect(false);
  for(const k of ['left','right'])rigs[k].ik=createStableArm({upper:.73,lower:.72});
- function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest'){
+ function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest',actionPose=null){
   const r=rigs[side],sign=side==='left'?-1:1,shoulderLocal={x:sign*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
   // Same tracked wrist, reach limits and elbow solver as the movement rig.
   const target=previewPose?{x:sign*1.02,y:.38,z:-.32}:visualWrist(pose,{aspect:camera.aspect,pitch:view.pitch,fov:camera.fov});
   const length=r.ik.lengths.upper+r.ik.lengths.lower;
-  const free=constrainFreeWrist(shoulderLocal,target,side,length,extension,poseMode==='rest');
+  const free0=constrainFreeWrist(shoulderLocal,target,side,length,actionPose?0:extension,poseMode==='rest');
+  // A prepared or pushing hand follows an explicitly animated wrist
+  // target, not a rigid straight-arm extension or a camera-ray guess.
+  const free=actionPose&&!previewPose?mixWrist(free0,actionPose.target,actionPose.weight):free0;
   const desired=anchor&&!inspecting?{...anchor.point}:handWorld(state.pos,free,view.yaw);
   if(!relayMode&&!previewPose&&!anchor){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
   const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
   const end=extendedWrist(shoulderLocal,{...measured,x:sideX(measured.x,side,anchor ? .10 : .14)},length,0);
-  const rawSolved=solveStableArm(r.ik,shoulderLocal,end,{x:sign*.94,y:-.27,z:.14},dt||1/60,sign,13);
+  const elbowHint=anchor?{x:sign*.40,y:-.72,z:-.27}:actionPose?{x:sign*.54,y:-.58,z:-.36}:{x:sign*.74,y:-.38,z:-.10};
+  const rawSolved=solveStableArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,15);
   const solved=keepElbowOutside(rawSolved,side,r.ik.lengths.upper,r.ik.lengths.lower);
   const normal=anchor&&!inspecting?rotateLocal(anchor.normal,-view.yaw):null;
   const roll=poseMode!=='rest'&&!previewPose?state.visualMemory[side]?.last?.roll:undefined;
-  r.update(solved,grip,dt||1/60,!!normal,normal,roll);
+  r.update(solved,grip&&!actionPose,dt||1/60,!!normal,normal,actionPose?undefined:roll);
   const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
- const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,wasHidden=false,orientationMessage='Orientation off';
+ const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,wasHidden=false,cameraReady=0,orientationMessage='Orientation off';
  const label=$('orient-status');
  function refreshLook(){
   $('orient').textContent=pending?'Cancel motion request':look.enabled?'Disable orientation':'Enable orientation';
@@ -171,13 +176,18 @@ export async function createJoyRoom(){
   const assist=runtime?runtime.readAssist(input,dt):readPracticeAssist(dt),playing=!inspecting&&(runtime?runtime.canPlay():true);
   const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09||Math.hypot(view.yaw-priorYaw,view.pitch-priorPitch)>.055;
   let result;
+  const mode=$('push-input')?.value||'buttons';
+  const ready=!!((input.trigger.left&&input.trigger.available?.left)||(input.trigger.right&&input.trigger.available?.right));
+  const cameraControl=mode==='camera';
+  cameraReady+=(Number(cameraControl&&ready&&playing&&!turning)-cameraReady)*(1-Math.exp(-dt*25));
+  const buttonControl=cameraControl?null:{mode,trigger:input.trigger,shoulders:shoulderButtons(input.devices),enabled:playing&&!turning&&!pending&&!wasHidden};
   const timeline=motionTimeline(t,dt,input.samples,lastTracks,input.tracks);
   const allow=playing&&!turning&&!pending&&!wasHidden&&input.cameraOn;
   for(const sample of timeline){
    // Do not retroactively treat a pre-trigger image as a held-button push.
    const tr=sample.trigger?{left:!!(input.trigger.left&&sample.trigger.left),right:!!(input.trigger.right&&sample.trigger.right),available:{left:!!(input.trigger.available?.left&&sample.trigger.available?.left),right:!!(input.trigger.available?.right&&sample.trigger.available?.right)}}:input.trigger;
    result=roomStep(state,{...input,tracks:sample.tracks??{},trigger:tr,at:sample.at,yaw:view.yaw,dt:playing?sample.dt:0,allow,sensitivity:Number($('gain').value),
-    environment:relayMode?relayCore.relayEnvironment:null,assist:sample.capture?null:assist,assistAllowed:playing&&!wasHidden});
+    environment:relayMode?relayCore.relayEnvironment:null,buttonControl,dualReady:cameraControl,assist:sample.capture?null:assist,assistAllowed:playing&&!wasHidden});
   }
   lastTracks=input.cameraOn?input.tracks:null;
   if(runtime)runtime.afterStep(result,input,dt,t,timing.raw);
@@ -194,7 +204,9 @@ export async function createJoyRoom(){
    let pose=state.visualHands[k],extension=result.extended[k],grip=!!(input.trigger?.[k]&&input.trigger?.available?.[k]);
    // A real or synthetic virtual plant supplies an exact world-space
    // wrist point. The two-bone rig bends as the body moves away.
-   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn,state.visualMemory[k]?.mode);
+   const cameraPose=cameraReady>.002?{target:readyWrist(k),weight:cameraReady*.84}:null;
+   const actionPose=inspecting?null:(result.poses[k]??cameraPose);
+   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn,state.visualMemory[k]?.mode,actionPose);
   }
   if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.worldHand,runtime.flashlight());
   if(inspecting){
@@ -209,7 +221,8 @@ export async function createJoyRoom(){
   }
   if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes';
    contactLabel('left',result.contacts.left);contactLabel('right',result.contacts.right);
-   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Momentum · '+result.hopCount+' pushes':result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted · '+result.hopCount+' pushes':result.contacts.left||result.contacts.right?'Grip ready · short downward push · '+result.hopCount+' total':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold ZL or ZR · short downward push';
+   const status=result.buttonStatus;
+   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':status?.phase==='down'?'Hands pushing down':status?.phase==='plant'?'Palms contacting floor':status?.phase==='recover'?'Hands recovering':result.hopping?'Momentum · '+result.hopCount+' pushes':status?.armed?(mode==='opposite'?'Both hands ready · press opposite trigger':'Both hands ready · press L or R'):status&&!status.connected?'Connect Joy-Cons · or choose camera stroke':status?'Press ZL or ZR to prepare both hands':result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted · '+result.hopCount+' pushes':result.contacts.left||result.contacts.right?'Grip ready · short downward push':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold either ZL or ZR · short downward push';
   }
  }
  return {update};
