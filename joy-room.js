@@ -2,12 +2,13 @@ import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
 import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=5';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
+import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js';
 import {frameTiming} from './relay-frame-core.js';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
  const container=$('room-view'),loading=$('room-load'),relayMode=document.body.dataset.world==='relay';
  let THREE,renderer,relayCore,relayView,relayRuntime,stage,runtime;
- try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=2'),import('./relay-view.js?v=2'),import('./relay-runtime.js?v=2')]);}renderer=new THREE.WebGLRenderer({antialias:!relayMode,powerPreference:'high-performance'});}
+ try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=2'),import('./relay-view.js?v=2'),import('./relay-runtime.js?v=3')]);}renderer=new THREE.WebGLRenderer({antialias:!relayMode,powerPreference:'high-performance'});}
  catch(e){loading.textContent='The 3D room could not start. Reload in Safari with WebGL enabled. Camera tracking is still available below.';throw e;}
  renderer.domElement.setAttribute('aria-label',relayMode?'3D Relay Station expedition':'3D controller movement practice room');
  renderer.setPixelRatio(Math.min(relayMode?1.25:1.6,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
@@ -55,40 +56,35 @@ export async function createJoyRoom(){
  // Small pillars away from the travel lane, only decorative.
  for(const x of [-5.6,5.6])for(const z of [-5,4]){box(.35,wallH,.4,x,wallH/2,z,materials.trim);box(.65,.14,.65,x,.07,z,materials.dark);}
  }
- const rigs={};
- const upperGeo=new THREE.CylinderGeometry(.105,.132,1,16),lowerGeo=new THREE.CylinderGeometry(.071,.113,1,16),elbowGeo=new THREE.SphereGeometry(.119,18,12),shoulderGeo=new THREE.SphereGeometry(.144,18,12);
- const palmGeo=new THREE.SphereGeometry(1,20,14),fingerGeo=new THREE.SphereGeometry(1,12,8),contactGeo=new THREE.SphereGeometry(.049,12,8);
- for(const side of ['left','right']){
-  const tone=side==='left'?'#79bad7':'#dfa08a',sleeve=new THREE.MeshStandardMaterial({color:tone,roughness:.72}),glove=new THREE.MeshStandardMaterial({color:relayMode?(side==='left'?'#628ca8':'#ac7866'):(side==='left'?'#375b71':'#785347'),emissive:relayMode?(side==='left'?'#416779':'#795445'):'#000000',emissiveIntensity:relayMode?.16:0,roughness:.78}),cuffMat=new THREE.MeshStandardMaterial({color:'#c8c8a9',roughness:.68}),grip=new THREE.MeshStandardMaterial({color:'#d5eba0',emissive:'#4a6321',emissiveIntensity:.24,roughness:.7});
-  const upper=new THREE.Mesh(upperGeo,sleeve),lower=new THREE.Mesh(lowerGeo,sleeve),joint=new THREE.Mesh(elbowGeo,sleeve),shoulder=new THREE.Mesh(shoulderGeo,sleeve),cuff=new THREE.Mesh(new THREE.CylinderGeometry(.082,.09,.065,16),cuffMat),hand=new THREE.Group(),palm=new THREE.Mesh(palmGeo,glove),fingers=[],contact=new THREE.Mesh(contactGeo,grip);
-  palm.scale.set(.106,.068,.115);palm.position.z=-.055;hand.add(palm);
-  for(let i=0;i<4;i++){const pivot=new THREE.Group(),finger=new THREE.Mesh(fingerGeo,glove);pivot.position.set((i-1.5)*.046,0,-.125);finger.scale.set(.021,.026,.055-(Math.abs(i-1.5)*.005));finger.position.z=-.042;pivot.add(finger);hand.add(pivot);fingers.push(pivot);}
-  const thumb=new THREE.Mesh(fingerGeo,glove);thumb.scale.set(.029,.036,.065);thumb.position.set(side==='left'?.095:-.095,-.006,-.035);thumb.rotation.y=(side==='left'?-1:1)*.6;hand.add(thumb);
-  scene.add(upper,lower,joint,shoulder,cuff,hand,contact);rigs[side]={upper,lower,joint,shoulder,cuff,hand,palm,fingers,thumb,contact,glove,grip,ik:createStableArm({upper:.73,lower:.72})};
+ const avatar=createMonkeyAvatar(THREE),rigs=avatar.rigs;
+ scene.add(avatar.group);
+ const inspectScene=new THREE.Scene(),inspectCamera=new THREE.PerspectiveCamera(47,1,.045,60);
+ inspectScene.background=new THREE.Color('#26392c');inspectCamera.layers.enable(1);
+ inspectScene.add(new THREE.HemisphereLight('#fff4d7','#526b4c',2.4));
+ const keyLight=new THREE.DirectionalLight('#fff6df',2.3);keyLight.position.set(-3,4,-4);inspectScene.add(keyLight);
+ const rimLight=new THREE.DirectionalLight('#8dcb96',1.2);rimLight.position.set(3,2,3);inspectScene.add(rimLight);
+ const displayFloor=new THREE.Mesh(new THREE.CircleGeometry(2,48),new THREE.MeshStandardMaterial({color:'#344c39',roughness:1}));displayFloor.rotation.x=-Math.PI/2;displayFloor.position.y=.01;inspectScene.add(displayFloor);
+ let inspecting=false;
+ function setInspect(value){
+  inspecting=!!value;container.classList.toggle('avatar-inspect',inspecting);
+  $('avatar-view').textContent=inspecting?'Return to first person':'Inspect avatar';$('avatar-view').setAttribute('aria-pressed',String(inspecting));
+  $('avatar-close').hidden=!inspecting;runtime?.setInspect(inspecting);
+  (inspecting?inspectScene:scene).add(avatar.group);
+  inspectCamera.aspect=camera.aspect;inspectCamera.updateProjectionMatrix();
  }
- const up=V(0,1,0),forward=V(0,0,-1);
- function connect(mesh,a,b){const vec=b.clone().sub(a);mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.scale.set(1,Math.max(.001,vec.length()),1);mesh.quaternion.setFromUnitVectors(up,vec.normalize());}
- function showArm(side,pose,grip,contact,extension,dt){
-  const r=rigs[side],sign=side==='left'?-1:1;
-  r.contact.visible=!!contact;
-  const shoulderLocal={x:sign*.31,y:1.13,z:.06};
-  // The same camera-space direction drives the natural and extended poses.
-  // Only the held trigger extends its corresponding arm.
-  const target=visualWrist(pose,{aspect:camera.aspect,pitch:view.pitch,fov:camera.fov});
+ $('avatar-view').onclick=()=>setInspect(!inspecting);$('avatar-close').onclick=()=>setInspect(false);
+ for(const k of ['left','right'])rigs[k].ik=createStableArm({upper:.73,lower:.72});
+ function showArm(side,pose,grip,contact,extension,dt,previewPose=false){
+  const r=rigs[side],sign=side==='left'?-1:1,shoulderLocal={x:sign*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
+  // Same tracked wrist, reach limits and elbow solver as the movement rig.
+  const target=previewPose?{x:sign*.85,y:.12,z:-.22}:visualWrist(pose,{aspect:camera.aspect,pitch:view.pitch,fov:camera.fov});
   const desired=handWorld(state.pos,target,view.yaw);
-  if(!relayMode){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
-  // Solve the actual two-bone geometry in body space, with a continuous elbow bend.
+  if(!relayMode&&!previewPose){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
   const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
   const end=extendedWrist(shoulderLocal,measured,r.ik.lengths.upper+r.ik.lengths.lower,extension);
   const solved=solveStableArm(r.ik,shoulderLocal,end,{x:sign*.6,y:-.8,z:.15},dt||1/60,sign);
-  const world=p=>{const w=handWorld(state.pos,p,view.yaw);return V(w.x,w.y,w.z);};
-  const shoulder=world(solved.shoulder),elbow=world(solved.elbow),wrist=world(solved.wrist);
-  connect(r.upper,shoulder,elbow);connect(r.lower,elbow,wrist);r.joint.position.copy(elbow);r.shoulder.position.copy(shoulder);
-  const direction=wrist.clone().sub(elbow).normalize();r.cuff.position.copy(wrist).addScaledVector(direction,-.035);r.cuff.quaternion.setFromUnitVectors(up,direction);
-  r.hand.position.copy(wrist);
-  r.hand.quaternion.setFromUnitVectors(forward,direction);
-  for(const finger of r.fingers)finger.rotation.x=grip?1.0:.10;
-  r.palm.material=grip?r.grip:r.glove;r.contact.position.copy(wrist);r.contact.position.y+=.15;
+  r.update(solved,grip,dt||1/60,contact&&!inspecting);
+  const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
  const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,wasHidden=false,orientationMessage='Orientation off';
  const label=$('orient-status');
@@ -129,7 +125,7 @@ export async function createJoyRoom(){
  const rebase=()=>{if(look.enabled)invalidateDeviceLook(look,view);turnUntil=performance.now()+350;};
  window.addEventListener('orientationchange',rebase);window.screen?.orientation?.addEventListener?.('change',rebase);
  window.addEventListener('pagehide',()=>stopLook());document.addEventListener('visibilitychange',()=>{wasHidden=document.hidden;if(!document.hidden){rebase();lastTick=0;}});
- function resize(){const w=Math.max(1,container.clientWidth),h=Math.max(1,container.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+ function resize(){const w=Math.max(1,container.clientWidth),h=Math.max(1,container.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();inspectCamera.aspect=w/h;inspectCamera.updateProjectionMatrix();}
  const observer=new ResizeObserver(resize);observer.observe(container);resize();refreshLook();
  if(relayMode)runtime=relayRuntime.createRelayRuntime({state,view,renderer,resetPlayer:p=>{resetRoom(state);Object.assign(state.pos,p);},recenter:()=>{if(look.enabled)recenterDeviceLook(look,view);}});
  loading.hidden=true;
@@ -137,7 +133,7 @@ export async function createJoyRoom(){
  function update(input){
   const t=input.at,timing=frameTiming(t,lastTick||NaN),dt=timing.dt;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
   const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09;
-  const assist=runtime?.readAssist(input,dt),playing=runtime?runtime.canPlay():true;
+  const assist=runtime?.readAssist(input,dt),playing=!inspecting&&(runtime?runtime.canPlay():true);
   let result;
   for(const subDt of timing.steps){
    result=roomStep(state,{...input,yaw:view.yaw,dt:playing?subDt:0,allow:playing&&!turning&&!pending&&!wasHidden&&input.cameraOn,sensitivity:Number($('gain').value),
@@ -152,10 +148,19 @@ export async function createJoyRoom(){
    if(relayMode&&!input.cameraOn&&state.hop?.assist&&k===(state.hopCount%2?'left':'right')){
     const a=Math.sin(Math.PI*Math.min(1,state.hop.elapsed/state.hop.duration));pose={...pose,y:pose.y-.15*a,z:pose.z-.13*a};extension=Math.max(extension,a*.84);
    }
-   showArm(k,pose,grip,result.contacts[k],extension,dt);
+   showArm(k,pose,grip,result.contacts[k],extension,dt,inspecting&&!input.cameraOn);
   }
-  if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.hand.position,runtime.flashlight());
-  renderer.render(scene,camera);
+  if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.worldHand,runtime.flashlight());
+  if(inspecting){
+   avatar.group.position.set(0,0,0);avatar.group.rotation.set(0,0,0);
+   // Fit the whole model on both portrait and landscape screens.
+   const distance=Math.max(2.9,2.8/Math.max(.62,inspectCamera.aspect));
+   inspectCamera.position.set(-distance*.28,1.47,-distance);inspectCamera.lookAt(0,.91,0);
+   renderer.render(inspectScene,inspectCamera);
+  }else{
+   avatar.group.position.set(state.pos.x,state.pos.y,state.pos.z);avatar.group.rotation.set(0,view.yaw,0);
+   renderer.render(scene,camera);
+  }
   if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m';
    contactLabel('left',result.contacts.left);contactLabel('right',result.contacts.right);
    $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Hopping · '+result.hopCount:result.contacts.left||result.contacts.right?'Arm extended · push down':!input.cameraOn?(relayMode?'Touch / keyboard mode':'Start camera below'):!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Searching for controllers…':'Hold ZL or ZR · short downward push';

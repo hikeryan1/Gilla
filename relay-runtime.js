@@ -6,9 +6,9 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
  const SAVE='gilla-relay-checkpoint-v1',BEST='gilla-relay-best-v1';
  const game=createRelayGame(),keys=new Set(),touch=new Map(),menu=$('relay-menu'),mapPanel=$('relay-map-panel'),note=$('relay-note');
  let saved=null;try{saved=restoreSnapshot(JSON.parse(localStorage.getItem(SAVE)||'null'));}catch{}
- let mapOpen=false,flash=false,audio=null,ambience=null,audioOn=false,showTouch=true,lastEvent=0,lastUI=0,lastHop=0,lastAir=false,drag=null,lastFace={},qualityScale=1,lastQuality=0,fpsSamples=[],statusUntil=0,lastProximity=0,movePulse=null;
+ let inspecting=false,mapOpen=false,flash=false,audio=null,ambience=null,audioOn=false,showTouch=true,lastEvent=0,lastUI=0,lastHop=0,lastAir=false,drag=null,lastFace={},qualityScale=1,lastQuality=0,fpsSamples=[],statusUntil=0,lastProximity=0,movePulse=null;
  const drawCanvas=$('relay-map-canvas'),ctx=drawCanvas.getContext('2d');
- function canPlay(){return game.status==='playing'&&!mapOpen&&note.hidden&&!document.hidden;}
+ function canPlay(){return !inspecting&&game.status==='playing'&&!mapOpen&&note.hidden&&!document.hidden;}
  function clear(){keys.clear();touch.clear();drag=null;movePulse=null;}
  function playerReset(p){resetPlayer(p);view.yaw=0;view.pitch=-.12;recenter();}
  function storeCheckpoint(){const snap=saveSnapshot(game);if(!snap)return;try{localStorage.setItem(SAVE,JSON.stringify(snap));}catch{}}
@@ -197,5 +197,5 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
   }
  }
  renderMenu();syncButtons();updateHUD(0,true);
- return {game,canPlay,readAssist,afterStep,flashlight:()=>flash,reset:()=>{if(game.status==='ready')playerReset(SPAWN);else start();},menu};
+ return {game,canPlay,readAssist,afterStep,setInspect:value=>{inspecting=!!value;clear();},flashlight:()=>flash,reset:()=>{if(game.status==='ready')playerReset(SPAWN);else start();},menu};
 }

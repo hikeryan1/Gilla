@@ -11,3 +11,8 @@ body.play-view{overflow:hidden;overscroll-behavior:none}
 .play-view .room-bottom{bottom:max(10px,env(safe-area-inset-bottom));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right))}
 .room-panel:fullscreen,.room-panel:-webkit-full-screen{width:100%;height:100%;margin:0;border:0;padding:0}
 .room-panel:fullscreen #room-view,.room-panel:-webkit-full-screen #room-view{width:100%;height:100%}
+
+/* Inspect the real avatar in a neutral studio without changing the game view. */
+#room-view.avatar-inspect > :not(canvas):not(#avatar-close):not(#expand-view){visibility:hidden!important;pointer-events:none!important;}
+.avatar-close{position:absolute;z-index:30;left:12px;top:12px;background:#314b3c;color:#f2f7e9;border:1px solid #a1b69a;padding:10px 13px;border-radius:8px;font:inherit;cursor:pointer;}
+.avatar-close[hidden]{display:none!important;}
