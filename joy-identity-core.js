@@ -76,9 +76,10 @@ export function identifyController(s,side,marker,candidates,t){
   if(!profileMatch(c,marker))continue;
   const d=distance(c,prior),ratio=areaError(c,prior);
   const elapsed=last?Math.max(0,Math.min(300,t-last.t)):0;
-  const recovering=state.misses>=12&&last&&c.motion>.09;
-  const gate=last?(recovering?.50:Math.min(.28,.055+elapsed*.0012+Math.min(.09,(last.speed??0)*.026))):.135;
-  if(d>gate||ratio>1.45)continue;
+  const pendingNear=state.pending&&distance(c,state.pending)<.09;
+  const recovering=state.misses>=12&&last&&(c.motion>.09||pendingNear);
+  const gate=last?(recovering?1.0:Math.min(c.motion>.10?.36:.28,.065+elapsed*.0017+Math.min(.14,(last.speed??0)*.030)+(c.motion>.10?.065:0))):.135;
+  if(d>gate||ratio>(recovering?2.0:1.45))continue;
   // A far static patch cannot be treated as the previously moving controller.
   if(last&&d>Math.max(.045,Math.sqrt(last.area)*1.1)&&c.motion<.045&&!(state.pending&&distance(c,state.pending)<.055))continue;
   // Reacquisition requires evidence of movement, except essentially the same location.
@@ -91,7 +92,8 @@ export function identifyController(s,side,marker,candidates,t){
  if(best&&candidates2.length>1&&candidates2[0].score-candidates2[1].score<.10&&distance(best,candidates2[1].c)>.025)best=null;
  if(!best){state.misses++;state.pending=null;return null;}
  if(state.misses>=2&&last&&distance(best,last)>.035){
-  if(!state.pending||distance(best,state.pending)>.09){state.pending=best;state.misses++;return null;}
+  const count=state.pending&&distance(best,state.pending)<=.09?(state.pending.count??1)+1:1;
+  if(count<(distance(best,last)>.23?3:2)){state.pending={...best,count};state.misses++;return null;}
  }
  const speed=last?distance(best,last)/Math.max(.016,(t-last.t)/1000):0;
  state.last={...best,t,speed};state.misses=0;state.pending=null;
@@ -99,8 +101,39 @@ export function identifyController(s,side,marker,candidates,t){
 }
 export function automaticTriggerAssignments(devices,existing={}){
  const known=devices.find(d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id)&&d.buttons.length>=8);
- if(!known)return existing;
  const result={...existing};
- for(const [side,button] of [['left',6],['right',7]])if(!devices.some(d=>d.key===result[side]?.key))result[side]={key:known.key,index:known.index,id:known.id,button};
+ for(const [side,button] of [['left',6],['right',7]]){
+  if(devices.some(d=>d.key===result[side]?.key))continue;
+  const individual=devices.find(d=>d.mapping==='standard'&&new RegExp('joy-con\\s*\\('+ (side==='left'?'l':'r') +'\\)','i').test(d.id)&&d.buttons.length>button);
+  const dev=known??individual;
+  if(dev)result[side]={key:dev.key,index:dev.index,id:dev.id,button};
+ }
  return result;
+}
+
+// Automatic acquisition for the common blue-left/red-right pair. No screen
+// zones, pose ritual, or requirement to see both controllers simultaneously.
+export function createQuickAcquire(){return {left:null,right:null};}
+export function quickAcquire(s,side,candidates){
+ const hue=side==='left'?.56:0;
+ const eligible=candidates.filter(c=>!c.partial&&hueDistance(c.h,hue)<(side==='left'?.105:.065)&&c.s>.46&&c.area>.00022&&c.area<.085&&c.aspect<8);
+ const prior=s[side];let best=null,score=-Infinity;
+ for(const c of eligible){
+  if(!prior&&c.motion<.07)continue;
+  if(prior&&(distance(c,prior.c)>.25||hueDistance(c.h,prior.c.h)>.08||areaError(c,prior.c)>1.25))continue;
+  const k=c.confidence+c.motion*1.4-(prior?distance(c,prior.c)*3:0);
+  if(k>score){best=c;score=k;}
+ }
+ if(!best){s[side]=null;return null;}
+ const count=(prior?.count??0)+1,moving=(prior?.moving??0)+(best.motion>.065?1:0);
+ const first=prior?.first??best,travel=Math.max(prior?.travel??0,distance(first,best));
+ s[side]={c:best,count,moving,first,travel};
+ if(count>=3&&moving>=2&&travel>=.012){s[side]=null;return {...best,profile:true};}
+ return null;
+}
+// Ignore cropped color components: their centroid and apparent area change
+// abruptly at the image boundary even if the actual controller does not.
+export function rejectEdgeComponents(candidates,rect={x:0,y:0,w:1,h:1}){
+ const margin=.006;
+ return candidates.filter(c=>c.box&&c.box.x>rect.x+margin&&c.box.y>rect.y+margin&&c.box.x+c.box.w<rect.x+rect.w-margin&&c.box.y+c.box.h<rect.y+rect.h-margin);
 }

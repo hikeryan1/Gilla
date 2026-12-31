@@ -35,3 +35,30 @@ test('room boundaries clamp position',()=>{const {s,step}=make();s.pos.z=ROOM.mi
 test('downward motion works without changing depth and release resets the stroke',()=>{const {s,step}=make();step(10,track(10,.01,.4,.3));step(43,track(43,.01,.4,.39));assert.ok(s.pos.z<3.35);const z=s.pos.z;step(76,track(76,.01,.4,.3),null,none);assert.equal(s.pos.z,z);});
 test('visual pose persists on loss but stale tracking never moves the player',()=>{const {s,step}=make();step(10);step(43,track(43,.014));const z=s.pos.z,pose={...s.visualHands.left};step(76,null);assert.deepEqual(s.visualHands.left,pose);assert.equal(s.pos.z,z);assert.equal(s.contacts.left,null);});
 test('lower camera frame rates still accept small deliberate pushes',()=>{const {s,step}=make();step(10);step(190,track(190,.014));assert.ok(s.pos.z<3.5);});
+
+import {visualWrist} from '../joy-room-core.js';
+test('wrist targets project to the actual viewport and respond to pitch without changing shoulder origin',()=>{
+ const a=localHand(track(0,.01,.75,.25),.01,'environment');
+ const r=visualWrist(a,{aspect:2,pitch:0,fov:77}),n=visualWrist(a,{aspect:2,pitch:.4,fov:77});
+ const tangent=Math.tan(77*Math.PI/360);
+ assert.ok(Math.abs(r.x/(-r.z*tangent*2)-.5)<1e-8);
+ assert.ok(Math.abs((r.y-ROOM.eye)/(-r.z*tangent)-.5)<1e-8);
+ assert.ok(n.y>r.y);
+});
+test('one lost hand stops its motion even if the other trigger remains held',()=>{
+ const {s,step}=make();step(10,track(10),track(10,.01,.6),both);
+ step(43,track(43,.014),track(43,.01,.6),both);const z=s.pos.z;
+ step(76,null,track(43,.01,.6),both);assert.equal(s.pos.z,z);
+ step(109,track(109,.028),track(109,.01,.6),both);assert.equal(s.pos.z,z);
+});
+test('edge clipping does not create a false forward impulse or hand teleport on return',()=>{
+ const {s,step}=make();step(10);step(43,track(43,.014));const z=s.pos.z,pose={...s.visualHands.left};
+ step(76,{...track(76,.003,.98,.89),partial:true});assert.equal(s.pos.z,z);assert.deepEqual(s.visualHands.left,pose);
+ step(109,track(109,.005,.93,.85));assert.equal(s.pos.z,z);
+ assert.ok(Math.hypot(s.visualHands.left.x-pose.x,s.visualHands.left.y-pose.y,s.visualHands.left.z-pose.z)<.16);
+});
+test('a held stationary second hand does not dampen an active first hand',()=>{
+ const one=make(),two=make();one.step(10);two.step(10,track(10),track(10,.01,.6),both);
+ one.step(43,track(43,.013));two.step(43,track(43,.013),track(43,.01,.6),both);
+ assert.equal(one.s.pos.z,two.s.pos.z);
+});

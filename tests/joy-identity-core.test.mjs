@@ -39,3 +39,36 @@ test('known verified paired Joy-Con automatically maps correct buttons, does not
  const a=automaticTriggerAssignments([d]);assert.equal(a.left.button,6);assert.equal(a.right.button,7);
  assert.deepEqual(automaticTriggerAssignments([{...d,id:'Joy-Con (R) Gamepad'}]),{});
 });
+
+import {createQuickAcquire,quickAcquire,rejectEdgeComponents} from '../joy-identity-core.js';
+test('blue and red controllers acquire independently anywhere on the camera image',()=>{
+ const scan=createColorScanner(w,h),q=createQuickAcquire();
+ let l=null,r=null;
+ for(let i=0;i<7;i++){
+  const a=frame();box(a,110+i*2,65,10,14,blue);box(a,25,22,14,18,red);
+  const c=scan(a);l??=quickAcquire(q,'left',c);r??=quickAcquire(q,'right',c);
+ }
+ assert.ok(l&&l.x>.5);assert.equal(r,null,'static red object must not acquire');
+ for(let i=0;i<7;i++){const a=frame();box(a,23+i*2,60,10,14,red);r??=quickAcquire(q,'right',scan(a));}
+ assert.ok(r&&r.x<.5);
+});
+test('partially visible blobs at real image boundaries cannot drive motion',()=>{
+ const scan=createColorScanner(w,h);
+ const a=frame();box(a,0,30,10,14,blue);box(a,100,60,10,14,red);
+ const cs=rejectEdgeComponents(scan(a));assert.equal(cs.length,1);assert.ok(cs[0].x>.5);
+ const b=frame();box(b,22,20,10,14,blue);box(b,70,45,10,14,red);
+ const clipped=rejectEdgeComponents(scan(b),{x:0,y:20/h,w:1,h:1-20/h});assert.equal(clipped.length,1);
+});
+test('separate standards-compliant Joy-Cons can map without a manual setup step',()=>{
+ const l={key:'l',index:0,id:'Joy-Con (L) Gamepad',mapping:'standard',buttons:Array(17).fill({})},r={...l,key:'r',index:1,id:'Joy-Con (R) Gamepad'};
+ const a=automaticTriggerAssignments([l,r]);assert.equal(a.left.key,'l');assert.equal(a.right.key,'r');
+});
+test('a moving controller can return on the far side after a long off-screen loss',()=>{
+ const scan=createColorScanner(w,h),s=createIdentityState();
+ let a=frame();box(a,18,50,10,15,red);let c=scan(a),marker=c[0];
+ assert.ok(identifyController(s,'right',marker,c,0));
+ for(let i=1;i<16;i++)assert.equal(identifyController(s,'right',marker,scan(frame()),i*33),null);
+ let got=null;
+ for(let i=16;i<23;i++){a=frame();box(a,125+(i-16)*2,54,10,15,red);got=identifyController(s,'right',marker,scan(a),i*33);}
+ assert.ok(got&&got.x>.8);
+});
