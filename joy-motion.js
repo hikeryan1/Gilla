@@ -5,8 +5,8 @@ const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pc
 const W=320,H=240,SIDES=['left','right'],COLORS={left:'#71bbf3',right:'#ff9b86'};
 const scan=createColorScanner(W,H),identity=createIdentityState();
 let auto=null,quick=createQuickAcquire(),lastSetupMessage=0;
-let room=null;
-if($('room-view'))import('./joy-room.js?v=5').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';});
+let room=null,previewAt=0;
+if($('room-view'))import('./joy-room.js?v=6').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
 let imageRect={x:0,y:0,w:1,h:1};
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastVideoTime=-1,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
 let remembered={};try{remembered=JSON.parse(localStorage.getItem('gilla-joy-triggers-v1')||'{}')||{};}catch{}
@@ -163,10 +163,12 @@ function updateUI(t){
 function loop(t){
  readPads(t);if(stream)drawPreview(t);
  // The exact same calibrated tracking pipeline drives both the lab and optional room.
- if(!$("room-setup")||$("room-setup").open)renderHands(t);updateUI(t);
+ if(t-previewAt>=80&&(!$('room-setup')||$('room-setup').open)&&!document.body.classList.contains('play-view')){
+  previewAt=t;const bounds=hands.getBoundingClientRect();if(bounds.bottom>=0&&bounds.top<=window.innerHeight)renderHands(t);
+ }updateUI(t);
  if(room){
   const corrected={};for(const k of SIDES){const a=tracks[k];corrected[k]=a?{...a,x:clamp((a.x-imageRect.x)/imageRect.w,0,1),y:clamp((a.y-imageRect.y)/imageRect.h,0,1)}:null;}
-  room.update({tracks:corrected,neutral,trigger,facing:activeFacing,at:t,cameraOn:!!stream});
+  room.update({tracks:corrected,neutral,trigger,facing:activeFacing,at:t,cameraOn:!!stream,devices});
  }
  animationId=requestAnimationFrame(loop);
 }

@@ -1,3 +1,18 @@
+# Gilla — The Relay Station (original campaign)
+
+The root page now opens an original first-person relay-station expedition. The previous controller practice room is still available at [joy-room.html](joy-room.html), and the motion diagnostic at [joy-motion.html](joy-motion.html).
+
+### Objective
+Explore the Archive, Cooling, and Signal wings. Collect each colored power cell, install it in its matching console, then reach the emergency exit in the north-east wing. A roaming mechanical sentinel can search for nearby sound and light; if it finds you, you return to your checkpoint with powered relays retained. Signal beacons distract it. Optional shift logs include one on the marked virtual climbing wall. Explore mode disables the sentinel.
+
+### Controls
+- Joy-Cons: ZL/ZR independently extend their virtual arms; short downward motions produce a forward hop. Alternate hands to chain hops. Known paired gamepads expose face buttons for interaction, flashlight, and beacon. Use the on-screen buttons if your gamepad layout differs.
+- Touch: hold the direction arrows to hop; drag the game view or use turn arrows. Use the Interact, Drop, Light, Beacon and Climb controls.
+- Keyboard: WASD/Space hop, arrows turn/look, E interact, Q drop, F light, B beacon, M map, C climb, Esc pause. Tap Full screen for the larger viewport.
+- Camera and device orientation are optional, explicitly enabled. The game can be played while seated with small controller motions, or without any camera using touch/keyboard. No actual jumping, floor contact, or climbing is required.
+- Saved checkpoints and best completion time are stored locally in the browser. Audio is opt-in and generated locally (quiet ventilation, beacon/power/interaction cues).
+- Procedural original station geometry and textures, instanced static walls/floors/props, a bounded mobile light budget and dynamic pixel ratio. Three.js r160 remains the existing renderer dependency.
+
 # Main controller game update
 
 The root page and phone page now open the improved controller-powered room directly; the earlier motion-only test remains at [legacy-movement.html](legacy-movement.html), and the old phone prototype at [legacy-phone.html](legacy-phone.html). The standalone diagnostics are still at [joy-motion.html](joy-motion.html).

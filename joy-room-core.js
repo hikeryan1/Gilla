@@ -83,7 +83,7 @@ function advanceHop(s,dt,allow,trigger){
  const h=s.hop;if(!h)return false;
  // A launched hop can land on release; loss of tracking/permission stops
  // horizontal travel immediately. There is never unbounded sliding.
- if(!allow||!h.sides.some(k=>s.hands[k]&&trigger.available?.[k]))h.blocked=true;
+ if(!allow||!h.assist&&!h.sides.some(k=>s.hands[k]&&trigger.available?.[k]))h.blocked=true;
  const before=h.elapsed/h.duration;h.elapsed=Math.min(h.duration,h.elapsed+dt);
  const after=h.elapsed/h.duration,step=(after-before)*h.distance;
  if(!h.blocked){s.pos.x+=h.dir.x*step;s.pos.z+=h.dir.z*step;s.velocity.x=h.dir.x*h.distance/h.duration;s.velocity.z=h.dir.z*h.distance/h.duration;}
@@ -92,7 +92,7 @@ function advanceHop(s,dt,allow,trigger){
  if(after>=1){s.pos.y=0;s.velocity=v();s.hop=null;}
  return true;
 }
-export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,at=0,dt=0,allow=true,sensitivity=1}={}){
+export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,at=0,dt=0,allow=true,sensitivity=1,environment=null,assist=null,assistAllowed=true}={}){
  dt=clamp(dt,0,.065);const old={...s.pos},events=[];let wall=0,wallMove=v();
  const gain=clamp(sensitivity,.65,2.1);
  for(const side of SIDES){
@@ -107,8 +107,8 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
   // returns to the natural tracked IK pose when the trigger is released.
   s.extension[side]+=(Number(held)-s.extension[side])*(1-Math.exp(-(dt||1/60)*(held?65:24)));
   if(!gripping){s.contacts[side]=null;continue;}
-  let c=s.contacts[side],surface=surfaceFor(s,hand,yaw);
-  if(c&&(c.type==='floor'&&!s.hop&&s.pos.y>.2||c.type==='wall'&&(s.hop||Math.abs(s.pos.x)>3.1||s.pos.z>ROOM.minZ+2.5||Math.cos(yaw)<.25)))c=s.contacts[side]=null;
+  let c=s.contacts[side],surface=environment?environment.surface(s,hand,yaw):surfaceFor(s,hand,yaw);
+  if(c&&(c.type==='floor'&&!s.hop&&s.pos.y>.2||c.type==='wall'&&(environment?surface!=='wall':(s.hop||Math.abs(s.pos.x)>3.1||s.pos.z>ROOM.minZ+2.5||Math.cos(yaw)<.25))))c=s.contacts[side]=null;
   if(!c){if(surface)s.contacts[side]=newContact(surface,hand);continue;}
   if(hand.t===c.last.t)continue;
   const prev=c.last,elapsed=(hand.t-prev.t)/1000,d=v(hand.x-prev.x,hand.y-prev.y,hand.z-prev.z);
@@ -122,7 +122,8 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
    wallMove.x+=-dead(d.x,.007)*1.3*gain;wallMove.y+=Math.max(0,dead(-d.y,.0045))*3.6*gain;wall++;
   }
  }
- const activeWall=SIDES.some(k=>s.contacts[k]?.type==='wall');
+ const assistClimb=assistAllowed&&assist?.climb&&environment?.surface(s,restHand('left'),yaw)==='wall';
+ const activeWall=assistClimb||SIDES.some(k=>s.contacts[k]?.type==='wall');
  s.climbing=activeWall;
  if(s.queued&&(!allow||at-s.queued.at>370||!s.queued.sides.some(k=>s.contacts[k]?.type==='floor')))s.queued=null;
  if(events.length&&allow&&!activeWall){
@@ -132,16 +133,24 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
   // hop. A second hand in the first few milliseconds is part of the same push.
   else if(s.hop.elapsed>.085&&!s.hop.blocked)s.queued=request;
  }
+ if(!s.hop&&!s.queued&&!activeWall&&assistAllowed&&Number.isFinite(assist?.yaw)&&!events.length&&s.pos.y<.18){
+  launch(s,{power:1.02,gain:clamp(assist.gain??1,.65,1.65),yaw:assist.yaw,sides:[]});s.hop.assist=true;
+ }
  if(s.hop){
-  advanceHop(s,dt,allow,trigger);
+  advanceHop(s,dt,s.hop.assist?assistAllowed:allow,trigger);
  }else if(s.queued){
   const q=s.queued;s.queued=null;launch(s,q);advanceHop(s,dt,allow,trigger);
+ }else if(assistClimb){
+  s.pos.y+=dt*1.45;s.velocity=v();
  }else if(activeWall&&allow){
   s.pos.x+=clamp(wallMove.x/Math.max(1,wall),-.20,.20);s.pos.y+=clamp(wallMove.y/Math.max(1,wall),0,.27);s.velocity=v();
  }else{
   s.velocity=v();if(s.pos.y>0)s.pos.y=Math.max(0,s.pos.y-dt*1.25);
  }
- boundPosition(s.pos);s.travel+=Math.hypot(s.pos.x-old.x,s.pos.z-old.z);
+ if(environment){
+  const moved=environment.resolve(old,s.pos);s.pos.x=moved.x;s.pos.z=moved.z;s.pos.y=clamp(moved.y,0,ROOM.maxClimb);
+ }else boundPosition(s.pos);
+ s.travel+=Math.hypot(s.pos.x-old.x,s.pos.z-old.z);
  return {contacts:{left:s.contacts.left?.type??null,right:s.contacts.right?.type??null},
    extended:{...s.extension},hopping:!!s.hop,hopCount:s.hopCount,speed:dt>0?Math.hypot(s.pos.x-old.x,s.pos.z-old.z)/dt:0};
 }

@@ -1,21 +1,22 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=4';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=5';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
- const container=$('room-view'),loading=$('room-load');
- let THREE,renderer;
- try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}
+ const container=$('room-view'),loading=$('room-load'),relayMode=document.body.dataset.world==='relay';
+ let THREE,renderer,relayCore,relayView,relayRuntime,stage,runtime;
+ try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=1'),import('./relay-view.js?v=1'),import('./relay-runtime.js?v=1')]);}renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}
  catch(e){loading.textContent='The 3D room could not start. Reload in Safari with WebGL enabled. Camera tracking is still available below.';throw e;}
- renderer.domElement.setAttribute('aria-label','3D controller movement practice room');
- renderer.setPixelRatio(Math.min(1.6,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
- loading.hidden=true;
+ renderer.domElement.setAttribute('aria-label',relayMode?'3D Relay Station expedition':'3D controller movement practice room');
+ renderer.setPixelRatio(Math.min(relayMode?1.45:1.6,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(77,1,.045,60);
+ const V=(x,y,z)=>new THREE.Vector3(x,y,z),state=createRoomState(),view={yaw:0,pitch:-.12};
+ if(relayMode){stage=relayView.createRelayView(THREE,scene);Object.assign(state.pos,relayCore.SPAWN);}
+ else{
  scene.background=new THREE.Color('#d5c48e');scene.fog=new THREE.Fog('#c8b87c',16,35);
  scene.add(new THREE.HemisphereLight('#fff6da','#6c6749',2.2));
  const sun=new THREE.DirectionalLight('#fff2cd',1.8);sun.position.set(-4,7,2);scene.add(sun);
- const V=(x,y,z)=>new THREE.Vector3(x,y,z),state=createRoomState(),view={yaw:0,pitch:-.12};
  const materials={
   wall:new THREE.MeshStandardMaterial({color:'#d7bb65',roughness:.85}),
   floor:new THREE.MeshStandardMaterial({color:'#a89d6e',roughness:.92}),
@@ -52,6 +53,7 @@ export async function createJoyRoom(){
  box(3.05,.76,.03,0,4.1,ROOM.minZ+.22,new THREE.MeshBasicMaterial({map:signTex}));
  // Small pillars away from the travel lane, only decorative.
  for(const x of [-5.6,5.6])for(const z of [-5,4]){box(.35,wallH,.4,x,wallH/2,z,materials.trim);box(.65,.14,.65,x,.07,z,materials.dark);}
+ }
  const rigs={};
  const upperGeo=new THREE.CylinderGeometry(.105,.132,1,16),lowerGeo=new THREE.CylinderGeometry(.071,.113,1,16),elbowGeo=new THREE.SphereGeometry(.119,18,12),shoulderGeo=new THREE.SphereGeometry(.144,18,12);
  const palmGeo=new THREE.SphereGeometry(1,20,14),fingerGeo=new THREE.SphereGeometry(1,12,8),contactGeo=new THREE.SphereGeometry(.049,12,8);
@@ -73,7 +75,7 @@ export async function createJoyRoom(){
   // Only the held trigger extends its corresponding arm.
   const target=visualWrist(pose,{aspect:camera.aspect,pitch:view.pitch,fov:camera.fov});
   const desired=handWorld(state.pos,target,view.yaw);
-  desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));
+  if(!relayMode){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
   // Solve the actual two-bone geometry in body space, with a continuous elbow bend.
   const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
   const end=extendedWrist(shoulderLocal,measured,r.ik.lengths.upper+r.ik.lengths.lower,extension);
@@ -119,7 +121,7 @@ export async function createJoyRoom(){
   }catch{if(id===request)stopLook('Motion permission unavailable');}
  };
  $('recenter').onclick=()=>{recenterDeviceLook(look,view);turnUntil=performance.now()+250;orientationMessage='Orientation recentered';refreshLook();};
- $('room-reset').onclick=()=>{resetRoom(state);turnUntil=performance.now()+200;};
+ $('room-reset').onclick=()=>{if(runtime)runtime.reset();else resetRoom(state);turnUntil=performance.now()+200;};
  if($('climb-start'))$('climb-start').onclick=()=>{startAtClimbingWall(state);turnUntil=performance.now()+200;};
  if($('expand-view'))attachGameFullscreen({panel:container.closest('.room-panel'),button:$('expand-view'),onResize:resize});
  $('gain').oninput=()=>{$('gain-value').textContent=Number($('gain').value).toFixed(2)+'×';};
@@ -128,17 +130,23 @@ export async function createJoyRoom(){
  window.addEventListener('pagehide',()=>stopLook());document.addEventListener('visibilitychange',()=>{wasHidden=document.hidden;if(!document.hidden){rebase();lastTick=0;}});
  function resize(){const w=Math.max(1,container.clientWidth),h=Math.max(1,container.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
  const observer=new ResizeObserver(resize);observer.observe(container);resize();refreshLook();
+ if(relayMode)runtime=relayRuntime.createRelayRuntime({state,view,renderer,resetPlayer:p=>{resetRoom(state);Object.assign(state.pos,p);},recenter:()=>{if(look.enabled)recenterDeviceLook(look,view);}});
+ loading.hidden=true;
  const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'ready':c||'free');e.classList.toggle('active',!!c);};
  function update(input){
   const t=input.at,dt=lastTick?Math.min(.055,Math.max(0,(t-lastTick)/1000)):0;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
   const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09;
-  const result=roomStep(state,{...input,yaw:view.yaw,dt,allow:!turning&&!pending&&!wasHidden&&input.cameraOn,sensitivity:Number($('gain').value)});
+  const assist=runtime?.readAssist(input,dt),playing=runtime?runtime.canPlay():true;
+  const result=roomStep(state,{...input,yaw:view.yaw,dt:playing?dt:0,allow:playing&&!turning&&!pending&&!wasHidden&&input.cameraOn,sensitivity:Number($('gain').value),
+   environment:relayMode?relayCore.relayEnvironment:null,assist,assistAllowed:playing&&!wasHidden});
+  if(runtime)runtime.afterStep(result,input,dt,t);
   camera.position.set(state.pos.x,state.pos.y+ROOM.eye,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
   for(const k of ['left','right'])showArm(k,state.visualHands[k],!!(input.trigger?.[k]&&input.trigger?.available?.[k]),result.contacts[k],result.extended[k],dt);
+  if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.hand.position,runtime.flashlight());
   renderer.render(scene,camera);
   if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m';
    contactLabel('left',result.contacts.left);contactLabel('right',result.contacts.right);
-   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Hopping · '+result.hopCount:result.contacts.left||result.contacts.right?'Arm extended · push down':!input.cameraOn?'Start camera below':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Searching for controllers…':'Hold ZL or ZR · short downward push';
+   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Hopping · '+result.hopCount:result.contacts.left||result.contacts.right?'Arm extended · push down':!input.cameraOn?(relayMode?'Touch / keyboard mode':'Start camera below'):!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Searching for controllers…':'Hold ZL or ZR · short downward push';
   }
  }
  return {update};
