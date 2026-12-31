@@ -1,8 +1,8 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
 import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
 import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist} from './joy-button-push-core.js?v=3';
-import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=1';
-import {createVisualMemory,updateVisualMemory,handScreenX,sideX} from './joy-arm-visual-core.js?v=2';
+import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=2';
+import {createVisualMemory,updateVisualMemory,handScreenX,sideX,bodyTrackedWrist,constrainTrackedWrist} from './joy-arm-visual-core.js?v=3';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:3.02};
 const SIDES=['left','right'];
 const v=(x=0,y=0,z=0)=>({x,y,z});
@@ -184,7 +184,7 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
    const a=floorAnchor(s,k,{x:k==='left'?-.43:.43,y:.058,z:-.72},yaw,environment);
    if(a)targets[k]=a;
   }
-  if(Object.keys(targets).length&&(b.mode!=='dual'||Object.keys(targets).length===2)){b.active={sides:Object.keys(targets),targets,from:{},yaw,power,downTime:.105/Math.sqrt(power),plantTime:.105/Math.sqrt(power),recoverTime:.125/Math.sqrt(power)};b.phase='down';b.time=0;}
+  if(Object.keys(targets).length&&(b.mode!=='dual'||Object.keys(targets).length===2)){b.active={sides:Object.keys(targets),targets,from:{},start:Object.fromEntries(sides.map(k=>[k,s.visualMemory[k].mode!=='rest'?constrainTrackedWrist({x:k==='left'?-.31:.31,y:1.13,z:.06},bodyTrackedWrist(s.visualHands[k]),MOTION.armReach):readyWrist(k)])),yaw,power,downTime:.105/Math.sqrt(power),plantTime:.105/Math.sqrt(power),recoverTime:.125/Math.sqrt(power)};b.phase='down';b.time=0;}
   // If a deliberate press arrives near the top of a virtual bound,
   // retain it until a reachable floor contact is possible.
   else if(s.pos.y>.06){b.queue=sides;b.queuePower=power;}
@@ -209,7 +209,7 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
   const ready=readyWrist(k);b.poses[k]=b.ready>.002?{target:ready,weight:b.ready}:null;
   if(!b.active?.sides.includes(k))continue;
   const anchor=b.active.targets[k];
-  if(b.phase==='down')b.poses[k]={target:mixWrist(ready,buttonLocal(s,anchor,yaw),smoothstep(b.time/(b.phase==='down'?b.active.downTime:b.active.plantTime))),weight:1};
+  if(b.phase==='down')b.poses[k]={target:mixWrist(b.active.start?.[k]??ready,buttonLocal(s,anchor,yaw),smoothstep(b.time/(b.phase==='down'?b.active.downTime:b.active.plantTime))),weight:1};
   if(b.phase==='plant'&&!validAnchor(s,k,{anchor},yaw)){
    b.anchors[k]=null;b.active.from[k]=buttonLocal(s,anchor,yaw);
    b.poses[k]={target:mixWrist(b.active.from[k],ready,smoothstep(b.time/(b.phase==='down'?b.active.downTime:b.active.plantTime))),weight:1};
@@ -238,7 +238,7 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
   s.hands[side]=hand;
   if(hand)s.lastVisible[side]=at;
   const partial=raw?.partial?localHand({...raw,partial:false},neutral[side],facing,horizontalFlip):null;
-  s.visualHands[side]=updateVisualMemory(s.visualMemory[side],s.visualHands[side],fresh?local:null,partial,restHand(side),at,dt,cameraOn);
+  s.visualHands[side]=updateVisualMemory(s.visualMemory[side],s.visualHands[side],fresh?measured:null,partial,restHand(side),at,dt,cameraOn);
   const held=!!((bothHeld||trigger[side])&&trigger.available?.[side]);
   const extend=held&&!buttonControl;
   s.extension[side]+=(Number(extend)-s.extension[side])*(1-Math.exp(-(dt||1/60)*(extend?65:24)));

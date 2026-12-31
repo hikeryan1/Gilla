@@ -3,7 +3,7 @@ import {createColorScanner,createIdentityState,clearIdentity,identifyControllers
 import {createAprilScanner,tagDetections} from './joy-apriltag-core.js?v=2';
 import {createScanMailbox,resetScanMailbox,beginScan,acceptScan,scanTimedOut} from './joy-scan-core.js';
 import {createVideoFrameGate,decodedFrameCounter,acceptVideoFrame,videoFrameHealth} from './joy-video-core.js?v=2';
-import {createHandAlignment,updateHandAlignment,handScreenX} from './joy-arm-visual-core.js?v=2';
+import {createHandAlignment,updateHandAlignment,handScreenX} from './joy-arm-visual-core.js?v=3';
 import {readGamepads,inputChanges,identify,checkPair} from './controller-test-core.js';
 const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pctx=preview.getContext('2d',{willReadFrequently:true}),hands=$('hands'),hctx=hands.getContext('2d');
 let mode=$('tracking-mode')?.value==='tag'?'tag':'color',W=mode==='tag'?640:320,H=mode==='tag'?480:240;const capture=document.createElement('canvas');capture.width=preview.width=W;capture.height=preview.height=H;const captureCtx=capture.getContext('2d',{willReadFrequently:true}),dock=$('live-camera-dock');
@@ -13,7 +13,7 @@ let scan=makeScanner();const identity=createIdentityState(),mail=createScanMailb
 let scanWorker=null,captureTimer=null,workerUnavailable=false,workerDrops=0,workerReplies=0,workerTimeouts=0,lastNativeFrame=-Infinity,scanLatency=0,scanSkips=0,videoGate=createVideoFrameGate(),cameraStartedAt=0,lastPlayAttempt=0,playPending=false,cameraHealth='off',cameraError='',rebindAttempts=0,lastRebindAt=0,frameCallback=null,presented=0,observedPresented=0,observedDecoded=null,frameSerial=0,videoFpsAt=0,videoFpsCount=0,videoFPS=0;
 let auto=null,quick=createQuickAcquire(),alignment=createHandAlignment(),lastSetupMessage=0,lastTrackingMessage=0,lastCandidates=[],colorCounts={left:0,right:0};
 let room=null,previewAt=0;
-if($('room-view'))import('./joy-room.js?v=16').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
+if($('room-view'))import('./joy-room.js?v=17').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
 let imageRect={x:0,y:0,w:1,h:1},motionQueue=[];
 const correctTracks=(source,rect)=>Object.fromEntries(SIDES.map(k=>{const a=source[k];return [k,a?{...a,x:clamp((a.x-rect.x)/rect.w,0,1),y:clamp((a.y-rect.y)/rect.h,0,1),...(Number.isFinite(a.motionX)?{motionX:clamp((a.motionX-rect.x)/rect.w,0,1),motionY:clamp((a.motionY-rect.y)/rect.h,0,1)}:{})}:null];}));
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
@@ -287,9 +287,9 @@ function renderHands(t){
   c.globalAlpha=observed?1:.7;
   const depth=tr?relativeDepth(tr.area,neutral[side]):1,scale=clamp(1/depth,.65,1.55);
   const x=tr?handScreenX(clamp((tr.x-imageRect.x)/imageRect.w,0,1),activeFacing,alignment.flip):(side==='left'?.25:.75);
-  const wrist=[clamp(x,side==='left'?.07:.57,side==='left'?.43:.93)*w,clamp((tr?clamp((tr.y-imageRect.y)/imageRect.h,0,1):.72)*h,30,h-28)];
+  const wrist=[clamp(x,.03,.97)*w,clamp((tr?clamp((tr.y-imageRect.y)/imageRect.h,0,1):.72)*h,30,h-28)];
   const shoulder=[side==='left'?w*.22:w*.78,h+14],dx=wrist[0]-shoulder[0],dy=wrist[1]-shoulder[1],len=Math.max(1,Math.hypot(dx,dy));
-  const bend=Math.min(16,len*.075)*(side==='left'?-1:1),elbow=[clamp(shoulder[0]+dx*.5+bend,side==='left'?0:w*.53,side==='left'?w*.47:w),shoulder[1]+dy*.5];
+  const bend=Math.min(16,len*.075)*(side==='left'?-1:1),elbow=[clamp(shoulder[0]+dx*.5+bend,0,w),shoulder[1]+dy*.5];
   armLine(c,[shoulder,elbow,wrist],COLORS[side],19*scale);
   c.save();c.translate(...wrist);c.rotate(tr&&Number.isFinite(tr.roll)?tr.roll*(activeFacing==='user'?-1:1)*(alignment.flip?-1:1):Math.atan2(dy,dx)+Math.PI/2);c.fillStyle=trigger[side]?'#e4f6ac':COLORS[side];c.strokeStyle='#111d18';c.lineWidth=3;
   c.beginPath();if(c.roundRect)c.roundRect(-15*scale,-25*scale,30*scale,42*scale,9*scale);else c.rect(-15*scale,-25*scale,30*scale,42*scale);c.fill();c.stroke();c.restore();

@@ -45,7 +45,9 @@ export function updateDeviceLook(s,sample,at,screen,view){
   if(!(dt<60&&Math.abs(dy)>1.75))s.targetYaw+=dy;
  }
  s.lastYaw=angles.yaw;
- s.targetPitch=s.level?s.baseViewPitch:clamp(s.baseViewPitch+angles.pitch-s.baseSensorPitch,-1.53,1.30);
+ // Level mode sets the neutral horizon at calibration; subsequent tilt
+ // is still reflected in pitch. Yaw is independently projected onto the floor.
+ s.targetPitch=clamp(s.baseViewPitch+angles.pitch-s.baseSensorPitch,-1.53,1.30);
  return true;
 }
 export function consumeDeviceLook(s,dt,view){

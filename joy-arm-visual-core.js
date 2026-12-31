@@ -19,7 +19,7 @@ export function updateVisualMemory(m,current,measured,partial,rest,at,dt,cameraO
    }else m.velocity=vec();
    m.last={...measured};
   }
-  if(m.missing){rate=19;cap=3.6;}else {rate=measured.tag?70:42;cap=measured.tag?12:8;}m.missing=false;m.hold=null;m.mode='measured';target=measured;
+  if(m.missing){rate=19;cap=3.6;}else {const gap=norm(sub(measured,current));rate=measured.tag?(gap>.045?105:47):(gap>.045?68:32);cap=measured.tag?22:14;}m.missing=false;m.hold=null;m.mode='measured';target=measured;
  }else if(fresh(partial)&&m.last&&norm(sub(partial,m.last))<.52){
   // At the edge, only direction is usable; keep the last reliable reach.
   if(!m.missing)m.hold={...current};
@@ -82,4 +82,25 @@ export function keepElbowOutside(solved,side,upper,lower){
  let pole=sub(lateral,vec(axis.x*dot(lateral,axis),axis.y*dot(lateral,axis),axis.z*dot(lateral,axis)));
  if(norm(pole)<.001){const down=vec(0,-1,0),q=dot(down,axis);pole=sub(down,vec(axis.x*q,axis.y*q,axis.z*q));}
  return {...solved,elbow:add(add(shoulder,axis,along),unit(pole),height)};
+}
+
+// Measured controller wrist retargeting. Camera coordinates define a body-
+// relative target, not a ray attached to the game camera. This preserves
+// intentional crossing and flexion without stretching the two-bone chain.
+export function bodyTrackedWrist(hand,eye=1.42){
+ return vec(hand.x*1.48,1.19+(hand.y-eye)*1.60,hand.z*.96+.08);
+}
+export function constrainTrackedWrist(shoulder,target,length){
+ const p=vec(clamp(target.x,-1.85,1.85),clamp(target.y,.075,2.52),clamp(target.z,-1.65,.12));
+ const d=sub(p,shoulder),n=norm(d);
+ if(n<.08)return add(shoulder,vec(0,-.08,-.04));
+ return n>length-.003?add(shoulder,d,(length-.003)/n):p;
+}
+// A tracked free hand must not be frozen by a latched preparation button.
+// Actual movement/plant and climbing take priority, then return to tracking.
+export function trackedActionPose(pose,phase,tracked,climbing,recovery=0){
+ if(!pose||!tracked||climbing)return pose;
+ if(phase==='idle')return null;
+ if(phase==='recover')return {...pose,weight:pose.weight*(1-clamp(recovery,0,1))};
+ return pose;
 }

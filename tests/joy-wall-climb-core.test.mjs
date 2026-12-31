@@ -49,3 +49,11 @@ test('camera mode requires a real raised-and-lowered controller sample before pu
  at(10,1.2);for(let i=1;i<=4;i++)at(10+i*33,1.2);assert.equal(c.phase,'gesture');
  at(175,1.25);assert.equal(c.phase,'gesture');at(208,1.20);assert.equal(c.phase,'reach');
 });
+
+test('fast alternating R/L reaches the ceiling in under one second without uncommanded pulls',()=>{
+ const m=scenario(cases[0][0]);
+ m.step(1);for(const k of ['right','left','right','left','right'])m.step(12,k);
+ assert.ok(m.s.pos.y>=2.95);
+ m.step(15,'right');const pulls=m.s.wallClimb.pulls,y=m.s.pos.y;
+ assert.ok(pulls<=5);m.step(30,'right');assert.equal(m.s.wallClimb.pulls,pulls);assert.equal(m.s.pos.y,y);
+});

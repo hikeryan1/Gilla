@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createVisualMemory,updateVisualMemory,createHandAlignment,updateHandAlignment,handScreenX,constrainFreeWrist,keepElbowOutside} from '../joy-arm-visual-core.js';
+import {createVisualMemory,updateVisualMemory,createHandAlignment,updateHandAlignment,handScreenX,constrainFreeWrist,keepElbowOutside,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from '../joy-arm-visual-core.js';
 import {createRoomState,roomStep,visualWrist,restHand} from '../joy-room-core.js';
 import {createStableArm,solveStableArm} from '../stable-arm-core.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -62,4 +62,43 @@ test('changing camera horizontal alignment cannot trigger an unintended push',()
  roomStep(s,{tracks:{left:track(10,.2,.35)},trigger,neutral:{left:.01},facing:'environment',at:10,dt:1/30});
  roomStep(s,{tracks:{left:track(43,.2,.42)},trigger,neutral:{left:.01},facing:'environment',at:43,dt:1/30,horizontalFlip:true});
  assert.equal(s.hopCount,0);assert.equal(s.contacts.left,null);
+});
+
+test('live wrist retargeting preserves bent, lowered, raised and crossed hand positions',()=>{
+ const sh=pose(-.31,1.13,.06,0);
+ const closeHand=pose(-.30,1.20,-.35,0);
+ assert.ok(dist(sh,constrainTrackedWrist(sh,bodyTrackedWrist(closeHand),1.45))<.65);
+ const low=constrainTrackedWrist(sh,bodyTrackedWrist(pose(-.22,.73,-.75,0)),1.45);
+ const high=constrainTrackedWrist(sh,bodyTrackedWrist(pose(-.22,2.11,-.75,0)),1.45);
+ assert.ok(low.y<.25);assert.ok(high.y>2.1);
+ const cross=constrainTrackedWrist(sh,bodyTrackedWrist(pose(.30,1.42,-.65,0)),1.45);
+ assert.ok(cross.x>0);
+ const max=constrainTrackedWrist(sh,bodyTrackedWrist(pose(.925,2.11,-1.45,0)),1.45);
+ assert.ok(dist(sh,max)<=1.45);
+});
+test('when prepared but not pushing, both real controllers remain independently tracked',()=>{
+ const s=createRoomState(),trigger={left:false,right:true,available:{left:true,right:true}};
+ const step=(t,lx,ly,rx,ry)=>roomStep(s,{tracks:{left:{x:lx,y:ly,t,area:.01,tagId:0,visible:true},right:{x:rx,y:ry,t,area:.01,tagId:1,visible:true}},neutral:{left:.01,right:.01},facing:'environment',at:t,dt:.016,trigger,buttonControl:{mode:'dual',trigger,enabled:true}});
+ for(let i=1;i<=15;i++)step(i*16,.25,.5,.75,.5);
+ const before={...s.visualHands.left},beforeRight={...s.visualHands.right};
+ let out;
+ for(let i=16;i<=25;i++)out=step(i*16,.80,.20,.75,.5);
+ assert.ok(s.visualHands.left.x-before.x>.9);
+ assert.ok(s.visualHands.left.y-before.y>.32);
+ assert.ok(dist(beforeRight,s.visualHands.right)<.05);
+ assert.equal(s.hopCount,0);
+ assert.ok(out.poses.left);
+ assert.equal(trackedActionPose(out.poses.left,out.buttonStatus.phase,true,false),null);
+ assert.equal(trackedActionPose(out.poses.left,out.buttonStatus.phase,false,false),out.poses.left);
+ assert.equal(trackedActionPose(out.poses.left,'down',true,false),out.poses.left);
+ assert.equal(trackedActionPose(out.poses.left,'hold',true,true),out.poses.left);
+});
+test('a new measured tag reaches its next target quickly but keeps a bounded occlusion hold',()=>{
+ const m=createVisualMemory(),r=restHand('right');let p=r;
+ const a={...pose(.40,1.2,-.75,10),tag:true},b={...pose(.78,1.65,-.75,26),tag:true};
+ p=updateVisualMemory(m,p,a,null,r,10,.016);
+ for(let i=0;i<4;i++)p=updateVisualMemory(m,p,b,null,r,26+i*16,.016);
+ assert.ok(dist(p,b)<.06);
+ const seen={...p};for(let i=0;i<100;i++)p=updateVisualMemory(m,p,null,null,r,100+i*16,.016);
+ assert.ok(dist(p,seen)<.1);
 });

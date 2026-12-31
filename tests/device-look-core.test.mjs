@@ -72,10 +72,18 @@ test('single discontinuous compass rebasing sample is ignored',()=>{
  sample(190);frames();close(v.yaw,.3+10*rad);
 });
 
-test('level mode isolates horizontal yaw from controller height and pitch changes',()=>{
+test('level calibration preserves yaw but allows subsequent pitch changes',()=>{
  const s=createDeviceLook(),v={yaw:0,pitch:0};enableDeviceLook(s,true,v,true);
  updateDeviceLook(s,{alpha:20,beta:64,gamma:0},100,0,v);
  updateDeviceLook(s,{alpha:55,beta:112,gamma:0},200,0,v);
  for(let i=0;i<80;i++){const d=consumeDeviceLook(s,.016,v);v.yaw+=d.yaw;v.pitch+=d.pitch;}
- close(v.pitch,0,.00001);close(v.yaw,35*rad);
+ close(v.pitch,48*rad);close(v.yaw,35*rad);
+});
+
+test('level calibration lets a player look down to the floor and recover the horizon',()=>{
+ const s=createDeviceLook(),v={yaw:.4,pitch:0};enableDeviceLook(s,true,v,true);let at=0;
+ const sample=(alpha,beta)=>updateDeviceLook(s,{alpha,beta,gamma:0},at+=100,0,v);
+ const settle=()=>{for(let i=0;i<80;i++){const d=consumeDeviceLook(s,.016,v);v.yaw+=d.yaw;v.pitch+=d.pitch;}};
+ sample(30,115);settle();close(v.pitch,0);sample(30,35);settle();close(v.pitch,-80*rad);close(v.yaw,.4);
+ sample(30,115);settle();close(v.pitch,0);close(v.yaw,.4);
 });
