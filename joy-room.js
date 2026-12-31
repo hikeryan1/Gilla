@@ -2,14 +2,15 @@ import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
 import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=5';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
+import {frameTiming} from './relay-frame-core.js';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
  const container=$('room-view'),loading=$('room-load'),relayMode=document.body.dataset.world==='relay';
  let THREE,renderer,relayCore,relayView,relayRuntime,stage,runtime;
- try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=1'),import('./relay-view.js?v=1'),import('./relay-runtime.js?v=1')]);}renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}
+ try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=2'),import('./relay-view.js?v=2'),import('./relay-runtime.js?v=2')]);}renderer=new THREE.WebGLRenderer({antialias:!relayMode,powerPreference:'high-performance'});}
  catch(e){loading.textContent='The 3D room could not start. Reload in Safari with WebGL enabled. Camera tracking is still available below.';throw e;}
  renderer.domElement.setAttribute('aria-label',relayMode?'3D Relay Station expedition':'3D controller movement practice room');
- renderer.setPixelRatio(Math.min(relayMode?1.45:1.6,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
+ renderer.setPixelRatio(Math.min(relayMode?1.25:1.6,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(77,1,.045,60);
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),state=createRoomState(),view={yaw:0,pitch:-.12};
  if(relayMode){stage=relayView.createRelayView(THREE,scene);Object.assign(state.pos,relayCore.SPAWN);}
@@ -58,7 +59,7 @@ export async function createJoyRoom(){
  const upperGeo=new THREE.CylinderGeometry(.105,.132,1,16),lowerGeo=new THREE.CylinderGeometry(.071,.113,1,16),elbowGeo=new THREE.SphereGeometry(.119,18,12),shoulderGeo=new THREE.SphereGeometry(.144,18,12);
  const palmGeo=new THREE.SphereGeometry(1,20,14),fingerGeo=new THREE.SphereGeometry(1,12,8),contactGeo=new THREE.SphereGeometry(.049,12,8);
  for(const side of ['left','right']){
-  const tone=side==='left'?'#79bad7':'#dfa08a',sleeve=new THREE.MeshStandardMaterial({color:tone,roughness:.72}),glove=new THREE.MeshStandardMaterial({color:side==='left'?'#375b71':'#785347',roughness:.78}),cuffMat=new THREE.MeshStandardMaterial({color:'#c8c8a9',roughness:.68}),grip=new THREE.MeshStandardMaterial({color:'#d5eba0',emissive:'#4a6321',emissiveIntensity:.24,roughness:.7});
+  const tone=side==='left'?'#79bad7':'#dfa08a',sleeve=new THREE.MeshStandardMaterial({color:tone,roughness:.72}),glove=new THREE.MeshStandardMaterial({color:relayMode?(side==='left'?'#628ca8':'#ac7866'):(side==='left'?'#375b71':'#785347'),emissive:relayMode?(side==='left'?'#416779':'#795445'):'#000000',emissiveIntensity:relayMode?.16:0,roughness:.78}),cuffMat=new THREE.MeshStandardMaterial({color:'#c8c8a9',roughness:.68}),grip=new THREE.MeshStandardMaterial({color:'#d5eba0',emissive:'#4a6321',emissiveIntensity:.24,roughness:.7});
   const upper=new THREE.Mesh(upperGeo,sleeve),lower=new THREE.Mesh(lowerGeo,sleeve),joint=new THREE.Mesh(elbowGeo,sleeve),shoulder=new THREE.Mesh(shoulderGeo,sleeve),cuff=new THREE.Mesh(new THREE.CylinderGeometry(.082,.09,.065,16),cuffMat),hand=new THREE.Group(),palm=new THREE.Mesh(palmGeo,glove),fingers=[],contact=new THREE.Mesh(contactGeo,grip);
   palm.scale.set(.106,.068,.115);palm.position.z=-.055;hand.add(palm);
   for(let i=0;i<4;i++){const pivot=new THREE.Group(),finger=new THREE.Mesh(fingerGeo,glove);pivot.position.set((i-1.5)*.046,0,-.125);finger.scale.set(.021,.026,.055-(Math.abs(i-1.5)*.005));finger.position.z=-.042;pivot.add(finger);hand.add(pivot);fingers.push(pivot);}
@@ -134,14 +135,25 @@ export async function createJoyRoom(){
  loading.hidden=true;
  const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'ready':c||'free');e.classList.toggle('active',!!c);};
  function update(input){
-  const t=input.at,dt=lastTick?Math.min(.055,Math.max(0,(t-lastTick)/1000)):0;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
+  const t=input.at,timing=frameTiming(t,lastTick||NaN),dt=timing.dt;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
   const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09;
   const assist=runtime?.readAssist(input,dt),playing=runtime?runtime.canPlay():true;
-  const result=roomStep(state,{...input,yaw:view.yaw,dt:playing?dt:0,allow:playing&&!turning&&!pending&&!wasHidden&&input.cameraOn,sensitivity:Number($('gain').value),
-   environment:relayMode?relayCore.relayEnvironment:null,assist,assistAllowed:playing&&!wasHidden});
-  if(runtime)runtime.afterStep(result,input,dt,t);
+  let result;
+  for(const subDt of timing.steps){
+   result=roomStep(state,{...input,yaw:view.yaw,dt:playing?subDt:0,allow:playing&&!turning&&!pending&&!wasHidden&&input.cameraOn,sensitivity:Number($('gain').value),
+    environment:relayMode?relayCore.relayEnvironment:null,assist,assistAllowed:playing&&!wasHidden});
+  }
+  if(runtime)runtime.afterStep(result,input,dt,t,timing.raw);
   camera.position.set(state.pos.x,state.pos.y+ROOM.eye,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
-  for(const k of ['left','right'])showArm(k,state.visualHands[k],!!(input.trigger?.[k]&&input.trigger?.available?.[k]),result.contacts[k],result.extended[k],dt);
+  for(const k of ['left','right']){
+   let pose=state.visualHands[k],extension=result.extended[k],grip=!!(input.trigger?.[k]&&input.trigger?.available?.[k]);
+   // Touch-only hops receive a small animated push for feedback. Actual tracked
+   // controller wrists remain untouched and always take precedence.
+   if(relayMode&&!input.cameraOn&&state.hop?.assist&&k===(state.hopCount%2?'left':'right')){
+    const a=Math.sin(Math.PI*Math.min(1,state.hop.elapsed/state.hop.duration));pose={...pose,y:pose.y-.15*a,z:pose.z-.13*a};extension=Math.max(extension,a*.84);
+   }
+   showArm(k,pose,grip,result.contacts[k],extension,dt);
+  }
   if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.hand.position,runtime.flashlight());
   renderer.render(scene,camera);
   if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m';

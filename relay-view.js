@@ -1,8 +1,9 @@
-import {MAP,TILE,SIDE,cell,walkable,RELAYS,NOTES,EXIT,CLIMB_PANEL,powerCount} from './relay-core.js?v=1';
+import {MAP,TILE,SIDE,cell,walkable,RELAYS,NOTES,SUPPLIES,EXIT,CLIMB_PANEL,powerCount} from './relay-core.js?v=2';
 // Procedural original 3D station: instanced architectural geometry,
 // compact prop meshes, textured surfaces and a small moving light budget.
 export function createRelayView(T,scene){
  const V=(x,y,z)=>new T.Vector3(x,y,z),M=(color,extra={})=>new T.MeshStandardMaterial({color,roughness:.84,...extra});
+ const L=(color,extra={})=>new T.MeshLambertMaterial({color,...extra});
  let rnd=117;const random=()=>((rnd=Math.imul(rnd,1664525)+1013904223|0)>>>0)/4294967296;
  function texture(base,kind){
   const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,256,256);
@@ -16,8 +17,8 @@ export function createRelayView(T,scene){
   }
   const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=2;return tex;
  }
- const concrete=M('#d4d0b4',{map:texture('#a5aa9e','wall')}),wallCool=M('#a0b5b6',{map:texture('#8a9d9f','wall')}),archive=M('#ddc8a0',{map:texture('#a9a196','wall')}),
- floor=M('#a2b5ad',{map:texture('#6d7b77','floor')}),ceiling=M('#66716e'),metal=M('#465653',{metalness:.27}),dark=M('#242d30',{metalness:.2}),edge=M('#8b9b96',{metalness:.34}),pipe=M('#5e8b85',{metalness:.35}),warning=M('#e5af4f'),strip=M('#d5d6b9'),black=M('#141a1d'),glass=M('#406769',{metalness:.3,roughness:.38}),
+ const concrete=L('#d4d0b4',{map:texture('#a5aa9e','wall')}),wallCool=L('#a0b5b6',{map:texture('#8a9d9f','wall')}),archive=L('#ddc8a0',{map:texture('#a9a196','wall')}),
+ floor=L('#a2b5ad',{map:texture('#6d7b77','floor')}),ceiling=L('#66716e'),metal=L('#465653'),dark=L('#242d30'),edge=L('#8b9b96'),pipe=L('#5e8b85'),warning=L('#e5af4f'),strip=L('#d5d6b9'),black=L('#141a1d'),glass=M('#406769',{metalness:.3,roughness:.38}),
  lightMat=M('#d8f2e6',{emissive:'#d5f5ed',emissiveIntensity:.70}),redLamp=M('#ed7957',{emissive:'#f13519',emissiveIntensity:1.2}),greenLamp=M('#73f7ba',{emissive:'#27d48c',emissiveIntensity:1.3});
  const unit=new T.BoxGeometry(1,1,1),batches=new Map(),object=new T.Object3D();
  function batch(mat,x,y,z,w,h,d,ry=0){let list=batches.get(mat);if(!list)batches.set(mat,list=[]);list.push({x,y,z,w,h,d,ry});}
@@ -81,6 +82,39 @@ export function createRelayView(T,scene){
  }
  for(const [c,r] of [[1,1],[1,2],[5,2],[7,2],[13,1],[13,3],[1,5],[1,7],[1,8],[5,9],[13,5],[13,8],[7,9],[1,13],[13,13]]){const p=cell(c,r);locker(p.x-1.05,p.z+.9,-Math.PI/2);}
  for(const [c,r] of [[2,1],[4,1],[8,1],[11,2],[2,5],[3,7],[4,8],[9,5],[12,8],[8,9],[2,12],[12,12]]){const p=cell(c,r);crate(p.x+.95,p.z+.95,.08);}
+ // Distinct equipment in each wing, built out of instanced static parts.
+ // The racks are arranged along tile edges, leaving the central lanes open.
+ const amberPaint=L('#cfa361'),coolPaint=L('#6aa6a7'),violetPaint=L('#9e90bd'),tinyGreen=L('#6fbc9b',{emissive:'#367c5d',emissiveIntensity:.45});
+ function rack(x,z,rot=0){
+  const part=(dx,y,dz,w,h,d,mat)=>propBox(x,z,rot,dx,y,dz,w,h,d,mat);
+  for(const dx of [-.50,.50])for(const dz of [-.19,.19])part(dx,1.12,dz,.055,2.24,.055,edge);
+  for(let i=0;i<4;i++){
+   const yy=.22+i*.53;part(0,yy,0,1.10,.07,.45,metal);
+   for(let k=0;k<3;k++){const xx=-.34+k*.34;part(xx,yy+.14,0,.27,.24,.33,i%2?dark:archive);part(xx,yy+.17,.18,.14,.045,.01,amberPaint);}
+  }
+ }
+ function coolingUnit(x,z,rot=0){
+  const part=(dx,y,dz,w,h,d,mat)=>propBox(x,z,rot,dx,y,dz,w,h,d,mat);
+  part(0,1.03,0,.95,2.06,.57,metal);part(0,.91,.31,.73,1.18,.035,dark);
+  for(let i=0;i<9;i++)part(0,.42+i*.112,.34,.65,.048,.032,edge);
+  part(0,1.67,.32,.70,.18,.035,coolPaint);
+  for(const xx of [-.23,0,.23])part(xx,1.84,.32,.12,.10,.035,tinyGreen);
+  part(-.28,2.28,0,.11,.44,.16,pipe);part(.30,2.28,0,.11,.44,.16,pipe);
+ }
+ function server(x,z,rot=0){
+  const part=(dx,y,dz,w,h,d,mat)=>propBox(x,z,rot,dx,y,dz,w,h,d,mat);
+  part(0,1.11,0,.74,2.22,.53,dark);
+  for(let i=0;i<7;i++){const y=.25+i*.255;part(0,y,.28,.66,.20,.035,metal);part(-.22,y,.306,.17,.035,.028,violetPaint);part(.22,y,.310,.035,.035,.024,tinyGreen);}
+  part(0,2.20,0,.76,.07,.55,edge);
+ }
+ for(const [c,r] of [[2,1],[3,1],[4,1],[2,3],[4,3]]){const p=cell(c,r);rack(p.x,p.z-.99,0);}
+ for(const [c,r] of [[2,6],[2,8],[4,5],[5,6],[5,8]]){const p=cell(c,r);coolingUnit(p.x+.99,p.z,-Math.PI/2);}
+ for(const [c,r] of [[8,5],[8,7],[8,8],[12,5],[12,7],[12,9]]){const p=cell(c,r);server(p.x-.99,p.z,Math.PI/2);}
+ // Affixed wall-direction strips make each wing recognisable even with the
+ // small mobile field of view; the map remains the primary navigation aid.
+ for(const [c,r,mat] of [[3,4,amberPaint],[3,5,coolPaint],[3,10,coolPaint],[7,10,violetPaint],[11,10,violetPaint],[9,4,violetPaint]]){
+  const p=cell(c,r);batch(mat,p.x,.009,p.z,1.2,.012,.08);batch(mat,p.x,.014,p.z+.20,.10,.015,.48);
+ }
  // Arrival signage and wing markers are physical in-world meshes.
  const signs=[
   ['RELAY STATION','RESTORE THREE SIGNALS',cell(7,12),2.72,'#e5cc87'],
@@ -118,6 +152,13 @@ export function createRelayView(T,scene){
   socketMeshes[r.id]={lamp,installed};
   label(scene,r.label.toUpperCase(),'RELAY CONSOLE',p.x,2.45,p.z-.28,1.80,.53,0,r.color);
  }
+ const supplyMeshes={};
+ for(const u of SUPPLIES){
+  meshBox(scene,u.x,.36,u.z,.46,.72,.45,metal);meshBox(scene,u.x,.74,u.z,.50,.06,.49,edge);
+  const group=new T.Group();group.position.set(u.x,u.y,u.z);scene.add(group);
+  meshBox(group,0,0,0,.26,.20,.26,dark);meshBox(group,0,.11,0,.18,.045,.18,greenLamp);
+  label(group,'SIGNAL','BEACON',0,.02,.142,.25,.16,0,'#82d5b0');supplyMeshes[u.id]=group;
+ }
  const notesMeshes={};
  for(const n of NOTES){
   const p=new T.Group();p.position.set(n.x,n.y,n.z);scene.add(p);p.rotation.x=-.10;
@@ -149,7 +190,7 @@ export function createRelayView(T,scene){
  const beacon=new T.Group();scene.add(beacon);beacon.visible=false;
  meshBox(beacon,0,.10,0,.26,.19,.26,dark);meshBox(beacon,0,.20,0,.15,.04,.15,greenLamp);
  const pulse=new T.Mesh(new T.RingGeometry(.36,.39,40),new T.MeshBasicMaterial({color:'#65d9c3',transparent:true,opacity:.7,side:T.DoubleSide,depthWrite:false}));pulse.rotation.x=-Math.PI/2;pulse.position.y=.015;beacon.add(pulse);
- const points=[],lightTargets=[];for(let i=0;i<4;i++){const l=new T.PointLight('#dcecd9',10,9,1.75);scene.add(l);points.push(l);lightTargets.push(10);}
+ const points=[],lightTargets=[];for(let i=0;i<3;i++){const l=new T.PointLight('#dcecd9',10,9,1.75);scene.add(l);points.push(l);lightTargets.push(10);}
  const zoneColors={amber:new T.Color('#efd6ae'),cyan:new T.Color('#badfe1'),violet:new T.Color('#d4caee')},neutralLight=new T.Color('#dcecd9');
  // A subtle floating dust field gives depth to the beam without expensive
  // volumetric effects. It follows the player's neighbourhood, not the lens.
@@ -169,6 +210,7 @@ export function createRelayView(T,scene){
    else if(s.carry===r.id&&heldWrist){item.position.copy(heldWrist);item.position.y+=.10;item.rotation.set(0,view.yaw,0);}
   }
   for(const n of NOTES)notesMeshes[n.id].visible=!s.notes.includes(n.id);
+  for(const u of SUPPLIES)supplyMeshes[u.id].visible=!s.supplies.includes(u.id);
   const open=powerCount(s)===3;doorLamp.material=open?greenLamp:redLamp;
   const shift=open?.98:0;leftDoor.position.x+=( -.48-shift-leftDoor.position.x)*Math.min(1,dt*6);rightDoor.position.x+=(.48+shift-rightDoor.position.x)*Math.min(1,dt*6);
   enemy.visible=s.enemy.mode!=='dormant'&&s.difficulty!=='explore';

@@ -124,3 +124,10 @@ test('solid relay pedestals prevent body penetration while allowing nearby inter
  const resolved=relayEnvironment.resolve(from,to);assert.ok(Math.hypot(resolved.x-p.x,resolved.z-p.z)>=.56);
  assert.equal(nearestAction(game(),resolved,0).kind,'pickup');
 });
+
+import {SUPPLIES} from '../relay-core.js';
+test('supply packs refill beacon charges once and remain collected in saved runs',()=>{
+ const s=game();s.beacons=1;interactRelay(s,center(SUPPLIES[0]));
+ assert.equal(s.beacons,2);assert.ok(s.supplies.includes(SUPPLIES[0].id));interactRelay(s,center(SUPPLIES[0]));
+ assert.equal(s.beacons,2);assert.ok(restoreSnapshot(saveSnapshot(s)).supplies.includes(SUPPLIES[0].id));
+});

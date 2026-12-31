@@ -1,12 +1,14 @@
 import {sampleMarker,compatible,updateTrack,relativeDepth,mappedTriggers,clamp,cameraConstraints,oppositeFacing,projectedX} from './joy-motion-core.js';
 import {createColorScanner,createIdentityState,clearIdentity,identifyController,automaticTriggerAssignments,createQuickAcquire,quickAcquire,rejectEdgeComponents} from './joy-identity-core.js?v=2';
+import {createScanMailbox,resetScanMailbox,beginScan,acceptScan,scanTimedOut} from './joy-scan-core.js';
 import {readGamepads,inputChanges,identify,checkPair} from './controller-test-core.js';
 const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pctx=preview.getContext('2d',{willReadFrequently:true}),hands=$('hands'),hctx=hands.getContext('2d');
 const W=320,H=240,SIDES=['left','right'],COLORS={left:'#71bbf3',right:'#ff9b86'};
-const scan=createColorScanner(W,H),identity=createIdentityState();
+let scan=createColorScanner(W,H);const identity=createIdentityState(),mail=createScanMailbox();
+let scanWorker=null,framePump=null,workerUnavailable=false;
 let auto=null,quick=createQuickAcquire(),lastSetupMessage=0;
 let room=null,previewAt=0;
-if($('room-view'))import('./joy-room.js?v=6').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
+if($('room-view'))import('./joy-room.js?v=7').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
 let imageRect={x:0,y:0,w:1,h:1};
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastVideoTime=-1,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
 let remembered={};try{remembered=JSON.parse(localStorage.getItem('gilla-joy-triggers-v1')||'{}')||{};}catch{}
@@ -26,8 +28,32 @@ function refreshCameraButton(){
  $('switch-camera').disabled=starting;
  $('switch-camera').setAttribute('aria-label', facing==='environment'?'Switch to front camera':'Switch to rear camera');
 }
+function stopFramePump(){
+ if(framePump!==null){video.cancelVideoFrameCallback?.(framePump);framePump=null;}
+}
+function resetScanner(){
+ resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;scan=createColorScanner(W,H);
+ if(!stream||workerUnavailable||typeof Worker!=='function')return;
+ try{
+  const w=new Worker(new URL('./joy-scan-worker.js?v=1',import.meta.url),{type:'module'});scanWorker=w;
+  w.onmessage=e=>{
+   if(w!==scanWorker||!stream||!acceptScan(mail,e.data,performance.now()))return;
+   applyCandidates(e.data.candidates,e.data.stamp,e.data.rect);
+  };
+  w.onerror=()=>{if(w===scanWorker){workerUnavailable=true;resetScanner();}};
+ }catch{workerUnavailable=true;scanWorker=null;}
+}
+function startFramePump(){
+ stopFramePump();if(typeof video.requestVideoFrameCallback!=='function')return;
+ const id=requestId;
+ const each=(now,metadata)=>{
+  framePump=null;if(!stream||requestId!==id)return;
+  try{drawPreview(now,metadata?.mediaTime);}finally{if(stream&&requestId===id)framePump=video.requestVideoFrameCallback(each);}
+ };
+ framePump=video.requestVideoFrameCallback(each);
+}
 function resetMarkerCalibration(){
- auto=null;quick=createQuickAcquire();for(const side of SIDES)clearIdentity(identity,side);
+ resetScanner();auto=null;quick=createQuickAcquire();for(const side of SIDES)clearIdentity(identity,side);
  settings={left:null,right:null};tracks={left:null,right:null};lastSeen={left:null,right:null};neutral={left:0,right:0};stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}};selected=null;refreshCalibration();
 }
 function beginAutoCalibration(){
@@ -41,6 +67,7 @@ function refreshCalibration(){
  $('neutral').disabled=!stream||!SIDES.every(k=>tracks[k]?.visible);
 }
 function stopCamera(){
+ stopFramePump();resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;
  requestId++;starting=false;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;frame=null;selected=null;auto=null;tracks={left:null,right:null};lastSeen={left:null,right:null};lastFrameAt=0;lastVideoTime=-1;fps=0;
  $('start').disabled=false;$('stop').disabled=true;$('cover').hidden=false;$('camera-status').textContent=cameraLabel(facing)+' selected · off';refreshCameraButton();pctx.clearRect(0,0,W,H);say('Start the camera to track controllers automatically.');refreshCalibration();
 }
@@ -53,7 +80,7 @@ async function startCamera(){
   if(id!==requestId){s.getTracks().forEach(t=>t.stop());return;}
   stream=s;activeFacing=s.getVideoTracks()[0]?.getSettings?.().facingMode||facing;video.srcObject=s;await video.play();if(id!==requestId)return;
   s.getVideoTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s){stopCamera();say('Camera disconnected. Start it again.');}}));
-  $('cover').hidden=true;$('camera-status').textContent=cameraLabel(activeFacing)+' on';beginAutoCalibration();lastVideoTime=-1;fpsAt=performance.now();frameCount=0;refreshCalibration();
+  $('cover').hidden=true;$('camera-status').textContent=cameraLabel(activeFacing)+' on';beginAutoCalibration();lastVideoTime=-1;fpsAt=performance.now();frameCount=0;refreshCalibration();startFramePump();
  }catch(e){if(id===requestId){stopCamera();say(facing==='environment'&&(e?.name==='OverconstrainedError'||e?.name==='NotFoundError')?'Rear camera not available. Switch back to the front camera and try again.':(e?.message||'Camera permission was not granted.'));$('camera-status').textContent=cameraLabel(facing)+' unavailable';}}
  finally{if(id===requestId){starting=false;refreshCameraButton();}}
 }
@@ -97,14 +124,28 @@ function readPads(t){
   }
  }catch(e){devices=[];trigger=mappedTriggers([],assignments);}
 }
-function drawPreview(t){
- if(!stream||video.readyState<2||video.currentTime===lastVideoTime)return;
- lastVideoTime=video.currentTime;lastFrameAt=t;
+function drawPreview(t,mediaTime=video.currentTime){
+ if(!stream||video.readyState<2||mediaTime===lastVideoTime)return;
+ if(scanWorker&&mail.pending){
+  if(!scanTimedOut(mail,t))return;
+  // A stalled worker is never allowed to accumulate a frame backlog.
+  workerUnavailable=true;resetScanner();
+ }
+ lastVideoTime=mediaTime;
  // Fit the complete camera image into the tracking frame, without cropping.
  const vw=video.videoWidth||W,vh=video.videoHeight||H,scale=Math.min(W/vw,H/vh),dw=vw*scale,dh=vh*scale;
  pctx.fillStyle='#080e0b';pctx.fillRect(0,0,W,H);pctx.drawImage(video,(W-dw)/2,(H-dh)/2,dw,dh);frame=pctx.getImageData(0,0,W,H);
- imageRect={x:(W-dw)/2/W,y:(H-dh)/2/H,w:dw/W,h:dh/H};
- const candidates=rejectEdgeComponents(scan(frame.data),imageRect);
+ const rect={x:(W-dw)/2/W,y:(H-dh)/2/H,w:dw/W,h:dh/H};
+ if(scanWorker){
+  try{
+   const ticket=beginScan(mail,t),rgba=frame.data.slice().buffer;
+   scanWorker.postMessage({...ticket,width:W,height:H,rect,rgba},[rgba]);return;
+  }catch{workerUnavailable=true;resetScanner();}
+ }
+ applyCandidates(rejectEdgeComponents(scan(frame.data),rect),t,rect);
+}
+function applyCandidates(candidates,t,rect){
+ imageRect=rect;lastFrameAt=t;
  if(auto){
   // Try standard colored Joy-Cons anywhere in view; assign each hand immediately.
   for(const side of SIDES){
@@ -161,7 +202,7 @@ function updateUI(t){
  refreshCalibration();
 }
 function loop(t){
- readPads(t);if(stream)drawPreview(t);
+ readPads(t);if(stream&&framePump===null)drawPreview(t);
  // The exact same calibrated tracking pipeline drives both the lab and optional room.
  if(t-previewAt>=80&&(!$('room-setup')||$('room-setup').open)&&!document.body.classList.contains('play-view')){
   previewAt=t;const bounds=hands.getBoundingClientRect();if(bounds.bottom>=0&&bounds.top<=window.innerHeight)renderHands(t);
@@ -173,7 +214,7 @@ function loop(t){
  animationId=requestAnimationFrame(loop);
 }
 $('copy').onclick=async()=>{
- const lines=['Gilla Joy-Con motion report','Camera: '+cameraLabel(activeFacing)+' · '+(stream?'on':'off')+' · '+fps.toFixed(0)+' FPS','Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
+ const lines=['Gilla Joy-Con motion report','Camera: '+cameraLabel(activeFacing)+' · '+(stream?'on':'off')+' · '+fps.toFixed(0)+' FPS · '+(scanWorker?'background scanner':'inline scanner'),'Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
  for(const k of SIDES){const s=stats[k],a=assignments[k],tr=tracks[k];lines.push(k+': '+(settings[k]?'calibrated':'not calibrated')+' | visible frames '+s.seen+'/'+s.frames+' | max speed '+s.max.toFixed(2)+' | currently '+(tr?.visible?'visible':'not visible')+' | trigger '+(a?a.id+' button '+a.button:'not mapped'));}
  const txt=lines.join('\n');const report=$('report');report.value=txt;report.hidden=false;
  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copied';}catch{report.focus();report.select();$('copy').textContent='Select and copy report';}

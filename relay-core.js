@@ -39,6 +39,11 @@ export const NOTES=[
  {id:'log2',...withY(cell(11,7),1.04),title:'Shift note 02',body:'The station sentinel follows sound and light. A thrown signal beacon can draw it away.'},
  {id:'log3',x:CLIMB_PANEL.x,y:2.95,z:CLIMB_PANEL.z+.24,title:'Shift note 03',body:'The upper platform was meant as a maintenance overlook. The emergency door is in the north-east wing.'}
 ];
+export const SUPPLIES=[
+ {id:'supply1',...withY(cell(1,11),.82),label:'Arrival supply'},
+ {id:'supply2',...withY(cell(5,7),.82),label:'Cooling supply'},
+ {id:'supply3',...withY(cell(11,2),.82),label:'Exit gallery supply'}
+];
 export const PATROL=[cell(10,3),cell(9,7),cell(11,9),cell(11,11),cell(6,11),cell(3,8),cell(3,3)];
 const SENTINEL_HOME=PATROL[0];
 const dirs=[[0,-1],[1,0],[0,1],[-1,0]];
@@ -103,7 +108,7 @@ function makeEnemy(){return {pos:{...SENTINEL_HOME},mode:'dormant',target:null,p
 export function createRelayGame(difficulty='patrol'){
  return {status:'ready',difficulty,elapsed:0,relays:Object.fromEntries(RELAYS.map(r=>[r.id,false])),
   items:Object.fromEntries(RELAYS.map(r=>[r.id,{...r.fuse}])),
-  carry:null,notes:[],noteOpen:null,checkpoint:{...SPAWN},enemy:makeEnemy(),alert:0,
+  carry:null,notes:[],supplies:[],noteOpen:null,checkpoint:{...SPAWN},enemy:makeEnemy(),alert:0,
   grace:0,lastHop:0,catches:0,beacons:2,beacon:null,event:null,eventSeq:0,visited:new Set(),completeAt:null};
 }
 export function say(s,kind,message){s.event={kind,message,id:++s.eventSeq};}
@@ -128,6 +133,7 @@ export function nearestAction(s,p,yaw=0){
   if(!s.relays[r.id]&&obj&&canReach(p,obj,yaw))actions.push({kind:'pickup',id:r.id,label:s.carry?'Hands full · drop current cell':'Pick up '+r.name+' cell',dist:distance(p,obj),target:obj});
   if(!s.relays[r.id]&&canReach(p,r.socket,yaw))actions.push({kind:'socket',id:r.id,label:s.carry===r.id?'Install '+r.name+' cell':r.name+' socket · '+(s.carry?'wrong cell':'needs cell'),dist:distance(p,r.socket),target:r.socket});
  }
+ for(const supply of SUPPLIES)if(!s.supplies.includes(supply.id)&&canReach(p,supply,yaw,1.9))actions.push({kind:'supply',id:supply.id,label:s.beacons<3?'Collect signal beacon':'Beacon pouch full',dist:distance(p,supply),target:supply});
  for(const n of NOTES)if(!s.notes.includes(n.id)&&canReach(p,n,yaw,1.8))actions.push({kind:'note',id:n.id,label:'Read '+n.title,dist:distance(p,n),target:n});
  if(!s.notes.includes('log3')&&distance(p,NOTES[2])<1.7&&p.y<.55)actions.push({kind:'climbhint',id:'log3',label:'Climb to reach the upper shift note',dist:distance(p,NOTES[2])+.3,target:NOTES[2]});
  if(canReach(p,EXIT,yaw,2.5))actions.push({kind:'exit',id:'exit',label:powerCount(s)===3?'Open emergency exit':'Exit locked · '+powerCount(s)+'/3 powered',dist:distance(p,EXIT),target:EXIT});
@@ -144,6 +150,10 @@ export function interactRelay(s,p,yaw=0){
   if(s.carry!==a.id){say(s,'hint','That socket requires its matching cell.');return a;}
   s.carry=null;s.relays[a.id]=true;s.checkpoint={x:p.x,y:0,z:p.z};s.beacons=Math.min(3,s.beacons+1);
   s.grace=Math.max(s.grace,4);say(s,'power',powerCount(s)===3?'All relays online. Reach the emergency exit.':RELAYS.find(r=>r.id===a.id).name+' relay restored · '+powerCount(s)+'/3');return a;
+ }
+ if(a.kind==='supply'){
+  if(s.beacons>=3){say(s,'hint','Beacon pouch is full.');return a;}
+  s.beacons++;s.supplies.push(a.id);say(s,'pickup','Signal beacon collected.');return a;
  }
  if(a.kind==='note'){
   const n=NOTES.find(n=>n.id===a.id);s.notes.push(n.id);s.noteOpen={title:n.title,body:n.body};say(s,'note',n.title+' collected');return a;
@@ -218,7 +228,7 @@ export function saveSnapshot(s){
  if(!['playing','paused'].includes(s.status))return null;
  return {version:1,difficulty:s.difficulty,elapsed:s.elapsed,catches:s.catches,relays:{...s.relays},
   items:Object.fromEntries(RELAYS.map(r=>[r.id,s.items[r.id]?{...s.items[r.id]}:null])),carry:s.carry,
-  notes:[...s.notes],checkpoint:{...s.checkpoint},beacons:s.beacons};
+  notes:[...s.notes],supplies:[...s.supplies],checkpoint:{...s.checkpoint},beacons:s.beacons};
 }
 export function restoreSnapshot(data){
  if(data?.version!==1||!['patrol','explore','intense'].includes(data.difficulty))return null;
@@ -233,5 +243,6 @@ export function restoreSnapshot(data){
  }
  if(RELAYS.some(r=>r.id===data.carry&&!s.relays[r.id])){s.carry=data.carry;s.items[s.carry]=null;}
  s.notes=NOTES.map(n=>n.id).filter(id=>Array.isArray(data.notes)&&data.notes.includes(id));
+ s.supplies=SUPPLIES.map(n=>n.id).filter(id=>Array.isArray(data.supplies)&&data.supplies.includes(id));
  say(s,'start','Checkpoint restored · '+powerCount(s)+'/3 relays online.');return s;
 }

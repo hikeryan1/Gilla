@@ -1,14 +1,15 @@
-import {MAP,SIDE,SPAWN,RELAYS,NOTES,EXIT,CLIMB_PANEL,cell,tile,locationName,createRelayGame,startRelay,powerCount,nearestAction,interactRelay,dropCell,deployBeacon,stepRelay,setPaused,timeLabel,saveSnapshot,restoreSnapshot} from './relay-core.js?v=1';
+import {frameTiming} from './relay-frame-core.js';
+import {MAP,SIDE,SPAWN,RELAYS,NOTES,SUPPLIES,EXIT,CLIMB_PANEL,cell,tile,locationName,createRelayGame,startRelay,powerCount,nearestAction,interactRelay,dropCell,deployBeacon,stepRelay,setPaused,timeLabel,saveSnapshot,restoreSnapshot} from './relay-core.js?v=2';
 const $=id=>document.getElementById(id);
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
  const SAVE='gilla-relay-checkpoint-v1',BEST='gilla-relay-best-v1';
  const game=createRelayGame(),keys=new Set(),touch=new Map(),menu=$('relay-menu'),mapPanel=$('relay-map-panel'),note=$('relay-note');
  let saved=null;try{saved=restoreSnapshot(JSON.parse(localStorage.getItem(SAVE)||'null'));}catch{}
- let mapOpen=false,flash=false,audio=null,ambience=null,audioOn=false,showTouch=true,lastEvent=0,lastUI=0,lastHop=0,lastAir=false,drag=null,lastFace={},qualityScale=1,lastQuality=0,fpsSamples=[],statusUntil=0,lastProximity=0;
+ let mapOpen=false,flash=false,audio=null,ambience=null,audioOn=false,showTouch=true,lastEvent=0,lastUI=0,lastHop=0,lastAir=false,drag=null,lastFace={},qualityScale=1,lastQuality=0,fpsSamples=[],statusUntil=0,lastProximity=0,movePulse=null;
  const drawCanvas=$('relay-map-canvas'),ctx=drawCanvas.getContext('2d');
  function canPlay(){return game.status==='playing'&&!mapOpen&&note.hidden&&!document.hidden;}
- function clear(){keys.clear();touch.clear();drag=null;}
+ function clear(){keys.clear();touch.clear();drag=null;movePulse=null;}
  function playerReset(p){resetPlayer(p);view.yaw=0;view.pitch=-.12;recenter();}
  function storeCheckpoint(){const snap=saveSnapshot(game);if(!snap)return;try{localStorage.setItem(SAVE,JSON.stringify(snap));}catch{}}
  function loadCheckpoint(){
@@ -82,7 +83,7 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
  // Pointer capture prevents a stuck movement when a finger leaves a button.
  for(const b of document.querySelectorAll('[data-relay-hold]')){
   const k=b.dataset.relayHold;
-  b.addEventListener('pointerdown',e=>{if(!canPlay())return;e.preventDefault();b.setPointerCapture?.(e.pointerId);touch.set(e.pointerId,k);});
+  b.addEventListener('pointerdown',e=>{if(!canPlay())return;e.preventDefault();b.setPointerCapture?.(e.pointerId);touch.set(e.pointerId,k);if(['forward','back','left','right'].includes(k))movePulse=k;});
   const up=e=>touch.delete(e.pointerId);
   b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);
  }
@@ -105,7 +106,7 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
   if(e.code==='Escape'){if(!note.hidden){note.hidden=true;return;}if(mapOpen)toggleMap(false);else pause();return;}
   if(e.code==='KeyM'){toggleMap();return;}if(!canPlay())return;
   if(e.code==='KeyE'){action();return;}if(e.code==='KeyF'){toggleFlash();return;}if(e.code==='KeyQ'){dropCell(game,state.pos,view.yaw);return;}if(e.code==='KeyB'){deployBeacon(game,state.pos,view.yaw);return;}
-  keys.add(e.code);
+  keys.add(e.code);const dir={KeyW:'forward',Space:'forward',KeyS:'back',KeyA:'left',KeyD:'right'}[e.code];if(dir)movePulse=dir;
  });
  window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',clear);
  window.addEventListener('pagehide',storeCheckpoint);
@@ -126,7 +127,8 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
    if(pair[2]&&!lastFace.beacon)deployBeacon(game,state.pos,view.yaw);
    lastFace={action:pair[0],light:pair[1],beacon:pair[2]};
   }else lastFace={};
-  const z=(held('forward')||keys.has('KeyW')||keys.has('Space')?1:0)-(held('back')||keys.has('KeyS')?1:0),x=(held('right')||keys.has('KeyD')?1:0)-(held('left')||keys.has('KeyA')?1:0);
+  const pulse=state.hop?null:movePulse;if(pulse)movePulse=null;
+  const z=(held('forward')||keys.has('KeyW')||keys.has('Space')||pulse==='forward'?1:0)-(held('back')||keys.has('KeyS')||pulse==='back'?1:0),x=(held('right')||keys.has('KeyD')||pulse==='right'?1:0)-(held('left')||keys.has('KeyA')||pulse==='left'?1:0);
   return {yaw:z||x?view.yaw-Math.atan2(x,z):undefined,climb:held('climb')||keys.has('KeyC'),gain:1.40};
  }
  function drawMap(){
@@ -137,8 +139,12 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
   function marker(p,color,sizeFactor=.29){const t=tile(p);ctx.fillStyle=color;ctx.beginPath();ctx.arc((t.c+.5)*size,(t.r+.5)*size,size*sizeFactor,0,Math.PI*2);ctx.fill();}
   for(const r of RELAYS){
    marker(r.socket,game.relays[r.id]?'#75e5ad':r.color,.30);
-   if(game.items[r.id])marker(game.items[r.id],r.color,.18);
+   const ts=tile(r.socket);ctx.fillStyle='#142122';ctx.font='bold '+Math.round(size*.43)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(r.label[0],(ts.c+.5)*size,(ts.r+.5)*size);
+   if(game.items[r.id]){
+    const p=tile(game.items[r.id]),x=(p.c+.5)*size,y=(p.r+.5)*size;ctx.fillStyle=r.color;ctx.beginPath();ctx.moveTo(x,y-size*.21);ctx.lineTo(x+size*.21,y);ctx.lineTo(x,y+size*.21);ctx.lineTo(x-size*.21,y);ctx.closePath();ctx.fill();
+   }
   }
+  for(const u of SUPPLIES)if(!game.supplies.includes(u.id))marker(u,'#94e7af',.13);
   marker(EXIT,powerCount(game)===3?'#a4ecb2':'#ef806b',.37);marker(CLiMB(), '#e6c66b',.20);
   const p=tile(state.pos),cx=(p.c+.5)*size,cz=(p.r+.5)*size;
   ctx.save();ctx.translate(cx,cz);ctx.rotate(-view.yaw);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,-size*.42);ctx.lineTo(size*.30,size*.32);ctx.lineTo(0,size*.14);ctx.lineTo(-size*.30,size*.32);ctx.closePath();ctx.fill();ctx.restore();
@@ -164,14 +170,16 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
   if(t>statusUntil)$('relay-message').hidden=true;
   if(mapOpen)drawMap();
  }
- function afterStep(result,input,dt,t){
+ function afterStep(result,input,dt,t,rawDt=dt){
   if(ambience&&audioOn&&audio?.state==='running'){
    ambience.gain.gain.setTargetAtTime(canPlay()?.023+game.alert*.014:0,audio.currentTime,.3);
    ambience.filter.frequency.setTargetAtTime(290+game.alert*170,audio.currentTime,.4);
   }
   if(canPlay()){
-   const outcome=stepRelay(game,{player:state.pos,dt,hopCount:state.hopCount,flashlight:flash});
-   if(outcome?.reset){playerReset(outcome.reset);lastHop=0;lastAir=false;}
+   for(const subDt of frameTiming(dt*1000,0).steps){
+    const outcome=stepRelay(game,{player:state.pos,dt:subDt,hopCount:state.hopCount,flashlight:flash});
+    if(outcome?.reset){playerReset(outcome.reset);lastHop=0;lastAir=false;break;}
+   }
    if(state.hopCount>lastHop){sfx('hop');lastHop=state.hopCount;}
    if(lastAir&&!state.hop)sfx('land');lastAir=!!state.hop;
    if(game.alert>.62&&t-lastProximity>2000){lastProximity=t;sfx('warning');}
@@ -180,11 +188,11 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
   updateHUD(t);
   // Slow adaptive resolution avoids burdening mobile GPUs. Geometry and
   // controller sampling remain unchanged when the resolution scales.
-  if(dt>.001&&dt<.10)fpsSamples.push(dt);if(fpsSamples.length>90)fpsSamples.shift();
-  if(game.status==='playing'&&t-lastQuality>4500&&fpsSamples.length>35){
+  if(rawDt>.001&&rawDt<.5)fpsSamples.push(rawDt);if(fpsSamples.length>90)fpsSamples.shift();
+  if(game.status==='playing'&&t-lastQuality>2200&&fpsSamples.length>18){
    lastQuality=t;const mean=fpsSamples.reduce((a,b)=>a+b,0)/fpsSamples.length,rate=1/mean;
-   const next=rate<38?Math.max(.68,qualityScale-.12):rate>54?Math.min(1,qualityScale+.06):qualityScale;
-   if(Math.abs(next-qualityScale)>.01){qualityScale=next;renderer.setPixelRatio(Math.min(1.45,window.devicePixelRatio||1)*qualityScale);}
+   const next=rate<36?Math.max(.55,qualityScale-.14):rate>54?Math.min(1,qualityScale+.06):qualityScale;
+   if(Math.abs(next-qualityScale)>.01){qualityScale=next;renderer.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1)*qualityScale);}
    $('relay-quality').textContent=Math.round(rate)+' FPS';
   }
  }
