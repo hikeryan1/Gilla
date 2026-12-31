@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createPhoneHand,observePhoneHand,missPhoneHand,samplePhoneHand,mirrorPhoneImage,mirrorPhoneWorld,phoneTurnGate} from '../phone-hand-core.js';
+import {createHop,updateHop,stepHop,manualHop} from '../hop-core.js';
+const image=(x=.35,y=.58,k=1)=>Array.from({length:21},(_,i)=>({x:x+(i%4)*.015*k,y:y-(i===0?0:Math.ceil(i/4)*.022*k),z:0}));
+const world=()=>image(0,0,1);
+const observe=(s,t,y=.58,x=.35,k=1,opt={})=>observePhoneHand(s,image(x,y,k),world(),4/3,t,{wide:true,open:true,...opt});
+const rest={x:.46,y:-.7,z:-.4};
+test('rear camera coordinate conversion preserves the onscreen side',()=>{assert.equal(mirrorPhoneImage([{x:.2}])[0].x,.8);assert.equal(mirrorPhoneWorld([{x:.2}])[0].x,-.2);});
+test('measured hand projects in front of avatar without any body landmarks',()=>{const s=createPhoneHand();const m=observe(s,100);assert.ok(m.target.z<0);assert.ok(m.target.x>0);assert.ok(m.target.y<0);assert.ok(m.motion);});
+test('brief occlusion only predicts a bounded visual wrist; then relaxes to rest',()=>{const s=createPhoneHand();observe(s,100);observe(s,133,.63);const start={...s.target};missPhoneHand(s);const p=samplePhoneHand(s,180,rest);assert.equal(p.quality,'predicted');assert.ok(Math.hypot(p.target.x-start.x,p.target.y-start.y,p.target.z-start.z)<=.115001);assert.equal(p.motion,undefined);assert.deepEqual(samplePhoneHand(s,800,rest).target,rest);});
+test('one visible palm can launch an intentional stroke without shoulders or a second hand',()=>{const s=createPhoneHand(),hop=createHop();for(let i=0;i<4;i++){const t=100+i*33,m=observe(s,t,.50+i*.035);updateHop(hop,'hand',[m.motion,null],t,t);stepHop(hop,t,.033,0);}assert.ok(hop.count===1,JSON.stringify(hop));assert.ok(hop.speed>0);});
+test('reacquisition seeds visual state without producing a gesture or teleport',()=>{const s=createPhoneHand();observe(s,100);observe(s,133,.62);missPhoneHand(s);let m=observe(s,166,.83);assert.equal(m.motion,null);assert.equal(samplePhoneHand(s,166,rest).quality,'tracked');});
+test('an optical or identity jump cannot generate gesture input',()=>{const s=createPhoneHand();observe(s,100);const m=observe(s,133,.58,.95,4);assert.equal(m.motion,null);});
+test('device rotation / swipe blocking leaves rendering available but no new impulses',()=>{const s=createPhoneHand();observe(s,100);const m=observe(s,133,.63,.35,1,{blocked:true});assert.ok(m.target);assert.equal(m.motion,null);assert.equal(phoneTurnGate({yaw:0,pitch:0},{yaw:.2,pitch:0},50),true);assert.equal(phoneTurnGate({yaw:0,pitch:0},{yaw:.01,pitch:0},50),false);});
+test('yaw wraparound does not look like a full sudden rotation',()=>{assert.equal(phoneTurnGate({yaw:Math.PI-.002,pitch:0},{yaw:-Math.PI+.002,pitch:0},50),false);});
+test('touch fallback still starts a virtual hop with both hands missing',()=>{const s=createHop();updateHop(s,'hand',[null,null],100,100);manualHop(s,100,.58);assert.ok(stepHop(s,101,.016,0).z<0);});

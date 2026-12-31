@@ -36,6 +36,7 @@
   <p>Turn the iPad gently using Device look, or drag the screen to look around. Tap HOP to test virtual movement without tracking.</p>
   <button id="startPair" class="primary">Connect iPhone tracker</button>
   <button id="startCamera" class="secondary">Start with camera</button>
+  <a class="tracker-link" href="./phone.html">New: single-phone mode</a>
   <button id="startKeyboard" class="secondary">Continue without camera</button>
   <p class="privacy">Hand depth is estimated from the camera image and body landmarks. Camera video is processed locally on the camera device. Phone pairing sends only motion landmarks, not images or audio. Body pose and detailed hand AI run on-device, using background workers when supported. Camera is optional; keep clear space around you and use touch controls whenever needed.</p>
   <div id="loadingError" role="alert"></div>
@@ -51,7 +52,7 @@
   <label class="option"><input id="gestureMove" type="checkbox" checked> Enable palm pushes</label>
   <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.05"></label>
   <label>Arm tracking sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
-  <p><a class="tracker-link" href="./sandbox.html">Previous sandbox</a></p>
+  <p><a class="tracker-link" href="./phone.html">Single-phone mode</a> · <a class="tracker-link" href="./sandbox.html">Previous sandbox</a></p>
   <button id="closeHelp" class="primary">Return to room</button>
  </div>
 </section>
@@ -71,6 +72,6 @@
  </div>
 </section>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
-<script type="module" src="./movement-lab.js?v=0.8.6"></script>
+<script type="module" src="./movement-lab.js?v=0.8.7"></script>
 </body>
 </html>

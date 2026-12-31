@@ -1,3 +1,9 @@
+# Single-phone lab v0.8.7
+
+Open [phone.html](phone.html) for a separate, seated handheld test. The original two-device mode remains on the main page. Rear-camera selection starts with the browser's environmental camera, lists available devices after permission, and selects an explicitly named ultra-wide lens if exposed. If the browser reports a zoom range, the minimum is requested. The UI distinguishes verified ultra-wide reports from unknown lens selections.
+
+On-device hand landmarks estimate wrist range without shoulder visibility. The existing fixed-length anatomical arm solver reconstructs elbows, preserves the visible finger skeleton, predicts a brief bounded wrist movement on occlusion, and then relaxes to rest. Predictions never enter the gesture detector. One visible hand can still move the avatar; touch controls and screen drag remain available even without camera permission. Strong device motion (when sensors are enabled) suppresses new gesture input. This is a monocular estimate, not measured 3D tracking. Test only seated and handheld. Hardware lens availability and actual iOS tracking must be confirmed on-device.
+
 # Movement lab v0.8.6
 
 The main page is now a deliberately empty 80 × 80 m yellow movement test, with only the avatar, floor grid, camera pairing and controls. The previous v0.8.3 sandbox remains at [sandbox.html](sandbox.html).

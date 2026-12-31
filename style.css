@@ -55,3 +55,15 @@ body:has(script[src*="movement-lab"]) .touch{display:flex}
 body:has(script[src*="movement-lab"]) .touch .direction{visibility:hidden}
 body:has(script[src*="movement-lab"]) .touch .touch-grab{margin-left:auto;background:#252b20dd;border-color:#e7d086;color:#fff7dd}
 @media(pointer:coarse){body:has(script[src*="movement-lab"]) .touch .direction{visibility:visible}}
+
+/* Dedicated single-phone mode: unmirrored rear preview and compact controls. */
+body[data-mode="phone"] #cameraFrame video{transform:none}
+body[data-mode="phone"] #cameraFrame canvas{transform:scaleX(-1)}
+body[data-mode="phone"] .lens-choice{display:flex;flex-direction:column;gap:3px;font-size:10px;min-width:0}
+body[data-mode="phone"] .lens-choice select{width:100%;font:inherit;color:#f4f0d8;background:#22291e;border:1px solid #716b49;border-radius:5px;padding:5px;touch-action:auto}
+body[data-mode="phone"] #lensStatus{font-size:9px;color:#f4e5a2;overflow-wrap:anywhere}
+body[data-mode="phone"] .tracking.compact{width:clamp(135px,19vw,190px);bottom:120px}
+body[data-mode="phone"] .touch .direction{visibility:visible}
+body[data-mode="phone"] .touch{display:flex;z-index:5}
+body[data-mode="phone"] .tracking{z-index:3}
+@media(max-width:650px){body[data-mode="phone"] .hud{left:8px;right:8px;top:8px}body[data-mode="phone"] .identity{min-width:105px;max-width:145px;padding:8px}body[data-mode="phone"] .actions{gap:4px}body[data-mode="phone"] .actions button{font-size:11px;padding:8px}body[data-mode="phone"] .tracking.compact{width:140px;bottom:126px}}
