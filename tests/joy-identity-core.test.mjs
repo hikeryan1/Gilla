@@ -136,3 +136,50 @@ test('one component never belongs to both identities',()=>{
  const m={left:{...c,h:.52},right:{...c,h:.61,family:'left'}};
  const r=identifyControllers(s,m,[c],0);assert.ok(r.left&&!r.right);
 });
+
+test('a same-color table just next to a known red controller cannot take over its identity',()=>{
+ const scan=createColorScanner(w,h),state=createIdentityState();
+ const image=(x)=>{const a=frame();box(a,76,55,15,15,red);if(x!==null)box(a,x,55,10,15,red);return a;};
+ let c=scan(image(60)),marker=c.find(p=>p.x<.45);
+ assert.ok(identifyController(state,'right',marker,c,0));
+ for(let i=1;i<5;i++)assert.ok(identifyController(state,'right',marker,scan(image(60)),i*33));
+ for(let i=5;i<20;i++)assert.equal(identifyController(state,'right',marker,scan(image(null)),i*33),null);
+});
+test('stationary red table remains background when camera pans and ZR is held',()=>{
+ const scan=createColorScanner(w,h),q=createQuickAcquire();
+ // Deterministic textured grayscale background (not a controller hue).
+ function scene(offset,hand=null){
+  const a=frame();
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const xx=x-offset,val=60+((Math.floor(xx/7)*37+Math.floor(y/9)*71+Math.floor(xx/13)*19+9000)%135+135)%135;
+   a.set([val,val,val,255],(y*w+x)*4);
+  }
+  box(a,23+offset,32,22,17,[177,79,57]);
+  if(hand!==null)box(a,hand,78,9,15,[218,57,47]);
+  return a;
+ }
+ for(let i=0;i<8;i++){
+  const c=scan(scene(i*3));
+  assert.equal(quickAcquire(q,'right',c,{pressed:true}),null,'scene motion must not acquire table');
+  if(i>=3)assert.ok(c.find(p=>p.family==='right').background);
+ }
+ let found=null;
+ for(let i=0;i<7&&!found;i++){
+  const c=scan(scene(21+i*2,115-i*3));
+  found=quickAcquire(q,'right',c,{pressed:true});
+ }
+ assert.ok(found&&found.y>.6,'moving red Joy-Con should acquire even while the table moves with camera');
+});
+test('stationary red controller stays locked even when scanner labels it stationary',()=>{
+ const scan=createColorScanner(w,h),state=createIdentityState();
+ const a=box(frame(),90,55,10,15,red);let c=scan(a),m=c[0];
+ for(let i=0;i<12;i++){c=scan(a);const got=identifyController(state,'right',m,c,i*33);assert.ok(got);}
+});
+test('a differently saturated reddish object cannot replace the red controller even if nearby and moving',()=>{
+ const scan=createColorScanner(w,h),s=createIdentityState();
+ let c=scan(box(frame(),72,55,10,16,[246,38,38])),m=c[0];assert.ok(identifyController(s,'right',m,c,0));
+ for(let i=1;i<9;i++){
+  c=scan(box(frame(),72+i,54,10,16,[160,111,102]));
+  assert.equal(identifyController(s,'right',m,c,i*33),null);
+ }
+});

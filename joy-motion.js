@@ -1,5 +1,5 @@
 import {sampleMarker,compatible,updateTrack,relativeDepth,mappedTriggers,clamp,cameraConstraints,oppositeFacing,projectedX} from './joy-motion-core.js?v=2';
-import {createColorScanner,createIdentityState,clearIdentity,identifyControllers,automaticTriggerAssignments,createQuickAcquire,quickAcquire,controllerCandidates,tappedController,markEdgeComponents} from './joy-identity-core.js?v=4';
+import {createColorScanner,createIdentityState,clearIdentity,identifyControllers,automaticTriggerAssignments,createQuickAcquire,quickAcquire,controllerCandidates,tappedController,markEdgeComponents} from './joy-identity-core.js?v=5';
 import {createScanMailbox,resetScanMailbox,beginScan,acceptScan,scanTimedOut} from './joy-scan-core.js';
 import {createVideoFrameGate,decodedFrameCounter,acceptVideoFrame,videoFrameHealth} from './joy-video-core.js?v=1';
 import {createHandAlignment,updateHandAlignment,handScreenX} from './joy-arm-visual-core.js?v=1';
@@ -48,7 +48,7 @@ function resetScanner(){
  resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;workerDrops=0;scan=createColorScanner(W,H);
  if(!stream||workerUnavailable||typeof Worker!=='function')return;
  try{
-  const w=new Worker(new URL('./joy-scan-worker.js?v=3',import.meta.url),{type:'module'});scanWorker=w;
+  const w=new Worker(new URL('./joy-scan-worker.js?v=4',import.meta.url),{type:'module'});scanWorker=w;
   w.onmessage=e=>{
    if(w!==scanWorker||!stream)return;
    if(!acceptScan(mail,e.data,performance.now())){
@@ -98,6 +98,7 @@ function beginAutoCalibration(){
 function refreshCalibration(){
  if($('auto-calibrate'))$('auto-calibrate').disabled=!stream;
  if($('flip-hands'))$('flip-hands').disabled=!stream;
+ if($('find-red'))$('find-red').disabled=!stream;
 
  for(const side of SIDES){$('cal-'+side).disabled=!stream;$('cal-'+side).classList.toggle('selected',selected===side);}
  $('neutral').disabled=!stream||!SIDES.every(k=>tracks[k]?.visible);
@@ -127,6 +128,13 @@ $('start').onclick=startCamera;$('stop').onclick=stopCamera;
 $('reset').onclick=()=>{if(stream)beginAutoCalibration();else{resetMarkerCalibration();say('Start camera for automatic calibration.');}};
 if($('flip-hands'))$('flip-hands').onclick=()=>{alignment.flip=!alignment.flip;alignment.locked=true;motionQueue=[];say('Hand view flipped. Left and right controller identities are unchanged.');};
 if($('auto-calibrate'))$('auto-calibrate').onclick=()=>{if(stream){stopCamera();void startCamera();}};
+if($('find-red'))$('find-red').onclick=()=>{
+ if(!stream)return;
+ // Keep left-hand tracking and camera running. Discard only the suspect red
+ // identity; its replacement must pass the motion-based acquisition checks.
+ settings.right=null;clearIdentity(identity,'right');quick.right=null;tracks.right=null;lastSeen.right=null;neutral.right=0;stats.right={seen:0,frames:0,max:0};motionQueue=[];selected=null;auto=true;lastTrackingMessage=performance.now();refreshCalibration();
+ say('Finding red Joy-Con again. Hold ZR and gently move only that controller until R appears.');
+};
 $('switch-camera').onclick=()=>{
  if(starting)return;
  const restart=!!stream;stopCamera();facing=oppositeFacing(facing);activeFacing=facing;resetMarkerCalibration();refreshCameraButton();
@@ -139,7 +147,7 @@ preview.addEventListener('pointerdown',e=>{
  if(!selected||!frame)return;const rect=preview.getBoundingClientRect(),side=selected,x=(e.clientX-rect.left)/rect.width*W,y=(e.clientY-rect.top)/rect.height*H,m=tappedController(lastCandidates,x/W,y/H)??sampleMarker(frame.data,W,H,x,y),other=side==='left'?'right':'left';
  if(!m){say('Choose a solid, bright color patch. A gray, dark, or tiny patch cannot be tracked reliably.');return;}
  if(!compatible(m,settings[other])){say('These two colors are too similar. Use distinct bright colors, then try again.');return;}
- settings[side]=m;clearIdentity(identity,side);tracks[side]=null;lastSeen[side]=null;neutral[side]=0;stats[side]={seen:0,frames:0,max:0};selected=null;refreshCalibration();say(settings[other]?'Both colors calibrated. Move one hand at a time and watch the virtual hands.':'Now calibrate the other controller.');
+ settings[side]=m;quick[side]=null;clearIdentity(identity,side);tracks[side]=null;lastSeen[side]=null;neutral[side]=0;stats[side]={seen:0,frames:0,max:0};selected=null;refreshCalibration();say(settings[other]?'Both colors calibrated. Move one hand at a time and watch the virtual hands.':'Now calibrate the other controller.');
 });
 $('neutral').onclick=()=>{if(SIDES.every(k=>tracks[k]?.visible)){for(const k of SIDES)neutral[k]=tracks[k].area;say('Neutral apparent size saved. Depth is an estimate based on marker size.');}};
 function readPads(t){
@@ -213,10 +221,9 @@ function applyCandidates(candidates,t,rect){
   }
  }
  const detections=identifyControllers(identity,settings,candidates,t);
- for(const side of SIDES)if(!detections[side]&&settings[side]?.family===side&&identity[side].misses>=8&&trigger[side]&&trigger.available[side]){
-  const replacement=quickAcquire(quick,side,candidates,{pressed:true});
-  if(replacement){settings[side]=replacement;clearIdentity(identity,side);tracks[side]=null;detections[side]=replacement;}
- }
+ // Never silently replace the calibrated color profile after occlusion.
+ // The identity tracker can reacquire a moving matching component; a new
+ // profile requires deliberate re-identification (Find red Joy-Con).
 
  for(const side of SIDES){
   tracks[side]=updateTrack(tracks[side],detections[side],t);
@@ -296,7 +303,7 @@ function loop(t){
 }
 $('copy').onclick=async()=>{
  const lines=['Gilla Joy-Con motion report','Camera: '+cameraLabel(activeFacing)+' · '+cameraHealth+' · '+videoFPS.toFixed(0)+' camera FPS · '+fps.toFixed(0)+' tracking FPS · '+(scanWorker?'background scanner':'inline scanner'),'Video: '+video.videoWidth+'×'+video.videoHeight+' · ready '+video.readyState+' · paused '+!!video.paused+' · captured '+videoGate.accepted+' · duplicate polls '+videoGate.duplicates+' · decoded counter '+(decodedFrameCounter(video)??'unavailable')+' · media time '+Number(video.currentTime||0).toFixed(2)+(cameraError?' · '+cameraError:''),'Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
- for(const k of SIDES){const s=stats[k],a=assignments[k],tr=tracks[k];lines.push(k+': '+(settings[k]?'calibrated':'not calibrated')+' | color candidates '+colorCounts[k]+' | visible frames '+s.seen+'/'+s.frames+' | max speed '+s.max.toFixed(2)+' | currently '+(tr?.visible?(tr.partial?'edge estimate':'visible'):'holding / not visible')+' | trigger '+(a?a.id+' button '+a.button:'not mapped'));}
+ for(const k of SIDES){const s=stats[k],a=assignments[k],tr=tracks[k];lines.push(k+': '+(settings[k]?'calibrated':'not calibrated')+' | color candidates '+colorCounts[k]+' | background rejected '+lastCandidates.filter(c=>c.family===k&&c.background).length+' | visible frames '+s.seen+'/'+s.frames+' | max speed '+s.max.toFixed(2)+' | currently '+(tr?.visible?(tr.partial?'edge estimate':'visible'):'holding / not visible')+' | trigger '+(a?a.id+' button '+a.button:'not mapped'));}
  const txt=lines.join('\n');const report=$('report');report.value=txt;report.hidden=false;
  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copied';}catch{report.focus();report.select();$('copy').textContent='Select and copy report';}
 };
