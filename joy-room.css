@@ -16,3 +16,11 @@ body.play-view{overflow:hidden;overscroll-behavior:none}
 #room-view.avatar-inspect > :not(canvas):not(#avatar-close):not(#expand-view){visibility:hidden!important;pointer-events:none!important;}
 .avatar-close{position:absolute;z-index:30;left:12px;top:12px;background:#314b3c;color:#f2f7e9;border:1px solid #a1b69a;padding:10px 13px;border-radius:8px;font:inherit;cursor:pointer;}
 .avatar-close[hidden]{display:none!important;}
+
+/* Accessible keyboard/touch practice of the same contact physics. */
+.practice-touch{position:absolute;z-index:3;left:12px;right:12px;bottom:45px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.practice-dpad,.practice-turn{display:grid;grid-template-columns:repeat(3,44px);gap:5px;pointer-events:auto;touch-action:none}
+.practice-dpad button:first-child{grid-column:2}.practice-dpad button:nth-child(2){grid-column:1;grid-row:2}
+.practice-turn{grid-template-columns:repeat(2,44px)}.practice-turn button:last-child{grid-column:span 2;font-size:12px}
+.practice-touch button{height:44px;min-width:44px;padding:0;background:#17251de0;color:#fcfbde;border:1px solid #71837b;border-radius:9px;font-size:19px;touch-action:none;user-select:none}
+.practice-touch button:active{background:#b6cc84;color:#14221b}

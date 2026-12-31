@@ -33,7 +33,7 @@ test('a straight arm retains its measured direction and nearly full bone reach',
  const p=extendedWrist(a,b,1.45,1),r=extendedWrist(a,b,1.45,0),d=Math.hypot(p.x-a.x,p.y-a.y,p.z-a.z);
  assert.ok(d>1.44&&d<1.45);assert.deepEqual(r,b);assert.ok(Math.abs((p.x-a.x)/(p.z-a.z)-(b.x-a.x)/(b.z-a.z))<1e-8);
 });
-test('first trigger contact anchors without a launch',()=>{const {s,step}=make();assert.equal(step(10).contacts.left,'floor');assert.equal(s.pos.z,3.5);assert.equal(s.hopCount,0);});
+test('first trigger prepares contact without a launch or phantom anchor',()=>{const {s,step}=make();assert.equal(step(10).contacts.left,'ready');assert.equal(s.anchors.left,null);assert.equal(s.pos.z,3.5);assert.equal(s.hopCount,0);});
 test('downstroke creates a forward arc, lands at ground level, then stops',()=>{
  const m=make(),r=hop(m);assert.equal(r.hopping,true);const first=m.s.pos.y;assert.ok(first>0&&m.s.pos.z<3.5);
  m.step(76,track(76,.01,.4,.415));m.step(109,track(109,.01,.4,.415));assert.ok(m.s.pos.y>first);
@@ -54,21 +54,22 @@ test('a larger or faster deliberate downstroke produces a longer hop',()=>{
  hop(hard,.10);land(soft,76,left,.38);land(hard,43,left,.45);
  assert.ok(soft.s.travel>0&&hard.s.travel>soft.s.travel);assert.ok(hard.s.travel<=2.8+1e-6);
 });
-test('simultaneous two-hand downstrokes make a single slightly stronger hop',()=>{
+test('simultaneous two-hand strokes combine one stronger bounded impulse',()=>{
  const one=make(),two=make();hop(one);
  two.step(10,track(10),track(10,.01,.6),both);two.step(43,track(43,.01,.4,.415),track(43,.01,.6,.415),both);
- assert.equal(two.s.hopCount,1);assert.ok(two.s.hop.distance>one.s.hop.distance&&two.s.hop.distance<one.s.hop.distance*1.2);
+ assert.equal(two.s.hopCount,1);const a=Math.hypot(one.s.velocity.x,one.s.velocity.z),b=Math.hypot(two.s.velocity.x,two.s.velocity.z);assert.ok(b>a&&b<=a*1.21);assert.ok(two.s.anchors.left&&two.s.anchors.right);
 });
 test('raising a held controller re-arms it for another hop',()=>{
  const m=make();hop(m);land(m);m.step(750,track(750,.01,.4,.35));m.step(783,track(783,.01,.4,.415));assert.equal(m.s.hopCount,2);
 });
-test('alternating hands can chain one measured stroke into the next landed hop',()=>{
+test('alternating hands add velocity immediately while airborne',()=>{
  const m=make();m.step(10,track(10),track(10,.01,.6),both);
  m.step(43,track(43,.01,.4,.415),track(43,.01,.6),both);
  for(let t=76;t<=175;t+=33)m.step(t,track(t,.01,.4,.415),track(t,.01,.6),both);
- m.step(208,track(208,.01,.4,.415),track(208,.01,.6,.42),both);
- assert.ok(m.s.queued);for(let t=241;t<950;t+=33)m.step(t,track(t,.01,.4,.415),track(t,.01,.6,.42),both);
- assert.equal(m.s.hopCount,2);assert.equal(m.s.pos.y,0);assert.equal(m.s.queued,null);
+ const prior=Math.abs(m.s.velocity.z);m.step(208,track(208,.01,.4,.415),track(208,.01,.6,.42),both);
+ assert.equal(m.s.hopCount,2);assert.ok(Math.abs(m.s.velocity.z)>prior);assert.ok(m.s.pos.y>0);
+ for(let t=241;t<950;t+=33)m.step(t,track(t,.01,.4,.415),track(t,.01,.6,.42),both);
+ assert.equal(m.s.hopCount,2);assert.equal(m.s.pos.y,0);assert.equal(m.s.velocity.z,0);
 });
 test('front and rear cameras use downward motion rather than size changes',()=>{
  for(const facing of ['user','environment']){
@@ -107,7 +108,7 @@ test('reacquisition anchors without an impulse and holds the off-screen visual p
 });
 test('yaw controls the hop direction',()=>{const m=make();hop(m,.065,{yaw:Math.PI/2});assert.ok(m.s.pos.x<0);assert.ok(Math.abs(m.s.pos.z-3.5)<1e-8);});
 test('near the climb wall a downward stroke climbs rather than hops',()=>{
- const m=make();m.s.pos.z=ROOM.minZ+.82;assert.equal(m.step(10,track(10,.01,.5,.35)).contacts.left,'wall');
+ const m=make();m.s.pos.z=ROOM.minZ+.82;assert.equal(m.step(10,track(10,.01,.5,.35)).contacts.left,'ready');
  m.step(43,track(43,.01,.5,.47));assert.ok(m.s.pos.y>0);assert.equal(m.s.hopCount,0);
  const h=m.s.pos.y;m.step(76,track(76,.01,.5,.47),null,none);assert.ok(m.s.pos.y<h);
 });
@@ -122,12 +123,37 @@ test('button extension is independent of camera tracking but cannot propel an un
  const m=make();m.step(10,null,null,left);m.step(43,null,null,left);
  assert.ok(m.s.extension.left>.98);assert.equal(m.s.extension.right,0);assert.equal(m.s.hopCount,0);
 });
-test('queued hop is discarded when its pushing hand leaves view before landing',()=>{
+test('an alternating pushing hand leaving view immediately removes its momentum without replay',()=>{
  const m=make();m.step(10,track(10),track(10,.01,.6),both);
  m.step(43,track(43,.01,.4,.415),track(43,.01,.6),both);
  for(let t=76;t<=175;t+=33)m.step(t,track(t,.01,.4,.415),track(t,.01,.6),both);
- m.step(208,track(208,.01,.4,.415),track(208,.01,.6,.42),both);assert.ok(m.s.queued);
- m.step(241,track(241,.01,.4,.415),null,both);assert.equal(m.s.queued,null);
+ m.step(208,track(208,.01,.4,.415),track(208,.01,.6,.42),both);assert.equal(m.s.hopCount,2);
+ const z=m.s.pos.z;m.step(241,track(241,.01,.4,.415),null,both);assert.equal(m.s.velocity.z,0);assert.equal(m.s.pos.z,z);
  for(let t=274;t<950;t+=33)m.step(t,track(t,.01,.4,.415),null,both);
- assert.equal(m.s.hopCount,1);
+ assert.equal(m.s.hopCount,2);assert.equal(m.s.pos.y,0);assert.equal(m.s.pos.z,z);
+});
+test('ground contact holds its world point as the avatar moves and releases at the arm limit',()=>{
+ const m=make();hop(m);const a=m.s.anchors.left;assert.ok(a);const point={...a.point},z=m.s.pos.z;
+ m.step(76,track(76,.01,.4,.415));assert.deepEqual(m.s.anchors.left.point,point);assert.ok(m.s.pos.z<z);
+ land(m,76);assert.equal(m.s.anchors.left,null);
+});
+test('a diagonal push steers opposite the measured lateral stroke',()=>{
+ for(const x of [.32,.48]){const m=make();m.step(10);m.step(43,track(43,.01,x,.415));assert.equal(m.s.hopCount,1);assert.ok(Math.sign(m.s.velocity.x)===Math.sign(.4-x));assert.ok(m.s.velocity.z<0);}
+});
+test('gravity lowers upward velocity each substep without fixed hop distance',()=>{
+ const m=make();hop(m,.065);let vy=m.s.velocity.y,z=m.s.pos.z;
+ m.step(76,track(76,.01,.4,.415));assert.ok(m.s.velocity.y<vy);assert.ok(m.s.pos.z<z);assert.equal(m.s.hopCount,1);
+ for(let t=109;t<1200;t+=33)m.step(t,track(t,.01,.4,.415));
+ assert.equal(m.s.pos.y,0);assert.equal(m.s.velocity.z,0);
+});
+test('one timestamp can never apply the same impulse twice',()=>{
+ const m=make();hop(m);const count=m.s.hopCount,velocity=m.s.velocity.z;
+ m.step(76,track(43,.01,.4,.415));assert.equal(m.s.hopCount,count);assert.ok(Math.abs(m.s.velocity.z)<Math.abs(velocity));
+});
+test('virtual wall recoil pushes away from an actual room boundary',()=>{
+ const m=make();m.s.pos.z=ROOM.maxZ-.55;const yaw=Math.PI;
+ // Front-facing wrist now points toward the south wall. Apparent reach is
+ // deliberately changed on a held controller, producing an inward stroke.
+ m.step(10,track(10,.02,.5,.35),null,left,{yaw});m.step(43,track(43,.013,.5,.35),null,left,{yaw});assert.equal(m.s.hopCount,0);m.step(76,track(76,.007,.5,.35),null,left,{yaw});
+ assert.ok(m.s.velocity.z<0);assert.equal(m.s.hopCount,1);assert.ok(m.s.pos.z<ROOM.maxZ-.55);
 });

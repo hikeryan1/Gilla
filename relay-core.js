@@ -96,12 +96,36 @@ function playerCollision(from,to){
  }
  return {...p,y:to.y};
 }
+// Exact nearby tile wall contacts for virtual wrist anchoring. A plain
+// wall supports recoil; the marked maintenance wall also supports climbing.
+export function stationWallContact(s,hand,yaw){
+ const p=s.pos,co=Math.cos(yaw),si=Math.sin(yaw),dx=co*hand.x+si*hand.z,dz=-si*hand.x+co*hand.z,y=clamp(p.y+hand.y,.20,3.25);
+ if(Math.abs(p.x-CLIMB_PANEL.x)<.95&&p.z-CLIMB_PANEL.z>.16&&p.z-CLIMB_PANEL.z<1.38&&co>.45){
+  return {type:'wall',climb:true,point:{x:clamp(p.x+dx,CLIMB_PANEL.x-1.08,CLIMB_PANEL.x+1.08),y,z:CLIMB_PANEL.z+.09},normal:{x:0,y:0,z:1}};
+ }
+ const l=Math.hypot(dx,dz);if(l<.15)return null;
+ const length=Math.min(1.20,l+.19),dir={x:dx/l,z:dz/l},origin=tile(p);
+ for(let d=.04;d<=length;d+=.035){
+  const q={x:p.x+dir.x*d,z:p.z+dir.z*d};
+  const cellAt=tile(q);if(walkable(cellAt.c,cellAt.r))continue;
+  const previous={x:p.x+dir.x*Math.max(0,d-.115),z:p.z+dir.z*Math.max(0,d-.115)};
+  const from=tile({x:p.x+dir.x*Math.max(0,d-.035),z:p.z+dir.z*Math.max(0,d-.035)});
+  let nx=from.c-cellAt.c,nz=from.r-cellAt.r;
+  if(!nx&&!nz){nx=origin.c-cellAt.c;nz=origin.r-cellAt.r;}
+  if(nx&&nz){if(Math.abs(dir.x)>=Math.abs(dir.z))nz=0;else nx=0;}
+  if(!nx&&!nz)continue;
+  return {type:'wall',climb:false,point:{...previous,y},normal:{x:Math.sign(nx),y:0,z:Math.sign(nz)}};
+ }
+ return null;
+}
 export const relayEnvironment={
  surface(s,hand,yaw){
   const p=s.pos;
   if(!s.hop&&Math.abs(p.x-CLIMB_PANEL.x)<.95&&p.z-CLIMB_PANEL.z>.16&&p.z-CLIMB_PANEL.z<1.50&&Math.cos(yaw)>.45)return 'wall';
   return s.hop||p.y<.22?'floor':null;
  },
+ wallContact:stationWallContact,
+ resolveHand(from,to){return resolveCollision(from,to,.075);},
  resolve(from,to){return playerCollision(from,to);}
 };
 function makeEnemy(){return {pos:{...SENTINEL_HOME},mode:'dormant',target:null,path:[],pathAt:0,patrol:0,searchTime:0,heading:0};}

@@ -1,4 +1,4 @@
-import {MAP,TILE,SIDE,cell,walkable,RELAYS,NOTES,SUPPLIES,EXIT,CLIMB_PANEL,powerCount} from './relay-core.js?v=2';
+import {MAP,TILE,SIDE,cell,walkable,RELAYS,NOTES,SUPPLIES,EXIT,CLIMB_PANEL,powerCount} from './relay-core.js?v=3';
 // Procedural original 3D station: instanced architectural geometry,
 // compact prop meshes, textured surfaces and a small moving light budget.
 export function createRelayView(T,scene){

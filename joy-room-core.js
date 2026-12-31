@@ -34,123 +34,222 @@ export function createRoomState(){return {
  pos:v(0,0,3.5),velocity:v(),hands:{left:null,right:null},
  visualHands:{left:restHand('left'),right:restHand('right')},lastVisible:{left:-Infinity,right:-Infinity},
  contacts:{left:null,right:null},extension:{left:0,right:0},travel:0,climbing:false,
- hop:null,queued:null,hopCount:0
+ hop:null,hopCount:0,motion:{source:null,sides:[],cooldown:0,assistPlant:null,assistTime:0,assistSide:'right'},anchors:{left:null,right:null}
 };}
 export function resetRoom(s){Object.assign(s,createRoomState());}
 export function startAtClimbingWall(s){resetRoom(s);s.pos.z=ROOM.minZ+1.25;}
-function surfaceFor(s,local,yaw){
- const pos=s.pos,p=handWorld(pos,local,yaw);
- if(!s.hop&&Math.abs(pos.x)<2.65&&pos.z<ROOM.minZ+2.2&&Math.cos(yaw)>.35&&Math.abs(p.x)<3.0)return 'wall';
- return s.hop||pos.y<.2?'floor':null;
-}
+// Original contact-driven simulation. No scheduled travel distance, queued hop
+// or forced camera bounce: observable sample deltas add momentum, then
+// velocities, gravity, ground friction and collision determine the trajectory.
+export const MOTION={gravity:11.5,maxSpeed:8.4,maxHeight:.42,armReach:1.445,groundDrag:18,airDrag:1.05};
 const dead=(value,threshold)=>Math.abs(value)<threshold?0:value-Math.sign(value)*threshold;
-function boundPosition(p){p.x=clamp(p.x,ROOM.minX+.32,ROOM.maxX-.32);p.z=clamp(p.z,ROOM.minZ+.32,ROOM.maxZ-.32);p.y=clamp(p.y,0,ROOM.maxClimb);}
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+function boundPosition(p){p.x=clamp(p.x,ROOM.minX+.32,ROOM.maxX-.32);p.z=clamp(p.z,ROOM.minZ+.32,ROOM.maxZ-.32);p.y=clamp(p.y,0,ROOM.maxClimb);return p;}
 function approach(a,b,dt,rate,maxSpeed=Infinity){const diff=v(b.x-a.x,b.y-a.y,b.z-a.z),d=norm(diff),f=Math.min(1-Math.exp(-dt*rate),maxSpeed*dt/Math.max(d,.000001));return {x:a.x+diff.x*f,y:a.y+diff.y*f,z:a.z+diff.z*f,t:b.t};}
-function newContact(type,hand){
- return {type,last:{...hand},peakY:hand.y,peakAt:hand.t,lowest:hand.y,ready:true,frames:0,peakSpeed:0};
+const shoulder=(s,k,yaw)=>handWorld(s.pos,{x:k==='left'?-.31:.31,y:1.13,z:.06},yaw);
+function floorAnchor(s,k,hand,yaw,environment){
+ const sh=shoulder(s,k,yaw),wanted=handWorld(s.pos,hand,yaw),dy=sh.y-.085;
+ if(dy>=MOTION.armReach-.025)return null;
+ const radius=Math.sqrt(Math.max(0,(MOTION.armReach-.045)**2-dy**2));
+ const dx=wanted.x-sh.x,dz=wanted.z-sh.z,n=Math.hypot(dx,dz),reach=Math.min(radius,n,.79);
+ let p={x:sh.x+dx/Math.max(.001,n)*reach,y:.085,z:sh.z+dz/Math.max(.001,n)*reach};
+ if(environment?.resolveHand)p=environment.resolveHand(s.pos,p);
+ else p={x:clamp(p.x,ROOM.minX+.085,ROOM.maxX-.085),y:p.y,z:clamp(p.z,ROOM.minZ+.085,ROOM.maxZ-.085)};
+ if(distance(sh,p)>MOTION.armReach)return null;
+ return {point:p,normal:v(0,1,0),type:'floor'};
 }
-// Only the observed vertical screen motion supplies a push. Changes in
-// apparent controller size, sideways motion, trigger presses, and drift cannot.
-function downStroke(c,hand,prev,dt){
- const dy=hand.y-prev.y;
- if(!c.ready){
-  c.lowest=Math.min(c.lowest,hand.y);
-  if(hand.y-c.lowest>=.045){c.ready=true;c.peakY=hand.y;c.peakAt=hand.t;c.frames=0;c.peakSpeed=0;}
+function practiceWall(s,hand,yaw){
+ const p=s.pos,h=handWorld(p,hand,yaw),dy=clamp(h.y,.20,4.25),dx=h.x-p.x,dz=h.z-p.z;
+ const panel=Math.abs(p.x)<2.6&&p.z<ROOM.minZ+1.42&&Math.cos(yaw)>.42;
+ if(panel)return {type:'wall',point:v(clamp(h.x,-2.13,2.13),dy,ROOM.minZ+.10),normal:v(0,0,1),climb:true};
+ const hits=[];
+ for(const [axis,value,normal] of [['x',ROOM.minX+.09,v(1,0,0)],['x',ROOM.maxX-.09,v(-1,0,0)],['z',ROOM.minZ+.09,v(0,0,1)],['z',ROOM.maxZ-.09,v(0,0,-1)]]){
+  const d=axis==='x'?dx:dz;if(Math.abs(d)<.01)continue;
+  const t=(value-p[axis])/d;if(t<=0||t>1.23)continue;
+  const a=v(p.x+dx*t,dy,p.z+dz*t);
+  if(a.x<ROOM.minX+.04||a.x>ROOM.maxX-.04||a.z<ROOM.minZ+.04||a.z>ROOM.maxZ-.04)continue;
+  hits.push({type:'wall',point:a,normal,climb:false,t});
+ }
+ return hits.sort((a,b)=>a.t-b.t)[0]??null;
+}
+function wallContact(s,hand,yaw,environment){return environment?environment.wallContact?.(s,hand,yaw)??null:practiceWall(s,hand,yaw);}
+function newContact(hand,wall){return {type:wall?.type??'floor',wall,last:{...hand},start:{...hand},peak:hand.y,low:hand.y,frames:0,phase:'ready',anchor:null,activeAt:hand.t};}
+function resetStroke(c,hand){c.start={...hand};c.peak=hand.y;c.frames=0;c.low=hand.y;c.phase='ready';c.anchor=null;c.activeAt=hand.t;}
+function spend(c,hand){c.phase='spent';c.anchor=null;c.low=Math.min(c.low,hand.y);}
+function validAnchor(s,k,c,yaw){return c.anchor&&distance(shoulder(s,k,yaw),c.anchor.point)<MOTION.armReach;}
+function floorStroke(s,k,c,hand,delta,elapsed,yaw,environment){
+ const down=-delta.y;
+ // Lift to re-arm even while held; a single prolonged push cannot repeat.
+ if(c.phase==='spent'){
+  c.low=Math.min(c.low,hand.y);
+  if(hand.y-c.low>=.049)resetStroke(c,hand);
   return null;
  }
- if(hand.y>c.peakY||hand.t-c.peakAt>270||dy>.004){
-  c.peakY=hand.y;c.peakAt=hand.t;c.frames=0;c.peakSpeed=0;return null;
+ if(c.phase==='plant'){
+  if(!validAnchor(s,k,c,yaw)||hand.t-c.activeAt>145||delta.y>.015){spend(c,hand);return null;}
+  c.low=Math.min(c.low,hand.y);
+  // An established contact accepts directional traction. Unreliable depth
+  // changes alone cannot start a stroke; only real downstroke samples do.
+  if(down<.003&&Math.abs(delta.x)<.025)return null;
+  if(down>.003){c.activeAt=hand.t;}
+  return {delta:{x:dead(delta.x,.006),y:Math.max(0,down),z:down>.003?dead(delta.z,.027):0},elapsed,start:false};
  }
- const drop=c.peakY-hand.y;
- if(dy<-.003){c.frames++;c.peakSpeed=Math.max(c.peakSpeed,-dy/dt);}
- // A decisive downstroke may activate in one frame. Smaller motions must
- // be consistent over two camera intervals to reject jitter.
- if(dy<-.003&&drop>=.029&&c.peakSpeed>=.12&&(c.frames>=2||drop>=.058)){
-  c.ready=false;c.lowest=hand.y;
-  return clamp(.32+c.peakSpeed*.42+drop*2.7,.35,1.65);
+ if(delta.y>.005){resetStroke(c,hand);return null;}
+ if(hand.t-c.start.t>240){const previous={x:hand.x-delta.x,y:hand.y-delta.y,z:hand.z-delta.z,t:hand.t-elapsed*1000};resetStroke(c,previous);}
+ if(down<.003&&c.frames===0){resetStroke(c,hand);return null;}
+ if(down>.003)c.frames++;
+ const drop=c.peak-hand.y;
+ if(drop>=.025&&drop/Math.max(.016,(hand.t-c.start.t)/1000)>.12&&(c.frames>=2||drop>=.052)){
+  const anchor=floorAnchor(s,k,hand,yaw,environment);
+  if(!anchor){spend(c,hand);return null;}
+  c.anchor=anchor;c.phase='plant';c.activeAt=hand.t;c.low=hand.y;
+  return {delta:{x:dead(hand.x-c.start.x,.012),y:drop,z:dead(hand.z-c.start.z,.045)},elapsed:Math.max(.016,(hand.t-c.start.t)/1000),start:true};
  }
  return null;
 }
-function launch(s,request){
- const power=request.power;
- const distance=clamp((.22+power*.86)*request.gain*(request.sides.length===2?1.15:1),.30,2.8);
- const duration=clamp(.25+power*.073,.28,.39),height=clamp(.115+power*.085,.14,.255);
- const dir=rotateLocal(v(0,0,-1),request.yaw);
- s.hop={elapsed:0,duration,height,distance,dir,sides:[...request.sides],blocked:false};
- s.pos.y=0;s.hopCount++;
+function horizontalImpulse(stroke,yaw,gain){
+ const {delta,elapsed,start}=stroke;
+ const speed=delta.y/Math.max(.016,elapsed);
+ // Downward motion maps to a forward virtual traction bias. Sideways and
+ // depth components steer the opposite way, rather than ignoring direction.
+ const x=-delta.x*1.8,z=-(delta.y*.82+clamp(delta.z,-delta.y*1.8,delta.y*1.8)*.85);
+ const length=Math.hypot(x,z);
+ if(length<.001)return v();
+ const amount=start?clamp(.24+length*15+speed*.92,.28,4.9):clamp(length*13+speed*.28,0,2.0);
+ return rotateLocal(v(x/length*amount*gain,0,z/length*amount*gain),yaw);
 }
-function advanceHop(s,dt,allow,trigger){
- const h=s.hop;if(!h)return false;
- // A launched hop can land on release; loss of tracking/permission stops
- // horizontal travel immediately. There is never unbounded sliding.
- if(!allow||!h.assist&&!h.sides.some(k=>s.hands[k]&&trigger.available?.[k]))h.blocked=true;
- const before=h.elapsed/h.duration;h.elapsed=Math.min(h.duration,h.elapsed+dt);
- const after=h.elapsed/h.duration,step=(after-before)*h.distance;
- if(!h.blocked){s.pos.x+=h.dir.x*step;s.pos.z+=h.dir.z*step;s.velocity.x=h.dir.x*h.distance/h.duration;s.velocity.z=h.dir.z*h.distance/h.duration;}
- else s.velocity=v();
- s.pos.y=4*h.height*after*(1-after);
- if(after>=1){s.pos.y=0;s.velocity=v();s.hop=null;}
- return true;
+function addPush(s,force,vertical,source,sides,at,count=true){
+ const velocity=s.velocity;velocity.x+=force.x;velocity.z+=force.z;
+ const speed=Math.hypot(velocity.x,velocity.z);
+ if(speed>MOTION.maxSpeed){velocity.x*=MOTION.maxSpeed/speed;velocity.z*=MOTION.maxSpeed/speed;}
+ if(vertical>0){
+  // The arm has a finite reach: do not stack height into uncontrolled jumps.
+  const limit=Math.sqrt(Math.max(0,2*MOTION.gravity*(MOTION.maxHeight-s.pos.y)));
+  velocity.y=Math.min(limit,Math.max(velocity.y,vertical));
+ }
+ if(source!==s.motion.source&&source!=='assist'){s.motion.assistPlant=null;s.motion.assistTime=0;}
+ s.motion.source=source;s.motion.sides=[...new Set(sides)];
+ if(count)s.hopCount++;
+ if(velocity.y>0||s.pos.y>0)s.hop??={assist:source==='assist',elapsed:0,duration:.45};
+}
+function resolvePlayer(s,old,environment){
+ const wanted={...s.pos};
+ const resolved=environment?environment.resolve(old,wanted):boundPosition({...wanted});
+ s.pos.x=resolved.x;s.pos.z=resolved.z;s.pos.y=clamp(resolved.y,0,ROOM.maxClimb);
+ if(Math.abs(s.pos.x-wanted.x)>.00001)s.velocity.x=0;
+ if(Math.abs(s.pos.z-wanted.z)>.00001)s.velocity.z=0;
+ if(s.pos.y>=ROOM.maxClimb&&s.velocity.y>0)s.velocity.y=0;
+}
+function integrate(s,dt,environment,climbing){
+ const old={...s.pos},q=s.velocity;
+ if(!dt)return;
+ const airborne=!climbing&&(s.pos.y>.0001||q.y>0),drag=airborne?MOTION.airDrag:MOTION.groundDrag;
+ const decay=Math.exp(-drag*dt),travel=(1-decay)/drag;
+ s.pos.x+=q.x*travel;s.pos.z+=q.z*travel;q.x*=decay;q.z*=decay;
+ if(!climbing){
+  if(airborne){
+   s.pos.y+=q.y*dt-.5*MOTION.gravity*dt*dt;q.y-=MOTION.gravity*dt;
+   if(s.pos.y<=0){s.pos.y=0;q.y=0;q.x*=.40;q.z*=.40;s.hop=null;}
+   else if(s.pos.y>=MOTION.maxHeight&&old.y<=MOTION.maxHeight){s.pos.y=MOTION.maxHeight;q.y=Math.min(0,q.y);}
+  }else{s.pos.y=0;q.y=0;s.hop=null;}
+ }else{s.hop=null;q.y=0;}
+ if(!airborne&&!climbing&&Math.hypot(q.x,q.z)<.13){q.x=0;q.z=0;}
+ if(s.hop)s.hop.elapsed+=dt;
+ resolvePlayer(s,old,environment);
 }
 export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,at=0,dt=0,allow=true,sensitivity=1,environment=null,assist=null,assistAllowed=true}={}){
- dt=clamp(dt,0,.065);const old={...s.pos},events=[];let wall=0,wallMove=v();
- const gain=clamp(sensitivity,.65,2.1);
+ dt=clamp(dt,0,.065);const old={...s.pos},gain=clamp(sensitivity,.65,2.1),strokes=[],wallMoves=[],wallPushes=[];
+ s.motion.cooldown=Math.max(0,s.motion.cooldown-dt);s.motion.assistTime=Math.max(0,s.motion.assistTime-dt);
  for(const side of SIDES){
-  const local=localHand(tracks[side],neutral[side],facing),fresh=local&&Number.isFinite(local.t)&&at-local.t<=150&&at>=local.t;
-  const hand=fresh?local:null;s.hands[side]=hand;
-  if(hand){
-   const recovering=at-s.lastVisible[side]>150;s.lastVisible[side]=at;
-   s.visualHands[side]=approach(s.visualHands[side],hand,dt||1/60,recovering?12:35,4.5);
-  }else if(at-s.lastVisible[side]>700)s.visualHands[side]=approach(s.visualHands[side],restHand(side),dt,3,1);
-  const held=!!(trigger[side]&&trigger.available?.[side]),gripping=allow&&hand&&held;
-  // Input side is independent. The arm extends when held, and smoothly
-  // returns to the natural tracked IK pose when the trigger is released.
+  const local=localHand(tracks[side],neutral[side],facing),fresh=local&&Number.isFinite(local.t)&&at-local.t<=150&&at>=local.t,hand=fresh?local:null;
+  s.hands[side]=hand;
+  if(hand){const recovering=at-s.lastVisible[side]>150;s.lastVisible[side]=at;s.visualHands[side]=approach(s.visualHands[side],hand,dt||1/60,recovering?12:35,4.5);}
+  else if(at-s.lastVisible[side]>700)s.visualHands[side]=approach(s.visualHands[side],restHand(side),dt,3,1);
+  const held=!!(trigger[side]&&trigger.available?.[side]);
   s.extension[side]+=(Number(held)-s.extension[side])*(1-Math.exp(-(dt||1/60)*(held?65:24)));
-  if(!gripping){s.contacts[side]=null;continue;}
-  let c=s.contacts[side],surface=environment?environment.surface(s,hand,yaw):surfaceFor(s,hand,yaw);
-  if(c&&(c.type==='floor'&&!s.hop&&s.pos.y>.2||c.type==='wall'&&(environment?surface!=='wall':(s.hop||Math.abs(s.pos.x)>3.1||s.pos.z>ROOM.minZ+2.5||Math.cos(yaw)<.25))))c=s.contacts[side]=null;
-  if(!c){if(surface)s.contacts[side]=newContact(surface,hand);continue;}
+  if(!allow||!hand||!held){s.contacts[side]=null;continue;}
+  let c=s.contacts[side],wall=wallContact(s,hand,yaw,environment);
+  // Keep a planted contact on its original world point. If it becomes
+  // unreachable (or the sample goes stale), release rather than stretching.
+  if(!c){s.contacts[side]=newContact(hand,wall);continue;}
+  if(c.anchor&&(!validAnchor(s,side,c,yaw)||at-c.activeAt>170)){spend(c,hand);}
   if(hand.t===c.last.t)continue;
-  const prev=c.last,elapsed=(hand.t-prev.t)/1000,d=v(hand.x-prev.x,hand.y-prev.y,hand.z-prev.z);
-  c.last={...hand};
-  // Discontinuities or reacquisition establish a fresh baseline, not a stroke.
-  if(elapsed>.26||elapsed<=0||Math.abs(d.y)>.48||Math.abs(d.x)>.65){s.contacts[side]=newContact(c.type,hand);continue;}
-  if(c.type==='floor'){
-   const power=downStroke(c,hand,prev,elapsed);
-   if(power!==null)events.push({side,power});
-  }else{
-   wallMove.x+=-dead(d.x,.007)*1.3*gain;wallMove.y+=Math.max(0,dead(-d.y,.0045))*3.6*gain;wall++;
+  const prev=c.last,elapsed=(hand.t-prev.t)/1000,delta=v(hand.x-prev.x,hand.y-prev.y,hand.z-prev.z);c.last={...hand};
+  if(elapsed>.26||elapsed<=0||Math.abs(delta.y)>.48||Math.abs(delta.x)>.65){s.contacts[side]=newContact(hand,wall);continue;}
+  if(c.type==='wall'){
+   if(!wall||!c.wall||wall.normal.x!==c.wall.normal.x||wall.normal.z!==c.wall.normal.z){
+    s.contacts[side]=newContact(hand,wall);continue;
+   }
+   const localMovement=rotateLocal(delta,yaw),into=-(localMovement.x*wall.normal.x+localMovement.z*wall.normal.z),down=-delta.y;
+   if(c.phase==='spent'||c.phase==='recoil'){
+    c.low=Math.min(c.low,hand.y);if(hand.y-c.low>=.049||into<-.035)resetStroke(c,hand);
+    continue;
+   }
+   if(wall.climb&&down>.007){
+    if(!c.anchor&&distance(shoulder(s,side,yaw),wall.point)<MOTION.armReach){c.anchor=wall;c.phase='plant';}
+    if(c.anchor){c.activeAt=hand.t;wallMoves.push({side,y:down*3.5*gain,x:-dead(localMovement.x,.008)*gain});}
+   }else if(into>.025&&Math.abs(delta.x)+Math.abs(delta.z)>.04){
+    c.frames++;if((c.frames>=2||into>.085&&Math.abs(delta.x)>.035)&&distance(shoulder(s,side,yaw),wall.point)<MOTION.armReach){
+     c.anchor=wall;c.phase='plant';c.activeAt=hand.t;
+     const power=clamp(into/elapsed*.9+into*8,.35,3.6)*gain;
+     wallPushes.push({side,force:v(wall.normal.x*power,0,wall.normal.z*power)});
+    }
+   }else if(delta.y>.025||into<-.02){resetStroke(c,hand);}
+   else if(c.phase==='ready')c.frames=0;
+   continue;
   }
+  // A ready hand may choose a nearby wall, but never change an active floor
+  // anchor into a wall or generate an impulse from switching surfaces.
+  if(c.phase==='ready'&&wall){s.contacts[side]=newContact(hand,wall);continue;}
+  const stroke=floorStroke(s,side,c,hand,delta,elapsed,yaw,environment);
+  if(stroke)strokes.push({side,...stroke});
  }
- const assistClimb=assistAllowed&&assist?.climb&&environment?.surface(s,restHand('left'),yaw)==='wall';
- const activeWall=assistClimb||SIDES.some(k=>s.contacts[k]?.type==='wall');
- s.climbing=activeWall;
- if(s.queued&&(!allow||at-s.queued.at>370||!s.queued.sides.some(k=>s.contacts[k]?.type==='floor')))s.queued=null;
- if(events.length&&allow&&!activeWall){
-  const request={power:Math.max(...events.map(e=>e.power)),sides:events.map(e=>e.side),gain,yaw,at};
-  if(!s.hop){s.queued=null;launch(s,request);}
-  // An alternating deliberate stroke near the landing can chain one next
-  // hop. A second hand in the first few milliseconds is part of the same push.
-  else if(s.hop.elapsed>.085&&!s.hop.blocked)s.queued=request;
+ // Lost or disconnected tracking stops controller-origin horizontal momentum.
+ // Releasing a trigger with a valid observation is different: the current
+ // airborne momentum is allowed to land naturally.
+ if(s.motion.source==='controller'&&(!allow||!s.motion.sides.some(k=>s.hands[k]&&trigger.available?.[k]))){s.velocity.x=s.velocity.z=0;s.motion.source=null;s.motion.sides=[];s.motion.assistPlant=null;}
+ if(!assistAllowed&&s.motion.source==='assist'){s.velocity.x=s.velocity.z=0;s.motion.source=null;s.motion.assistPlant=null;}
+ const marked=environment?environment.surface?.(s,restHand('left'),yaw)==='wall':practiceWall(s,restHand('left'),yaw)?.climb;
+ const assistClimb=!!(assistAllowed&&assist?.climb&&marked);
+ const climbing=assistClimb||wallMoves.length>0||SIDES.some(k=>s.contacts[k]?.phase==='plant'&&s.contacts[k]?.anchor?.climb);s.climbing=climbing;
+ if(climbing){
+  const before={...s.pos};
+  s.velocity.x=s.velocity.z=s.velocity.y=0;
+  s.pos.y+=assistClimb?dt*1.45:clamp(wallMoves.reduce((n,w)=>n+w.y,0)/Math.max(1,wallMoves.length),0,.27);
+  s.pos.x+=wallMoves.length?clamp(wallMoves.reduce((n,w)=>n+w.x,0)/wallMoves.length,-.17,.17):0;
+  resolvePlayer(s,before,environment);
+ }else if(strokes.length||wallPushes.length){
+  const newStrokes=strokes.filter(x=>x.start),forces=strokes.map(x=>horizontalImpulse(x,yaw,gain));
+  // Two hands combine forces, but do not double the impulse or count twice.
+  const scale=forces.length>1?.60:1;
+  const force=forces.reduce((a,f)=>v(a.x+f.x*scale,0,a.z+f.z*scale),v());
+  for(const w of wallPushes){force.x+=w.force.x*.85;force.z+=w.force.z*.85;s.contacts[w.side].phase='recoil';}
+  const strength=Math.hypot(force.x,force.z),starts=newStrokes.length||wallPushes.length;
+  const vertical=starts?clamp(.82+strength*.24,.95,2.30):s.pos.y<.08?clamp(strength*.25,0,1.1):0;
+  addPush(s,force,vertical,'controller',[...strokes.map(x=>x.side),...wallPushes.map(x=>x.side)],at,!!starts);
+ }else if(assistAllowed&&Number.isFinite(assist?.yaw)&&s.motion.cooldown===0&&s.pos.y<.09&&s.velocity.y<=.05){
+  const strength=clamp(assist.gain??1.25,.65,1.65);
+  const dir=rotateLocal(v(0,0,-1),assist.yaw);
+  const next=s.motion.assistSide==='left'?'right':'left';s.motion.assistSide=next;
+  // Same impulse integration, plus a world-fixed virtual hand on the floor.
+  const hand=rotateLocal(v(0,.085,-.65),assist.yaw-yaw);hand.x+=next==='left'?-.28:.28;
+  s.motion.assistPlant=floorAnchor(s,next,hand,yaw,environment);
+  s.motion.assistTime=.19;s.motion.cooldown=.19;
+  addPush(s,v(dir.x*3.40*strength,0,dir.z*3.40*strength),1.73+strength*.13,'assist',[],at);
  }
- if(!s.hop&&!s.queued&&!activeWall&&assistAllowed&&Number.isFinite(assist?.yaw)&&!events.length&&s.pos.y<.18){
-  launch(s,{power:1.02,gain:clamp(assist.gain??1,.65,1.65),yaw:assist.yaw,sides:[]});s.hop.assist=true;
+ // Time integration runs once per bounded physics substep; fresh camera
+ // timestamps above ensure the same observation never applies twice.
+ integrate(s,dt,environment,climbing);
+ for(const k of SIDES){
+  const c=s.contacts[k];
+  if(c?.anchor&&!validAnchor(s,k,c,yaw))spend(c,s.hands[k]??c.last);
+  const a=c?.phase==='plant'||c?.phase==='recoil'?c.anchor:null;
+  const synthetic=s.motion.assistSide===k&&s.motion.assistTime>0&&s.motion.assistPlant&&distance(shoulder(s,k,yaw),s.motion.assistPlant.point)<MOTION.armReach?s.motion.assistPlant:null;
+  s.anchors[k]=a??synthetic??null;
  }
- if(s.hop){
-  advanceHop(s,dt,s.hop.assist?assistAllowed:allow,trigger);
- }else if(s.queued){
-  const q=s.queued;s.queued=null;launch(s,q);advanceHop(s,dt,allow,trigger);
- }else if(assistClimb){
-  s.pos.y+=dt*1.45;s.velocity=v();
- }else if(activeWall&&allow){
-  s.pos.x+=clamp(wallMove.x/Math.max(1,wall),-.20,.20);s.pos.y+=clamp(wallMove.y/Math.max(1,wall),0,.27);s.velocity=v();
- }else{
-  s.velocity=v();if(s.pos.y>0)s.pos.y=Math.max(0,s.pos.y-dt*1.25);
- }
- if(environment){
-  const moved=environment.resolve(old,s.pos);s.pos.x=moved.x;s.pos.z=moved.z;s.pos.y=clamp(moved.y,0,ROOM.maxClimb);
- }else boundPosition(s.pos);
- s.travel+=Math.hypot(s.pos.x-old.x,s.pos.z-old.z);
- return {contacts:{left:s.contacts.left?.type??null,right:s.contacts.right?.type??null},
-   extended:{...s.extension},hopping:!!s.hop,hopCount:s.hopCount,speed:dt>0?Math.hypot(s.pos.x-old.x,s.pos.z-old.z)/dt:0};
+ if(s.motion.assistTime<=0)s.motion.assistPlant=null;
+ if(!allow&&!assistAllowed){s.anchors.left=s.anchors.right=null;}
+ const traveled=Math.hypot(s.pos.x-old.x,s.pos.z-old.z);s.travel+=traveled;
+ return {contacts:{left:s.anchors.left?.type??(s.contacts.left?.phase==='ready'?'ready':null),right:s.anchors.right?.type??(s.contacts.right?.phase==='ready'?'ready':null)},anchors:{...s.anchors},
+   extended:{...s.extension},hopping:!!s.hop,hopCount:s.hopCount,speed:Math.hypot(s.velocity.x,s.velocity.z)};
 }

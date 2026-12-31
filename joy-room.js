@@ -1,17 +1,17 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=5';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=6';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
-import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=2';
-import {frameTiming} from './relay-frame-core.js';
+import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=3';
+import {frameTiming,motionTimeline} from './relay-frame-core.js?v=2';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
  const container=$('room-view'),loading=$('room-load'),relayMode=document.body.dataset.world==='relay';
  let THREE,renderer,relayCore,relayView,relayRuntime,stage,runtime;
- try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=2'),import('./relay-view.js?v=2'),import('./relay-runtime.js?v=3')]);}renderer=new THREE.WebGLRenderer({antialias:!relayMode,powerPreference:'high-performance'});}
+ try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=3'),import('./relay-view.js?v=3'),import('./relay-runtime.js?v=4')]);}renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});}
  catch(e){loading.textContent='The 3D room could not start. Reload in Safari with WebGL enabled. Camera tracking is still available below.';throw e;}
  renderer.domElement.setAttribute('aria-label',relayMode?'3D Relay Station expedition':'3D controller movement practice room');
- renderer.setPixelRatio(Math.min(relayMode?1.25:1.6,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
+ renderer.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(77,1,.045,60);
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),state=createRoomState(),view={yaw:0,pitch:-.12};
  if(relayMode){stage=relayView.createRelayView(THREE,scene);Object.assign(state.pos,relayCore.SPAWN);}
@@ -64,7 +64,7 @@ export async function createJoyRoom(){
  const keyLight=new THREE.DirectionalLight('#fff6df',2.3);keyLight.position.set(-3,4,-4);inspectScene.add(keyLight);
  const rimLight=new THREE.DirectionalLight('#8dcb96',1.2);rimLight.position.set(3,2,3);inspectScene.add(rimLight);
  const displayFloor=new THREE.Mesh(new THREE.CircleGeometry(2,48),new THREE.MeshStandardMaterial({color:'#344c39',roughness:1}));displayFloor.rotation.x=-Math.PI/2;displayFloor.position.y=.01;inspectScene.add(displayFloor);
- let inspecting=false;
+ let inspecting=false,practiceTimes=[],practiceQuality=1,practiceQualityAt=0;
  function setInspect(value){
   inspecting=!!value;container.classList.toggle('avatar-inspect',inspecting);
   $('avatar-view').textContent=inspecting?'Return to first person':'Inspect avatar';$('avatar-view').setAttribute('aria-pressed',String(inspecting));
@@ -74,19 +74,20 @@ export async function createJoyRoom(){
  }
  $('avatar-view').onclick=()=>setInspect(!inspecting);$('avatar-close').onclick=()=>setInspect(false);
  for(const k of ['left','right'])rigs[k].ik=createStableArm({upper:.73,lower:.72});
- function showArm(side,pose,grip,contact,extension,dt,previewPose=false){
+ function showArm(side,pose,grip,anchor,extension,dt,previewPose=false){
   const r=rigs[side],sign=side==='left'?-1:1,shoulderLocal={x:sign*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
   // Same tracked wrist, reach limits and elbow solver as the movement rig.
   const target=previewPose?{x:sign*1.02,y:.38,z:-.32}:visualWrist(pose,{aspect:camera.aspect,pitch:view.pitch,fov:camera.fov});
-  const desired=handWorld(state.pos,target,view.yaw);
-  if(!relayMode&&!previewPose){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
+  const desired=anchor&&!inspecting?{...anchor.point}:handWorld(state.pos,target,view.yaw);
+  if(!relayMode&&!previewPose&&!anchor){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
   const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
-  const end=extendedWrist(shoulderLocal,measured,r.ik.lengths.upper+r.ik.lengths.lower,extension);
+  const end=extendedWrist(shoulderLocal,measured,r.ik.lengths.upper+r.ik.lengths.lower,anchor?0:extension);
   const solved=solveStableArm(r.ik,shoulderLocal,end,{x:sign*.6,y:-.8,z:.15},dt||1/60,sign);
-  r.update(solved,grip,dt||1/60,contact&&!inspecting);
+  const normal=anchor&&!inspecting?rotateLocal(anchor.normal,-view.yaw):null;
+  r.update(solved,grip,dt||1/60,!!normal,normal);
   const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
- const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,wasHidden=false,orientationMessage='Orientation off';
+ const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,wasHidden=false,orientationMessage='Orientation off';
  const label=$('orient-status');
  function refreshLook(){
   $('orient').textContent=pending?'Cancel motion request':look.enabled?'Disable orientation':'Enable orientation';
@@ -128,27 +129,67 @@ export async function createJoyRoom(){
  function resize(){const w=Math.max(1,container.clientWidth),h=Math.max(1,container.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();inspectCamera.aspect=w/h;inspectCamera.updateProjectionMatrix();}
  const observer=new ResizeObserver(resize);observer.observe(container);resize();refreshLook();
  if(relayMode)runtime=relayRuntime.createRelayRuntime({state,view,renderer,resetPlayer:p=>{resetRoom(state);Object.assign(state.pos,p);},recenter:()=>{if(look.enabled)recenterDeviceLook(look,view);}});
+ const practiceKeys=new Set(),practiceTouch=new Map();let practicePulse=null,practiceDrag=null;
+ function clearPractice(){practiceKeys.clear();practiceTouch.clear();practicePulse=null;practiceDrag=null;}
+ if(!relayMode){
+  const targets={KeyW:'forward',Space:'forward',KeyS:'back',KeyA:'left',KeyD:'right'};
+  for(const b of document.querySelectorAll('[data-practice-hold]')){
+   const k=b.dataset.practiceHold;b.addEventListener('pointerdown',e=>{if(inspecting)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);practiceTouch.set(e.pointerId,k);if(['forward','back','left','right'].includes(k))practicePulse=k;});
+   const release=e=>practiceTouch.delete(e.pointerId);for(const name of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(name,release);
+  }
+  window.addEventListener('keydown',e=>{
+   if(inspecting||e.target?.matches?.('input,textarea,select')||e.target?.matches?.('button')&&e.code==='Space')return;
+   if(!targets[e.code]&&!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyC'].includes(e.code))return;
+   e.preventDefault();practiceKeys.add(e.code);if(!e.repeat&&targets[e.code])practicePulse=targets[e.code];
+  });
+  window.addEventListener('keyup',e=>practiceKeys.delete(e.code));window.addEventListener('blur',clearPractice);document.addEventListener('visibilitychange',clearPractice);
+  renderer.domElement.style.touchAction='none';
+  renderer.domElement.addEventListener('pointerdown',e=>{if(inspecting)return;practiceDrag={id:e.pointerId,x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture?.(e.pointerId);});
+  renderer.domElement.addEventListener('pointermove',e=>{if(!practiceDrag||practiceDrag.id!==e.pointerId||inspecting)return;view.yaw-=(e.clientX-practiceDrag.x)*.0042;view.pitch=Math.max(-1.35,Math.min(1.13,view.pitch-(e.clientY-practiceDrag.y)*.0042));practiceDrag.x=e.clientX;practiceDrag.y=e.clientY;turnUntil=performance.now()+120;if(look.enabled)recenterDeviceLook(look,view);});
+  const finish=e=>{if(practiceDrag?.id===e.pointerId)practiceDrag=null;};for(const name of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(name,finish);
+ }
+ function readPracticeAssist(dt){
+  if(inspecting){clearPractice();return null;}
+  const held=k=>[...practiceTouch.values()].includes(k);
+  const turn=(held('turn-left')||practiceKeys.has('ArrowLeft')?1:0)-(held('turn-right')||practiceKeys.has('ArrowRight')?1:0),pitch=(practiceKeys.has('ArrowUp')?1:0)-(practiceKeys.has('ArrowDown')?1:0);
+  if(turn||pitch){view.yaw+=turn*dt*2.25;view.pitch=Math.max(-1.35,Math.min(1.13,view.pitch+pitch*dt*1.35));turnUntil=performance.now()+120;if(look.enabled)recenterDeviceLook(look,view);}
+  const pulse=state.hop?null:practicePulse;if(pulse)practicePulse=null;
+  const z=(held('forward')||practiceKeys.has('KeyW')||practiceKeys.has('Space')||pulse==='forward'?1:0)-(held('back')||practiceKeys.has('KeyS')||pulse==='back'?1:0),
+    x=(held('right')||practiceKeys.has('KeyD')||pulse==='right'?1:0)-(held('left')||practiceKeys.has('KeyA')||pulse==='left'?1:0);
+  return {yaw:x||z?view.yaw-Math.atan2(x,z):undefined,climb:held('climb')||practiceKeys.has('KeyC'),gain:Math.min(1.65,Number($('gain').value)*.85)};
+ }
  loading.hidden=true;
- const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'ready':c||'free');e.classList.toggle('active',!!c);};
+ const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'planted':c==='wall'?'wall grip':c||'free');e.classList.toggle('active',c==='floor'||c==='wall');};
  function update(input){
   const t=input.at,timing=frameTiming(t,lastTick||NaN),dt=timing.dt;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
-  const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09;
-  const assist=runtime?.readAssist(input,dt),playing=!inspecting&&(runtime?runtime.canPlay():true);
+  const priorYaw=view.yaw,priorPitch=view.pitch;
+  const assist=runtime?runtime.readAssist(input,dt):readPracticeAssist(dt),playing=!inspecting&&(runtime?runtime.canPlay():true);
+  const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09||Math.hypot(view.yaw-priorYaw,view.pitch-priorPitch)>.055;
   let result;
-  for(const subDt of timing.steps){
-   result=roomStep(state,{...input,yaw:view.yaw,dt:playing?subDt:0,allow:playing&&!turning&&!pending&&!wasHidden&&input.cameraOn,sensitivity:Number($('gain').value),
-    environment:relayMode?relayCore.relayEnvironment:null,assist,assistAllowed:playing&&!wasHidden});
+  const timeline=motionTimeline(t,dt,input.samples,lastTracks,input.tracks);
+  const allow=playing&&!turning&&!pending&&!wasHidden&&input.cameraOn;
+  for(const sample of timeline){
+   // Do not retroactively treat a pre-trigger image as a held-button push.
+   const tr=sample.trigger?{left:!!(input.trigger.left&&sample.trigger.left),right:!!(input.trigger.right&&sample.trigger.right),available:{left:!!(input.trigger.available?.left&&sample.trigger.available?.left),right:!!(input.trigger.available?.right&&sample.trigger.available?.right)}}:input.trigger;
+   result=roomStep(state,{...input,tracks:sample.tracks??{},trigger:tr,at:sample.at,yaw:view.yaw,dt:playing?sample.dt:0,allow,sensitivity:Number($('gain').value),
+    environment:relayMode?relayCore.relayEnvironment:null,assist:sample.capture?null:assist,assistAllowed:playing&&!wasHidden});
   }
+  lastTracks=input.cameraOn?input.tracks:null;
   if(runtime)runtime.afterStep(result,input,dt,t,timing.raw);
+  else if(!inspecting&&timing.raw>0&&timing.raw<.5){
+   practiceTimes.push(timing.raw);if(practiceTimes.length>45)practiceTimes.shift();
+   if(t-practiceQualityAt>1600&&practiceTimes.length>=12){
+    practiceQualityAt=t;const rate=practiceTimes.length/practiceTimes.reduce((a,b)=>a+b,0);
+    const next=rate<35?Math.max(.55,practiceQuality-.16):rate>54?Math.min(1,practiceQuality+.08):practiceQuality;
+    if(Math.abs(next-practiceQuality)>.01){practiceQuality=next;renderer.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1)*practiceQuality);}
+   }
+  }
   camera.position.set(state.pos.x,state.pos.y+ROOM.eye,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
   for(const k of ['left','right']){
    let pose=state.visualHands[k],extension=result.extended[k],grip=!!(input.trigger?.[k]&&input.trigger?.available?.[k]);
-   // Touch-only hops receive a small animated push for feedback. Actual tracked
-   // controller wrists remain untouched and always take precedence.
-   if(relayMode&&!input.cameraOn&&state.hop?.assist&&k===(state.hopCount%2?'left':'right')){
-    const a=Math.sin(Math.PI*Math.min(1,state.hop.elapsed/state.hop.duration));pose={...pose,y:pose.y-.15*a,z:pose.z-.13*a};extension=Math.max(extension,a*.84);
-   }
-   showArm(k,pose,grip,result.contacts[k],extension,dt,inspecting&&!input.cameraOn);
+   // A real or synthetic virtual plant supplies an exact world-space
+   // wrist point. The two-bone rig bends as the body moves away.
+   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn);
   }
   if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.worldHand,runtime.flashlight());
   if(inspecting){
@@ -161,9 +202,9 @@ export async function createJoyRoom(){
    avatar.group.position.set(state.pos.x,state.pos.y,state.pos.z);avatar.group.rotation.set(0,view.yaw,0);
    renderer.render(scene,camera);
   }
-  if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m';
+  if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s';
    contactLabel('left',result.contacts.left);contactLabel('right',result.contacts.right);
-   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Hopping · '+result.hopCount:result.contacts.left||result.contacts.right?'Arm extended · push down':!input.cameraOn?(relayMode?'Touch / keyboard mode':'Start camera below'):!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Searching for controllers…':'Hold ZL or ZR · short downward push';
+   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Momentum · '+result.hopCount+' pushes':result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted':result.contacts.left||result.contacts.right?'Grip ready · make a small push':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Searching for controllers…':'Hold ZL or ZR · short downward push';
   }
  }
  return {update};

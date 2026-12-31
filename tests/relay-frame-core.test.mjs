@@ -20,3 +20,20 @@ function run(fps){
 test('10 FPS and 60 FPS simulations have almost identical elapsed time and bounded hop travel',()=>{
  const a=run(10),b=run(60);assert.ok(Math.abs(a.elapsed-b.elapsed)<1e-8);assert.ok(Math.abs(a.distance-b.distance)<1.6);assert.ok(Math.abs(a.hops-b.hops)<=1);
 });
+
+import {motionTimeline} from '../relay-frame-core.js';
+test('buffered camera frames survive a slow graphics frame in chronological order',()=>{
+ const a={left:{t:40}},b={left:{t:67}},c={left:{t:100}};
+ const samples=[{at:100,tracks:c},{at:40,tracks:a},{at:67,tracks:b},{at:-100,tracks:null},{at:67,tracks:b}];
+ const result=motionTimeline(120,.12,samples,null,c);
+ assert.deepEqual(result.filter(x=>x.capture).map(x=>x.at),[40,67,100]);
+ assert.ok(Math.abs(result.reduce((n,x)=>n+x.dt,0)-.12)<1e-9);
+ assert.ok(result.every(x=>x.dt<=.03500001));
+ const between=result.filter(x=>!x.capture&&x.at>40&&x.at<=67);assert.ok(between.length&&between.every(x=>x.tracks===a));
+});
+test('a quick camera stroke and recovery between draw frames still contributes a push',()=>{
+ const s=createRoomState(),track=(t,y)=>({visible:true,x:.4,y,area:.01,t}),trigger={left:true,available:{left:true}};
+ const samples=[{at:10,tracks:{left:track(10,.35)}},{at:43,tracks:{left:track(43,.42)}},{at:76,tracks:{left:track(76,.35)}}];
+ for(const f of motionTimeline(100,.10,samples,null,samples.at(-1).tracks))roomStep(s,{...f,tracks:f.tracks??{},trigger,neutral:{left:.01},facing:'environment'});
+ assert.equal(s.hopCount,1);assert.ok(s.travel>0);assert.ok(s.pos.y>0);
+});

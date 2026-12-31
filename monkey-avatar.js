@@ -100,18 +100,24 @@ export function createMonkeyAvatar(T){
   const contact=ell(group,new T.MeshBasicMaterial({color:'#d6f4ad',transparent:true,opacity:.75}),0,0,0,.025,.025,.025);contact.visible=false;
   const rotation=new T.Quaternion(),targetQuat=new T.Quaternion(),matrix=new T.Matrix4(),axisZ=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),up=new T.Vector3(0,1,0);let closed=-1,initial=true;
   const resample=(points)=>{const output=[];for(let j=0;j<10;j++){const t=j/9*3,i=Math.min(2,Math.floor(t)),f=t-i;const a=points[i],b=points[i+1];output.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f});}return output;};
-  function update(solved,grip,dt,active){
+  function update(solved,grip,dt,active,surfaceNormal=null){
    const {shoulder,elbow,wrist}=solved,{points,radii}=armSamples(shoulder,elbow,wrist);
    arm.set(points,radii);
    hand.position.copy(wrist);
    axisZ.copy(elbow).sub(wrist).normalize();
-   axisY.copy(up).addScaledVector(axisZ,-up.dot(axisZ));
-   if(axisY.lengthSq()<.045){axisY.set(0,0,-1);axisY.addScaledVector(axisZ,-axisY.dot(axisZ));}
+   if(surfaceNormal){
+    axisY.copy(surfaceNormal).normalize();axisZ.addScaledVector(axisY,-axisZ.dot(axisY));
+    if(axisZ.lengthSq()<.018){axisZ.set(0,0,1);axisZ.addScaledVector(axisY,-axisZ.dot(axisY));if(axisZ.lengthSq()<.018){axisZ.set(1,0,0);axisZ.addScaledVector(axisY,-axisZ.dot(axisY));}}
+    axisZ.normalize();
+   }else{
+    axisY.copy(up).addScaledVector(axisZ,-up.dot(axisZ));
+    if(axisY.lengthSq()<.045){axisY.set(0,0,-1);axisY.addScaledVector(axisZ,-axisY.dot(axisZ));}
+   }
    axisY.normalize();axisX.crossVectors(axisY,axisZ).normalize();axisY.crossVectors(axisZ,axisX).normalize();
    matrix.makeBasis(axisX,axisY,axisZ);targetQuat.setFromRotationMatrix(matrix);
-   if(initial){rotation.copy(targetQuat);initial=false;}else rotation.slerp(targetQuat,1-Math.exp(-Math.max(.001,dt)*25));
+   if(initial||surfaceNormal){rotation.copy(targetQuat);initial=false;}else rotation.slerp(targetQuat,1-Math.exp(-Math.max(.001,dt)*25));
    hand.quaternion.copy(rotation);
-   const goal=grip?.67:.05;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));
+   const goal=surfaceNormal?.y>.8?.04:grip?.67:.05;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));
    if(closed<0||Math.abs(curl-closed)>.003){
     closed=curl;
     for(const f of fingers)f.finger.set(resample(fingerShape(f.length,curl,f.splay)),f.rad,.91);
@@ -119,7 +125,7 @@ export function createMonkeyAvatar(T){
     const tp=[{x:0,y:0,z:0},{x:s*.043,y:-.007,z:-.028},{x:s*(.064-.018*curl),y:-.012-.02*curl,z:-.062},{x:s*(.070-.036*curl),y:-.014-.045*curl,z:-.095}];
     thumb.set(resample(tp),[.029,.027,.025,.023,.021,.020,.018,.015,.010,.002],.93);
    }
-   contact.visible=!!active;contact.position.copy(wrist);contact.position.y+=.13;
+   contact.visible=!!active&&!surfaceNormal;contact.position.copy(wrist);contact.position.y+=.13;
   }
   rigs[side]={hand,arm,update,contact};
  }

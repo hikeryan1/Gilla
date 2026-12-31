@@ -8,8 +8,9 @@ let scan=createColorScanner(W,H);const identity=createIdentityState(),mail=creat
 let scanWorker=null,framePump=null,workerUnavailable=false;
 let auto=null,quick=createQuickAcquire(),lastSetupMessage=0;
 let room=null,previewAt=0;
-if($('room-view'))import('./joy-room.js?v=9').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
-let imageRect={x:0,y:0,w:1,h:1};
+if($('room-view'))import('./joy-room.js?v=10').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
+let imageRect={x:0,y:0,w:1,h:1},motionQueue=[];
+const correctTracks=(source,rect)=>Object.fromEntries(SIDES.map(k=>{const a=source[k];return [k,a?{...a,x:clamp((a.x-rect.x)/rect.w,0,1),y:clamp((a.y-rect.y)/rect.h,0,1)}:null];}));
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastVideoTime=-1,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
 let remembered={};try{remembered=JSON.parse(localStorage.getItem('gilla-joy-triggers-v1')||'{}')||{};}catch{}
 function saveMapping(side,a){remembered[side]={id:a.id,button:a.button};try{localStorage.setItem('gilla-joy-triggers-v1',JSON.stringify(remembered));}catch{}}
@@ -54,7 +55,7 @@ function startFramePump(){
 }
 function resetMarkerCalibration(){
  resetScanner();auto=null;quick=createQuickAcquire();for(const side of SIDES)clearIdentity(identity,side);
- settings={left:null,right:null};tracks={left:null,right:null};lastSeen={left:null,right:null};neutral={left:0,right:0};stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}};selected=null;refreshCalibration();
+ settings={left:null,right:null};motionQueue=[];tracks={left:null,right:null};lastSeen={left:null,right:null};neutral={left:0,right:0};stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}};selected=null;refreshCalibration();
 }
 function beginAutoCalibration(){
  resetMarkerCalibration();auto=true;
@@ -68,7 +69,7 @@ function refreshCalibration(){
 }
 function stopCamera(){
  stopFramePump();resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;
- requestId++;starting=false;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;frame=null;selected=null;auto=null;tracks={left:null,right:null};lastSeen={left:null,right:null};lastFrameAt=0;lastVideoTime=-1;fps=0;
+ requestId++;starting=false;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;frame=null;selected=null;auto=null;motionQueue=[];tracks={left:null,right:null};lastSeen={left:null,right:null};lastFrameAt=0;lastVideoTime=-1;fps=0;
  $('start').disabled=false;$('stop').disabled=true;$('cover').hidden=false;$('camera-status').textContent=cameraLabel(facing)+' selected · off';refreshCameraButton();pctx.clearRect(0,0,W,H);say('Start the camera to track controllers automatically.');refreshCalibration();
 }
 async function startCamera(){
@@ -169,6 +170,9 @@ function applyCandidates(candidates,t,rect){
    pctx.fillStyle=COLORS[side];pctx.font='bold 11px system-ui';pctx.fillText(side==='left'?'L':'R',clamp(b.x*W,2,W-12),Math.max(12,b.y*H-4));
   }
  }
+ // Preserve each accepted camera observation until the next game frame.
+ // One tiny, bounded queue; no images or video are retained.
+ if(room){motionQueue.push({at:t,tracks:correctTracks(tracks,rect),trigger:{left:trigger.left,right:trigger.right,available:{...trigger.available}}});if(motionQueue.length>6)motionQueue.shift();}
  frameCount++;if(t-fpsAt>=900){fps=frameCount*1000/(t-fpsAt);frameCount=0;fpsAt=t;}
 }
 function armLine(ctx,points,color,width){ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=width+3;ctx.strokeStyle='#101a16';ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();}
@@ -208,8 +212,9 @@ function loop(t){
   previewAt=t;const bounds=hands.getBoundingClientRect();if(bounds.bottom>=0&&bounds.top<=window.innerHeight)renderHands(t);
  }updateUI(t);
  if(room){
-  const corrected={};for(const k of SIDES){const a=tracks[k];corrected[k]=a?{...a,x:clamp((a.x-imageRect.x)/imageRect.w,0,1),y:clamp((a.y-imageRect.y)/imageRect.h,0,1)}:null;}
-  room.update({tracks:corrected,neutral,trigger,facing:activeFacing,at:t,cameraOn:!!stream,devices});
+  const corrected=correctTracks(tracks,imageRect),samples=stream?motionQueue.splice(0):[];
+  if(!stream)motionQueue.length=0;
+  room.update({tracks:corrected,samples,neutral,trigger,facing:activeFacing,at:t,cameraOn:!!stream,devices});
  }
  animationId=requestAnimationFrame(loop);
 }

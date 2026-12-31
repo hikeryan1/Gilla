@@ -1,5 +1,5 @@
 import {frameTiming} from './relay-frame-core.js';
-import {MAP,SIDE,SPAWN,RELAYS,NOTES,SUPPLIES,EXIT,CLIMB_PANEL,cell,tile,locationName,createRelayGame,startRelay,powerCount,nearestAction,interactRelay,dropCell,deployBeacon,stepRelay,setPaused,timeLabel,saveSnapshot,restoreSnapshot} from './relay-core.js?v=2';
+import {MAP,SIDE,SPAWN,RELAYS,NOTES,SUPPLIES,EXIT,CLIMB_PANEL,cell,tile,locationName,createRelayGame,startRelay,powerCount,nearestAction,interactRelay,dropCell,deployBeacon,stepRelay,setPaused,timeLabel,saveSnapshot,restoreSnapshot} from './relay-core.js?v=3';
 const $=id=>document.getElementById(id);
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
@@ -129,7 +129,7 @@ export function createRelayRuntime({state,view,resetPlayer,recenter,renderer}){
   }else lastFace={};
   const pulse=state.hop?null:movePulse;if(pulse)movePulse=null;
   const z=(held('forward')||keys.has('KeyW')||keys.has('Space')||pulse==='forward'?1:0)-(held('back')||keys.has('KeyS')||pulse==='back'?1:0),x=(held('right')||keys.has('KeyD')||pulse==='right'?1:0)-(held('left')||keys.has('KeyA')||pulse==='left'?1:0);
-  return {yaw:z||x?view.yaw-Math.atan2(x,z):undefined,climb:held('climb')||keys.has('KeyC'),gain:1.40};
+  return {yaw:z||x?view.yaw-Math.atan2(x,z):undefined,climb:held('climb')||keys.has('KeyC'),gain:Math.min(1.65,Number($('gain').value)*.85)};
  }
  function drawMap(){
   const w=drawCanvas.width,h=drawCanvas.height,size=Math.min(w,h)/SIDE;ctx.fillStyle='#101b1c';ctx.fillRect(0,0,w,h);

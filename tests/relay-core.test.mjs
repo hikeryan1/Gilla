@@ -131,3 +131,11 @@ test('supply packs refill beacon charges once and remain collected in saved runs
  assert.equal(s.beacons,2);assert.ok(s.supplies.includes(SUPPLIES[0].id));interactRelay(s,center(SUPPLIES[0]));
  assert.equal(s.beacons,2);assert.ok(restoreSnapshot(saveSnapshot(s)).supplies.includes(SUPPLIES[0].id));
 });
+
+import {stationWallContact} from '../relay-core.js';
+test('ordinary station wall exposes a real inward-facing normal and a reachable wrist point',()=>{
+ const c=cell(5,6),s=createRoomState();Object.assign(s.pos,{x:c.x+1.05,y:0,z:c.z});
+ const hit=stationWallContact(s,{x:0,y:1.15,z:-.85},-Math.PI/2);
+ assert.ok(hit);assert.equal(hit.climb,false);assert.deepEqual(hit.normal,{x:-1,y:0,z:0});assert.ok(fits(hit.point,.04));
+ assert.ok(hit.point.x>s.pos.x);
+});
