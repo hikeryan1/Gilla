@@ -8,7 +8,7 @@ let scan=createColorScanner(W,H);const identity=createIdentityState(),mail=creat
 let scanWorker=null,framePump=null,workerUnavailable=false;
 let auto=null,quick=createQuickAcquire(),lastSetupMessage=0;
 let room=null,previewAt=0;
-if($('room-view'))import('./joy-room.js?v=8').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
+if($('room-view'))import('./joy-room.js?v=9').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
 let imageRect={x:0,y:0,w:1,h:1};
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastVideoTime=-1,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
 let remembered={};try{remembered=JSON.parse(localStorage.getItem('gilla-joy-triggers-v1')||'{}')||{};}catch{}

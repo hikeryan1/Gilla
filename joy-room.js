@@ -2,7 +2,7 @@ import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
 import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=5';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
-import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js';
+import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=2';
 import {frameTiming} from './relay-frame-core.js';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -77,7 +77,7 @@ export async function createJoyRoom(){
  function showArm(side,pose,grip,contact,extension,dt,previewPose=false){
   const r=rigs[side],sign=side==='left'?-1:1,shoulderLocal={x:sign*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
   // Same tracked wrist, reach limits and elbow solver as the movement rig.
-  const target=previewPose?{x:sign*.85,y:.12,z:-.22}:visualWrist(pose,{aspect:camera.aspect,pitch:view.pitch,fov:camera.fov});
+  const target=previewPose?{x:sign*1.02,y:.38,z:-.32}:visualWrist(pose,{aspect:camera.aspect,pitch:view.pitch,fov:camera.fov});
   const desired=handWorld(state.pos,target,view.yaw);
   if(!relayMode&&!previewPose){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
   const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);

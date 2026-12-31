@@ -68,12 +68,12 @@ export function createMonkeyAvatar(T){
     if(n.lengthSq()<.0001){n.set(0,0,1);n.addScaledVector(t,-n.dot(t));}
     if(n.lengthSq()<.0001)n.set(0,1,0);
     n.normalize();b.crossVectors(t,n).normalize();
-    const r=radii[i];p.copy(points[i]);
+    const r=radii[i],flat=Array.isArray(flatten)?flatten[i]:flatten;p.copy(points[i]);
     for(let j=0;j<segments;j++){
      const q=2*Math.PI*j/segments,cos=Math.cos(q),sin=Math.sin(q),k=(i*segments+j)*3;
-     rad.copy(n).multiplyScalar(cos).addScaledVector(b,sin*flatten);
+     rad.copy(n).multiplyScalar(cos).addScaledVector(b,sin*flat);
      pos[k]=p.x+rad.x*r;pos[k+1]=p.y+rad.y*r;pos[k+2]=p.z+rad.z*r;
-     rad.copy(n).multiplyScalar(cos).addScaledVector(b,sin/flatten).normalize();normal.set([rad.x,rad.y,rad.z],k);
+     rad.copy(n).multiplyScalar(cos).addScaledVector(b,sin/flat).normalize();normal.set([rad.x,rad.y,rad.z],k);
     }
    }
    geo.attributes.position.needsUpdate=true;geo.attributes.normal.needsUpdate=true;
@@ -85,9 +85,10 @@ export function createMonkeyAvatar(T){
   const s=side==='left'?1:-1,arm=sweep(16,14,fur),hand=new T.Group(),fingers=[];
   group.add(arm.mesh,hand);
   // Palm tapers into wrist; finger roots overlap the palm without exposed seams.
-  ell(hand,fur,0,0,-.014,.071,.064,.055);
-  ell(hand,fur,0,0,-.061,.088,.052,.108);
-  ell(hand,fur,0,0,-.126,.091,.046,.057);
+  const palm=sweep(9,16,fur);
+  palm.set([.035,.010,-.015,-.044,-.073,-.106,-.137,-.164,-.184].map(z=>({x:0,y:0,z})),
+    [.053,.067,.073,.082,.091,.093,.087,.073,.035],[.96,.98,.86,.72,.62,.55,.54,.52,.58]);
+  hand.add(palm.mesh);
   ell(hand,pad,0,-.035,-.084,.069,.019,.076);
   for(let i=0;i<4;i++){
    const finger=sweep(10,10,fur),baseX=(i-1.5)*.044,baseZ=-.142+Math.abs(i-1.5)*.009;
