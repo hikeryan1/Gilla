@@ -1,3 +1,7 @@
+# Controller compatibility test
+
+Open [controller-test.html](controller-test.html) on the device where the Joy-Cons are paired. The page shows the browser's actual visible Gamepad devices, raw button/axis values, and axis ranges. Test ZL and ZR independently: the result distinguishes two separate browser devices, a single grouped controller with distinct trigger inputs, or the same input. Copy the report to plan device-specific bindings. No camera, motion sensor access, or gameplay modifications are part of this diagnostic.
+
 # Single-phone lab v0.8.7
 
 Open [phone.html](phone.html) for a separate, seated handheld test. The original two-device mode remains on the main page. Rear-camera selection starts with the browser's environmental camera, lists available devices after permission, and selects an explicitly named ultra-wide lens if exposed. If the browser reports a zoom range, the minimum is requested. The UI distinguishes verified ultra-wide reports from unknown lens selections.

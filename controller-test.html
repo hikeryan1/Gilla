@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111611">
+<title>Gilla — Controller compatibility test</title>
+<link rel="stylesheet" href="./controller-test.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a href="./" class="brand"><span class="mark">G</span><span>Gilla <small>Controller lab</small></span></a>
+  <a href="./phone.html" class="return">Phone mode ↗</a>
+</header>
+<main>
+  <section class="hero">
+    <div>
+      <h1>Controller test</h1>
+      <p>Check whether your phone can read both Joy-Cons before adding motion controls.</p>
+      <ol class="instructions">
+        <li>Pair both controllers in Bluetooth settings.</li>
+        <li>Tap <strong>Start test</strong>, then press a button on each controller.</li>
+        <li>Test ZL, ZR, and move both joysticks.</li>
+      </ol>
+      <div class="actions"><button id="start" class="primary">Start test</button><button id="reset" disabled>Reset test</button></div>
+    </div>
+    <div class="connection">
+      <div class="status-head"><i id="statusLamp" aria-hidden="true"></i><span id="status" role="status">Not started</span></div>
+      <div class="metric"><span id="count">0</span><small>detected devices</small></div>
+      <p id="hint">Controllers appear after a button press. No camera or microphone is needed.</p>
+    </div>
+  </section>
+  <section class="mapping">
+    <div class="section-head"><h2>Identify the two triggers</h2><p>Tap a test, then press and release the matching controller trigger.</p></div>
+    <div class="mapping-grid">
+      <article class="mapping-card left">
+        <div class="controller-icon" aria-hidden="true"><span></span><i></i><i></i><i></i><i></i></div>
+        <div><h3>Left Joy-Con</h3><p id="leftResult">ZL not tested</p><button id="bindLeft" disabled>Test ZL</button></div>
+      </article>
+      <article class="mapping-card right">
+        <div class="controller-icon" aria-hidden="true"><span></span><i></i><i></i><i></i><i></i></div>
+        <div><h3>Right Joy-Con</h3><p id="rightResult">ZR not tested</p><button id="bindRight" disabled>Test ZR</button></div>
+      </article>
+    </div>
+    <p class="pair-result" id="pairResult" role="status">Identify both triggers to check the connection.</p>
+    <p id="captureMessage" class="capture-message" role="status" hidden></p>
+  </section>
+  <section class="live">
+    <div class="section-head"><h2>Live input</h2><p>Button and axis numbers are exactly what the browser reports.</p></div>
+    <div id="deviceList" class="device-list">
+      <div class="empty">No controllers detected yet.</div>
+    </div>
+    <div class="log-head"><h3>Recent input events</h3><button id="clearLog" disabled>Clear</button></div>
+    <div id="log" class="event-log" aria-label="Recent input events">No inputs recorded.</div>
+  </section>
+  <section class="report">
+    <div><h2>Compatibility report</h2><p>Copy the detected device names, trigger indices, and joystick ranges to share in chat.</p></div>
+    <button id="copy" disabled>Copy report</button>
+    <textarea id="reportText" aria-label="Compatibility report text" readonly hidden></textarea>
+    <p id="copyStatus" role="status" hidden></p>
+  </section>
+</main>
+<footer>Local controller input only. No tracking data is sent to a server.</footer>
+<script type="module" src="./controller-test.js?v=1"></script>
+</body>
+</html>

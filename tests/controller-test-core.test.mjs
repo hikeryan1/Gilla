@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readGamepads,inputChanges,identify,checkPair,updateActivity,formatReport} from '../controller-test-core.js';
+const g=(index,id,pressed=[],axes=[0,0])=>({index,id,connected:true,mapping:'',buttons:Array.from({length:8},(_,i)=>({pressed:pressed.includes(i),value:pressed.includes(i)?1:0})),axes});
+const snap=(...p)=>readGamepads(p);
+test('filters null and disconnected gamepads and preserves browser device indices',()=>{const a=snap(null,g(3,'Joy-Con L'),{...g(4,'X'),connected:false});assert.equal(a.length,1);assert.equal(a[0].index,3);assert.equal(a[0].buttons.length,8);});
+test('new device held button is baseline not a synthetic press',()=>{assert.equal(inputChanges([],snap(g(0,'L',[2]))).presses.length,0);});
+test('detects one rising edge and not repeated held button',()=>{const a=snap(g(0,'L')),b=snap(g(0,'L',[2]));assert.equal(inputChanges(a,b).presses[0].button,2);assert.equal(inputChanges(b,b).presses.length,0);});
+test('separate controllers can be identified without assuming raw button numbers',()=>{const a=snap(g(0,'L'),g(1,'R')),b=snap(g(0,'L',[4]),g(1,'R',[6]));const p=inputChanges(a,b).presses;const m=identify(identify({},'left',p[0]),'right',p[1]);assert.equal(checkPair(m,b).kind,'separate');});
+test('combined Gamepad with distinct trigger indices is correctly identified',()=>{const a=snap(g(0,'Pair')),b=snap(g(0,'Pair',[4,6]));const p=inputChanges(a,b).presses;const m=identify(identify({},'left',p[0]),'right',p[1]);assert.equal(checkPair(m,b).kind,'combined');assert.equal(checkPair({...m,right:m.left},b).kind,'same');assert.equal(checkPair(m,[]).kind,'disconnected');});
+test('tracks positive and negative raw joystick ranges and test activity',()=>{let a=snap(g(0,'L',[],[0,.01])),b=snap(g(0,'L',[1],[-.7,.85]));const changes=inputChanges(a,b);assert.equal(changes.axisChanges.length,2);let history=updateActivity(updateActivity({},a),b);assert.deepEqual(history[b[0].key].buttons,[1]);assert.deepEqual(history[b[0].key].min,[-.7,0]);assert.deepEqual(history[b[0].key].max,[0,.85]);assert.match(formatReport(b,{},history),/A0 \[-0.70, 0.00\]/);});
+test('same index with different controller identity resets event baseline',()=>{let a=snap(g(0,'L')),b=snap(g(0,'R',[2]));assert.equal(inputChanges(a,b).presses.length,0);});
