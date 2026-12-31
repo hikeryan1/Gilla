@@ -73,7 +73,7 @@ export function createMonkeyAvatar(T){
      const q=2*Math.PI*j/segments,cos=Math.cos(q),sin=Math.sin(q),k=(i*segments+j)*3;
      rad.copy(n).multiplyScalar(cos).addScaledVector(b,sin*flat);
      pos[k]=p.x+rad.x*r;pos[k+1]=p.y+rad.y*r;pos[k+2]=p.z+rad.z*r;
-     rad.copy(n).multiplyScalar(cos).addScaledVector(b,sin/flat).normalize();normal.set([rad.x,rad.y,rad.z],k);
+     rad.copy(n).multiplyScalar(cos).addScaledVector(b,sin/flat).normalize();normal[k]=rad.x;normal[k+1]=rad.y;normal[k+2]=rad.z;
     }
    }
    geo.attributes.position.needsUpdate=true;geo.attributes.normal.needsUpdate=true;
@@ -101,7 +101,7 @@ export function createMonkeyAvatar(T){
   const shadow=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:'#171c13',transparent:true,opacity:.20,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
   shadow.rotation.x=-Math.PI/2;shadow.scale.set(.115,.158,1);shadow.visible=false;group.add(shadow);
   const shadeOffset=new T.Vector3(0,0,-.10);
-  const rotation=new T.Quaternion(),targetQuat=new T.Quaternion(),matrix=new T.Matrix4(),axisZ=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),up=new T.Vector3(0,1,0);let closed=-1,initial=true,wasPlanted=false;const twist=new T.Quaternion(),twistAxis=new T.Vector3(0,0,1);
+  const rotation=new T.Quaternion(),targetQuat=new T.Quaternion(),matrix=new T.Matrix4(),axisZ=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),up=new T.Vector3(0,1,0);let closed=-1,initial=true,wasPlanted=false;const lastPalmUp=new T.Vector3(0,1,0),projectedUp=new T.Vector3();const twist=new T.Quaternion(),twistAxis=new T.Vector3(0,0,1);
   const resample=(points)=>{const output=[];for(let j=0;j<10;j++){const t=j/9*3,i=Math.min(2,Math.floor(t)),f=t-i;const a=points[i],b=points[i+1];output.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f});}return output;};
   function update(solved,grip,dt,active,surfaceNormal=null,roll){
    const {shoulder,elbow,wrist}=solved,{points,radii}=armSamples(shoulder,elbow,wrist);
@@ -114,11 +114,16 @@ export function createMonkeyAvatar(T){
     axisZ.normalize();
    }else{
     axisY.copy(up).addScaledVector(axisZ,-up.dot(axisZ));
-    if(axisY.lengthSq()<.045){axisY.set(0,0,-1);axisY.addScaledVector(axisZ,-axisY.dot(axisZ));}
+    // Near vertical, preserve the previous palm frame. Hard switching to
+    // another axis was causing apparent 180-degree wrist flips.
+    projectedUp.copy(lastPalmUp).addScaledVector(axisZ,-lastPalmUp.dot(axisZ));
+    if(projectedUp.lengthSq()<.001){projectedUp.set(0,0,-1);projectedUp.addScaledVector(axisZ,-projectedUp.dot(axisZ));}
+    if(axisY.lengthSq()<.002)axisY.copy(projectedUp);
+    else{const blend=clamp(axisY.lengthSq()/.18,0,1);axisY.normalize();projectedUp.normalize();if(axisY.dot(projectedUp)<0)axisY.negate();axisY.lerp(projectedUp,1-blend);}
    }
    const planted=!!(surfaceNormal&&surfaceNormal.y>.8);
    if(planted){axisZ.lerp(up.set(0,0,1),.45).normalize();up.set(0,1,0);}
-   axisY.normalize();axisX.crossVectors(axisY,axisZ).normalize();axisY.crossVectors(axisZ,axisX).normalize();
+   axisY.normalize();axisX.crossVectors(axisY,axisZ).normalize();axisY.crossVectors(axisZ,axisX).normalize();lastPalmUp.copy(axisY);
    matrix.makeBasis(axisX,axisY,axisZ);targetQuat.setFromRotationMatrix(matrix);
    if(!surfaceNormal&&Number.isFinite(roll))targetQuat.multiply(twist.setFromAxisAngle(twistAxis,Math.max(-1.3,Math.min(1.3,roll))));
    if(initial||surfaceNormal){rotation.copy(targetQuat);initial=false;}else rotation.slerp(targetQuat,1-Math.exp(-Math.max(.001,dt)*25));

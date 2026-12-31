@@ -3,10 +3,10 @@
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 export function createJoyPoseTracker(video){
- let worker=null,model=null,generation=0,busy=false,last=-Infinity,started=0,loadTimer=null,slow=0,latency=0,sample=null,mode='off',active=false;
+ let worker=null,model=null,generation=0,busy=false,last=-Infinity,started=0,loadTimer=null,slow=0,latency=0,sample=null,mode='off',active=false,lastFrame=null;
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  function clearWorker(){clearTimeout(loadTimer);loadTimer=null;worker?.terminate();worker=null;busy=false;}
- function stop(){generation++;active=false;clearWorker();if(model){try{model.close();}catch{}model=null;}sample=null;mode='off';last=-Infinity;latency=0;slow=0;}
+ function stop(){generation++;active=false;clearWorker();if(model){try{model.close();}catch{}model=null;}sample=null;mode='off';last=-Infinity;latency=0;slow=0;lastFrame=null;}
  async function compatibility(token){
   if(token!==generation||!active)return;
   clearWorker();mode='loading';
@@ -39,27 +39,30 @@ export function createJoyPoseTracker(video){
    w.onerror=fail;w.postMessage({type:'init'});
   }catch{void compatibility(token);}
  }
- function tick(now){
+ function tick(now,frameKey=null,compatibilityAllowed=false){
   if(!active||!video.videoWidth||video.readyState<2||document.hidden)return;
   const token=generation;
   if(mode==='worker'&&worker){
    if(busy&&now-started>3200){void compatibility(token);return;}
-   if(busy||now-last<Math.max(75,latency*1.12))return;
+   if(busy||now-last<Math.max(33,latency*.98)||frameKey!==null&&frameKey===lastFrame)return;
+   lastFrame=frameKey;
    const w=worker;busy=true;started=last=now;
    // Snapshot onto a small canvas so Safari does not need to copy a full
    // 1280px video frame. Native aspect ratio and landmark coordinates agree.
-   const width=Math.min(448,video.videoWidth),height=Math.max(1,Math.round(width*video.videoHeight/video.videoWidth));
+   const width=Math.min(latency>85?384:480,video.videoWidth),height=Math.max(1,Math.round(width*video.videoHeight/video.videoWidth));
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
    try{ctx.drawImage(video,0,0,width,height);}catch{busy=false;return;}
    createImageBitmap(canvas).then(bitmap=>{
     if(token!==generation||w!==worker||!active){bitmap.close();return;}
     try{w.postMessage({type:'frame',timestamp:now,bitmap},[bitmap]);}catch{bitmap.close();void compatibility(token);}
    }).catch(()=>{if(w===worker&&token===generation)void compatibility(token);});
-  }else if(mode==='compatibility'&&model&&now-last>=Math.max(190,latency*3.0)){
+  }else if(compatibilityAllowed&&mode==='compatibility'&&model&&now-last>=Math.max(95,latency*2.7)){
    // Legacy Safari fallback is deliberately low-frequency. Disable it if
    // repeated inference stalls the game; controller-only tracking stays on.
    last=now;
-   try{const begin=performance.now(),r=model.detectForVideo(video,now);latency=performance.now()-begin;sample={timestamp:now,landmarks:r.landmarks?.[0]||[],world:r.worldLandmarks?.[0]||[]};
+   try{const width=Math.min(384,video.videoWidth),height=Math.max(1,Math.round(width*video.videoHeight/video.videoWidth));
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}ctx.drawImage(video,0,0,width,height);
+    const begin=performance.now(),r=model.detectForVideo(canvas,now);latency=performance.now()-begin;sample={timestamp:now,landmarks:r.landmarks?.[0]||[],world:r.worldLandmarks?.[0]||[]};
     slow=latency>180?slow+1:Math.max(0,slow-1);
     if(slow>=3){model.close();model=null;sample=null;mode='slow';}
    }catch{try{model.close();}catch{}model=null;sample=null;mode='unavailable';}

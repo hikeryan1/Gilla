@@ -4,8 +4,8 @@ import {createAprilScanner,tagDetections} from './joy-apriltag-core.js?v=2';
 import {createScanMailbox,resetScanMailbox,beginScan,acceptScan,scanTimedOut} from './joy-scan-core.js';
 import {createVideoFrameGate,decodedFrameCounter,acceptVideoFrame,videoFrameHealth} from './joy-video-core.js?v=2';
 import {createHandAlignment,updateHandAlignment,handScreenX} from './joy-arm-visual-core.js?v=3';
-import {createJoyPoseTracker} from './joy-pose-tracker.js?v=1';
-import {observedArms,freshArm} from './joy-arm-pose-core.js?v=1';
+import {createJoyPoseTracker} from './joy-pose-tracker.js?v=2';
+import {observedArms,freshArm,matchingMarker} from './joy-arm-pose-core.js?v=2';
 import {objectButtons} from './joy-sandbox-core.js?v=3';
 import {readGamepads,inputChanges,identify,checkPair} from './controller-test-core.js';
 const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pctx=preview.getContext('2d',{willReadFrequently:true}),hands=$('hands'),hctx=hands.getContext('2d');
@@ -17,10 +17,10 @@ let scanWorker=null,captureTimer=null,workerUnavailable=false,workerDrops=0,work
 let auto=null,quick=createQuickAcquire(),alignment=createHandAlignment(),lastSetupMessage=0,lastTrackingMessage=0,lastCandidates=[],colorCounts={left:0,right:0};
 let room=null,previewAt=0;
 const poseTracker=createJoyPoseTracker(video),poseToggle=$('arm-ai');
-let armObservations={left:null,right:null},mapGrabSide=null,mapGrabUntil=0,grabAssignments={};
+let armObservations={left:null,right:null},armHistory={left:[],right:[]},armReferences={left:null,right:null},mapGrabSide=null,mapGrabUntil=0,grabAssignments={};
 try{grabAssignments=JSON.parse(localStorage.getItem('gilla-joy-grabs-v1')||'{}')||{};}catch{}
 if(poseToggle)poseToggle.onchange=()=>{if(stream&&poseToggle.checked)poseTracker.start();else poseTracker.stop();};
-if($('room-view'))import('./joy-room.js?v=18').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
+if($('room-view'))import('./joy-room.js?v=19').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
 let imageRect={x:0,y:0,w:1,h:1},motionQueue=[];
 const correctTracks=(source,rect)=>Object.fromEntries(SIDES.map(k=>{const a=source[k];return [k,a?{...a,x:clamp((a.x-rect.x)/rect.w,0,1),y:clamp((a.y-rect.y)/rect.h,0,1),...(Number.isFinite(a.motionX)?{motionX:clamp((a.motionX-rect.x)/rect.w,0,1),motionY:clamp((a.motionY-rect.y)/rect.h,0,1)}:{})}:null];}));
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
@@ -87,7 +87,8 @@ function startFramePump(){
    rebindAttempts++;lastRebindAt=now;playPending=false;
    try{video.pause?.();video.srcObject=null;video.srcObject=stream;ensureVideoPlaying(now,true);}catch(e){cameraError=e?.message||'Video reconnection failed';}
   }
-  if(now-lastNativeFrame>=65)try{drawPreview(now);}catch(e){cameraError=e?.message||'Camera capture failed';}
+  if(now-lastNativeFrame>=65){try{drawPreview(now);}catch(e){cameraError=e?.message||'Camera capture failed';}
+   if(poseToggle?.checked)poseTracker.tick(now,null);}
  };
  // Capture on actual newly presented frames when Safari provides them.
  // The timer remains a watchdog for browsers with frozen frame callbacks.
@@ -95,6 +96,7 @@ function startFramePump(){
  if(typeof video.requestVideoFrameCallback==='function'){
   const next=()=>{if(!stream||id!==requestId)return;presented++;lastNativeFrame=performance.now();
    try{drawPreview(lastNativeFrame);}catch(e){cameraError=e?.message||'Camera capture failed';}
+   if(poseToggle?.checked)poseTracker.tick(lastNativeFrame,'native:'+presented);
    try{frameCallback=video.requestVideoFrameCallback(next);}catch{frameCallback=null;lastNativeFrame=-Infinity;}
   };
   try{frameCallback=video.requestVideoFrameCallback(next);}catch{frameCallback=null;}
@@ -103,7 +105,7 @@ function startFramePump(){
  each();
 }
 function resetMarkerCalibration(){
- resetScanner();auto=null;quick=createQuickAcquire();alignment=createHandAlignment();lastCandidates=[];colorCounts={left:0,right:0};lastFrameAt=0;lastTrackingMessage=0;for(const side of SIDES)clearIdentity(identity,side);
+ armHistory={left:[],right:[]};armReferences={left:null,right:null};resetScanner();auto=null;quick=createQuickAcquire();alignment=createHandAlignment();lastCandidates=[];colorCounts={left:0,right:0};lastFrameAt=0;lastTrackingMessage=0;for(const side of SIDES)clearIdentity(identity,side);
  settings={left:null,right:null};motionQueue=[];tracks={left:null,right:null};lastSeen={left:null,right:null};neutral={left:0,right:0};stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}};selected=null;refreshCalibration();
 }
 function beginAutoCalibration(){
@@ -121,7 +123,7 @@ function refreshCalibration(){
  $('neutral').disabled=!stream||!SIDES.every(k=>tracks[k]?.visible);
 }
 function stopCamera(){
- poseTracker.stop();armObservations={left:null,right:null};stopFramePump();resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;
+ poseTracker.stop();armObservations={left:null,right:null};armHistory={left:[],right:[]};armReferences={left:null,right:null};stopFramePump();resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;
  requestId++;starting=false;playPending=false;stream?.getTracks().forEach(t=>t.stop());stream=null;video.pause?.();video.srcObject=null;if(dock)dock.hidden=true;videoGate=createVideoFrameGate();cameraHealth='off';cameraError='';frame=null;selected=null;auto=null;motionQueue=[];tracks={left:null,right:null};lastSeen={left:null,right:null};lastFrameAt=0;fps=0;
  $('start').disabled=false;$('stop').disabled=true;$('cover').hidden=false;$('camera-status').textContent=cameraLabel(facing)+' selected · off';refreshCameraButton();pctx.clearRect(0,0,W,H);say(mode==='tag'?'Start the camera and show the printed AprilTags.':'Start the camera to track controllers automatically.');refreshCalibration();
 }
@@ -300,6 +302,7 @@ function applyCandidates(candidates,t,rect,buttons=trigger){
   }
  }
  const aligned=correctTracks(tracks,rect);
+ for(const k of SIDES){const a=aligned[k];if(a?.visible&&!a.partial&&Number.isFinite(a.t)&&armHistory[k].at(-1)?.t!==a.t)armHistory[k].push(a);armHistory[k]=armHistory[k].filter(p=>t-p.t<=550).slice(-24);}
  if(updateHandAlignment(alignment,aligned.left,aligned.right,activeFacing))motionQueue=[];
  if(room){motionQueue.push({at:t,tracks:correctTracks(tracks,rect),trigger:{left:buttons.left,right:buttons.right,available:{...buttons.available}}});if(motionQueue.length>8)motionQueue.shift();}
  frameCount++;if(t-fpsAt>=900){fps=frameCount*1000/(t-fpsAt);frameCount=0;fpsAt=t;}
@@ -317,8 +320,12 @@ function renderHands(t){
   const depth=tr?relativeDepth(tr.area,neutral[side]):1,scale=clamp(1/depth,.65,1.55);
   const x=tr?handScreenX(clamp((tr.x-imageRect.x)/imageRect.w,0,1),activeFacing,alignment.flip):(side==='left'?.25:.75);
   const wrist=[clamp(x,.03,.97)*w,clamp((tr?clamp((tr.y-imageRect.y)/imageRect.h,0,1):.72)*h,30,h-28)];
-  const shoulder=[side==='left'?w*.22:w*.78,h+14],dx=wrist[0]-shoulder[0],dy=wrist[1]-shoulder[1],len=Math.max(1,Math.hypot(dx,dy));
-  const bend=Math.min(16,len*.075)*(side==='left'?-1:1),elbow=[clamp(shoulder[0]+dx*.5+bend,0,w),shoulder[1]+dy*.5];
+  const obs=freshArm(armObservations[side],t)?armObservations[side]:null;
+  const projectJoint=p=>[handScreenX(p.x,activeFacing,alignment.flip)*w,p.y*h];
+  const shoulder=obs?projectJoint(obs.screenShoulder):[side==='left'?w*.22:w*.78,h+14];
+  if(!observed&&obs){const q=projectJoint(obs.screenWrist);wrist[0]=q[0];wrist[1]=q[1];}
+  const dx=wrist[0]-shoulder[0],dy=wrist[1]-shoulder[1],len=Math.max(1,Math.hypot(dx,dy));
+  const bend=Math.min(16,len*.075)*(side==='left'?-1:1),elbow=obs?projectJoint(obs.screenElbow):[clamp(shoulder[0]+dx*.5+bend,0,w),shoulder[1]+dy*.5];
   armLine(c,[shoulder,elbow,wrist],COLORS[side],19*scale);
   c.save();c.translate(...wrist);c.rotate(tr&&Number.isFinite(tr.roll)?tr.roll*(activeFacing==='user'?-1:1)*(alignment.flip?-1:1):Math.atan2(dy,dx)+Math.PI/2);c.fillStyle=trigger[side]?'#e4f6ac':COLORS[side];c.strokeStyle='#111d18';c.lineWidth=3;
   c.beginPath();if(c.roundRect)c.roundRect(-15*scale,-25*scale,30*scale,42*scale,9*scale);else c.rect(-15*scale,-25*scale,30*scale,42*scale);c.fill();c.stroke();c.restore();
@@ -349,7 +356,7 @@ function updateUI(t){
  }
  if($('arm-ai-status')){
   const n=SIDES.filter(k=>freshArm(armObservations[k],t)).length;
-  const status=!stream||!poseToggle.checked?'AI arms off':poseTracker.mode==='loading'?'AI arms loading…':poseTracker.mode==='unavailable'||poseTracker.mode==='slow'?'AI unavailable · controller tracking on':n?('AI tracking '+n+'/2 arms'):'AI searching · show shoulders and elbows';
+  const status=!stream||!poseToggle.checked?'AI arms off':poseTracker.mode==='loading'?'AI arms loading…':poseTracker.mode==='unavailable'||poseTracker.mode==='slow'?'AI unavailable · controller tracking on':n?('AI tracking '+n+'/2 arms · '+Math.round(poseTracker.latency)+' ms inference'):'AI searching · show shoulders and elbows';
   $('arm-ai-status').textContent=status;
  }
  if($('grab-map-status')){
@@ -360,7 +367,9 @@ function updateUI(t){
 }
 function loop(t){
  t=performance.now();readPads(t);
- armObservations=observedArms(poseTracker.sample,{facing:activeFacing,flip:alignment.flip,aspect:video.videoWidth/(video.videoHeight||1)});
+ const poseSample=poseTracker.sample;
+ armReferences=Object.fromEntries(SIDES.map(k=>[k,matchingMarker(armHistory[k],poseSample?.timestamp??-Infinity)]));
+ armObservations=observedArms(poseSample,{facing:activeFacing,flip:alignment.flip,aspect:video.videoWidth/(video.videoHeight||1),markerRefs:armReferences});
  // Camera capture has its own timer; rendering cannot consume or gate frames.
  
  // The exact same calibrated tracking pipeline drives both the lab and optional room.
@@ -370,9 +379,9 @@ function loop(t){
  if(room){
   const corrected=correctTracks(tracks,imageRect),samples=stream?motionQueue.splice(0):[];
   if(!stream)motionQueue.length=0;
-  room.update({tracks:corrected,samples,neutral,trigger,facing:activeFacing,horizontalFlip:alignment.flip,at:t,cameraOn:!!stream,devices,grabAssignments,armObservations});
+  room.update({tracks:corrected,samples,neutral,trigger,facing:activeFacing,horizontalFlip:alignment.flip,at:t,cameraOn:!!stream,devices,grabAssignments,armObservations,armReferences});
  }
- if(stream&&poseToggle?.checked)poseTracker.tick(performance.now());
+ if(stream&&poseToggle?.checked&&poseTracker.mode==='compatibility')poseTracker.tick(performance.now(),null,true);
  animationId=requestAnimationFrame(loop);
 }
 $('copy').onclick=async()=>{

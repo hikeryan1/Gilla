@@ -1,7 +1,7 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
 import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
 import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist} from './joy-button-push-core.js?v=3';
-import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=2';
+import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=3';
 import {createVisualMemory,updateVisualMemory,handScreenX,sideX,bodyTrackedWrist,constrainTrackedWrist} from './joy-arm-visual-core.js?v=3';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:3.02};
 const SIDES=['left','right'];
@@ -35,7 +35,7 @@ export function extendedWrist(shoulder,target,length,amount=1){
 }
 export function createRoomState(){return {
  pos:v(0,0,3.5),velocity:v(),hands:{left:null,right:null},
- visualHands:{left:restHand('left'),right:restHand('right')},visualMemory:{left:createVisualMemory(),right:createVisualMemory()},horizontalFlip:false,lastVisible:{left:-Infinity,right:-Infinity},
+ liveWrists:{left:null,right:null},visualHands:{left:restHand('left'),right:restHand('right')},visualMemory:{left:createVisualMemory(),right:createVisualMemory()},horizontalFlip:false,lastVisible:{left:-Infinity,right:-Infinity},
  buttonPush:createButtonPush(),wallClimb:createWallClimb(),contacts:{left:null,right:null},recentGrip:{left:null,right:null},extension:{left:0,right:0},travel:0,climbing:false,
  hop:null,hopCount:0,motion:{source:null,sides:[],cooldown:0,assistPlant:null,assistTime:0,assistSide:'right'},anchors:{left:null,right:null}
 };}
@@ -184,7 +184,7 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
    const a=floorAnchor(s,k,{x:k==='left'?-.43:.43,y:.058,z:-.72},yaw,environment);
    if(a)targets[k]=a;
   }
-  if(Object.keys(targets).length&&(b.mode!=='dual'||Object.keys(targets).length===2)){b.active={sides:Object.keys(targets),targets,from:{},start:Object.fromEntries(sides.map(k=>[k,s.visualMemory[k].mode!=='rest'?constrainTrackedWrist({x:k==='left'?-.31:.31,y:1.13,z:.06},bodyTrackedWrist(s.visualHands[k]),MOTION.armReach):readyWrist(k)])),yaw,power,downTime:.105/Math.sqrt(power),plantTime:.105/Math.sqrt(power),recoverTime:.125/Math.sqrt(power)};b.phase='down';b.time=0;}
+  if(Object.keys(targets).length&&(b.mode!=='dual'||Object.keys(targets).length===2)){b.active={sides:Object.keys(targets),targets,from:{},start:Object.fromEntries(sides.map(k=>[k,s.liveWrists[k]??(s.visualMemory[k].mode!=='rest'?constrainTrackedWrist({x:k==='left'?-.31:.31,y:1.13,z:.06},bodyTrackedWrist(s.visualHands[k]),MOTION.armReach):readyWrist(k))])),yaw,power,downTime:.105/Math.sqrt(power),plantTime:.105/Math.sqrt(power),recoverTime:.125/Math.sqrt(power)};b.phase='down';b.time=0;}
   // If a deliberate press arrives near the top of a virtual bound,
   // retain it until a reachable floor contact is possible.
   else if(s.pos.y>.06){b.queue=sides;b.queuePower=power;}
@@ -314,7 +314,7 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
  // airborne momentum is allowed to land naturally.
  if(s.motion.source==='controller'&&(!allow||!s.motion.sides.some(k=>s.hands[k]&&trigger.available?.[k]))){s.velocity.x=s.velocity.z=0;s.motion.source=null;s.motion.sides=[];s.motion.assistPlant=null;}
  if(!assistAllowed&&s.motion.source==='assist'){s.velocity.x=s.velocity.z=0;s.motion.source=null;s.motion.assistPlant=null;}
- if(climbControl&&!environment)climbStatus=stepWallClimb(s.wallClimb,{...climbControl,pos:s.pos,yaw,bounds:ROOM,reach:MOTION.armReach,hands:s.hands,dt});
+ if(climbControl&&!environment)climbStatus=stepWallClimb(s.wallClimb,{...climbControl,pos:s.pos,yaw,bounds:ROOM,reach:MOTION.armReach,hands:s.hands,visualWrists:s.liveWrists,dt});
  if(climbStatus?.active){
   // Cancel any queued floor stroke while a virtual wall grip is active.
   if(buttonControl)buttonStatus=updateButtonPush(s,{...buttonControl,enabled:false},dt,yaw,environment,gain,at);

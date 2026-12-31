@@ -46,3 +46,19 @@ test('occluded or stale joint estimates do not replace the matching controller',
  assert.equal(fusedArmGoal(a.right,null,sh,lengths,411),null);
  const t=sample();t.world=[];assert.equal(observedArms(t).left.metric,false);
 });
+test('a timestamp-matched marker keeps new large wrist motion instead of rejecting an older AI frame',()=>{
+ const obs=observedArms(sample(true,100)).left;
+ const matched={x:.64,y:.38,t:100,visible:true,area:.02};
+ const current={x:.92,y:.64,t:185,visible:true,area:.02};
+ const a=fusedArmGoal(obs,matched,sh,lengths,185,matched),b=fusedArmGoal(obs,current,sh,lengths,185,matched);
+ assert.ok(a&&b);assert.ok(dist(a.target,b.target)>.55);
+ // An actually conflicting simultaneous identity still fails safely.
+ assert.equal(fusedArmGoal(obs,current,sh,lengths,185,{...current,t:100}),null);
+});
+test('the visible shoulder and elbow plus a matching tag can supply an occluded wrist',()=>{
+ const s=sample(true);s.landmarks[15].visibility=.08;
+ const arm=observedArms(s,{markerRefs:{left:{x:.64,y:.38,visible:true,t:100}}}).left;
+ assert.ok(arm);assert.equal(arm.wristAssisted,true);
+ assert.equal(arm.metric,false);
+ assert.equal(observedArms(s,{markerRefs:{left:{x:.64,y:.38,visible:true,t:300}}}).left,null);
+});

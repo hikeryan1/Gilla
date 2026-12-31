@@ -34,7 +34,7 @@ export function createWallClimb(){
 }
 function reset(c,prev,mode){const pulls=c.pulls;Object.assign(c,createWallClimb(),{previous:prev,mode,pulls});}
 const reachable=(pos,side,yaw,anchor,reach)=>anchor&&distance(shoulder(pos,side,yaw),anchor.point)<reach-.006&&(side==='left'?-1:1)*local(pos,anchor.point,yaw).x>.075;
-export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},mode='auto',enabled=true,dt=0}){
+export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},visualWrists={},mode='auto',enabled=true,dt=0}){
  const now=Object.fromEntries(SIDES.map(k=>[k,!!(buttons[k]&&buttons.available?.[k])]));
  const connected=SIDES.some(k=>buttons.available?.[k]);
  if(!enabled||!connected||c.mode!==null&&c.mode!==mode){reset(c,now,mode);return {active:false,phase:'idle',rise:0,pulls:c.pulls};}
@@ -50,7 +50,7 @@ export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},
   c.queued=null;
   const target=wallGripTarget(pos,k,yaw,bounds,reach);
   if(!target)return;
-  c.side=k;c.lastSide=k;c.target=target;c.time=0;c.from=c.anchors[k]?local(pos,c.anchors[k].point,yaw):hands[k]?constrainTrackedWrist(v(k==='left'?-.31:.31,1.13,.06),bodyTrackedWrist(hands[k]),reach):readyWrist(k);
+  c.side=k;c.lastSide=k;c.target=target;c.time=0;c.from=c.anchors[k]?local(pos,c.anchors[k].point,yaw):visualWrists[k]??(hands[k]?constrainTrackedWrist(v(k==='left'?-.31:.31,1.13,.06),bodyTrackedWrist(hands[k]),reach):readyWrist(k));
   c.anchors[k]=null;c.hold=.78;
   if(mode==='camera'){
    const h=hands[k];c.gesture={base:h?.y??null,peak:h?.y??null,last:h?.t??-Infinity,raised:false};

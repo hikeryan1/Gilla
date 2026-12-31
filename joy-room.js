@@ -1,12 +1,13 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=13';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=14';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
-import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=5';
+import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=6';
 import {shoulderButtons,readyWrist,mixWrist} from './joy-button-push-core.js?v=3';
 import {createSandbox,resetSandbox,stepSandbox,objectButtons} from './joy-sandbox-core.js?v=3';
-import {fusedArmGoal} from './joy-arm-pose-core.js?v=1';
+import {fusedArmGoal,freshMarker,preciseMarker} from './joy-arm-pose-core.js?v=2';
+import {createLiveArm,stepLiveArm,solveLiveArm,constrainLiveWrist} from './joy-live-arm-core.js?v=1';
 import {createSandboxView} from './joy-sandbox-view.js?v=2';
 import {frameTiming,motionTimeline} from './relay-frame-core.js?v=3';
 const $=id=>document.getElementById(id);
@@ -68,39 +69,34 @@ export async function createJoyRoom(){
   inspectCamera.aspect=camera.aspect;inspectCamera.updateProjectionMatrix();
  }
  $('avatar-view').onclick=()=>setInspect(!inspecting);$('avatar-close').onclick=()=>setInspect(false);
- for(const k of ['left','right'])rigs[k].ik=createStableArm({upper:.73,lower:.72});
- function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest',actionPose=null,aiGoal=null){
+ for(const k of ['left','right']){rigs[k].ik=createStableArm({upper:.73,lower:.72});rigs[k].live=createLiveArm();}
+ function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest',actionPose=null,aiGoal=null,marker=null,markerTarget=null,now=0,cameraOn=false){
   const r=rigs[side],sign=side==='left'?-1:1,shoulderLocal={x:sign*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
-  // Same tracked wrist, reach limits and elbow solver as the movement rig.
-  const rBlend=1-Math.exp(-(dt||1/60)*(aiGoal?21:11));
-  r.poseBlend=(r.poseBlend??0)+((aiGoal?(aiGoal.metric?.96:.78):0)-(r.poseBlend??0))*rBlend;
-  if(aiGoal){
-   const k=1-Math.exp(-(dt||1/60)*36);
-   r.poseGoal=r.poseGoal&&r.poseBlend>.02?{...aiGoal,target:mixWrist(r.poseGoal.target,aiGoal.target,k),upper:mixWrist(r.poseGoal.upper,aiGoal.upper,k)}:aiGoal;
-  }
-  const aiWeight=previewPose?0:r.poseBlend;
-  const tracked=!previewPose&&(poseMode!=='rest'||aiWeight>.015);
-  const markerTarget=previewPose?{x:sign*1.02,y:.38,z:-.32}:poseMode!=='rest'?bodyTrackedWrist(pose):{x:pose.x,y:pose.y,z:pose.z};
-  const target=r.poseGoal&&aiWeight>.015?mixWrist(markerTarget,r.poseGoal.target,aiWeight):markerTarget;
+  const rest=previewPose?{x:sign*1.02,y:.38,z:-.32}:{x:sign*.40,y:.8,z:-.66};
+  const live=stepLiveArm(r.live,{goal:aiGoal,marker,markerTarget,rest,shoulder:shoulderLocal,lengths:r.ik.lengths,now,dt,cameraOn:cameraOn&&!previewPose,side:sign});
+  const tracked=!previewPose&&live.tracked;
   const length=r.ik.lengths.upper+r.ik.lengths.lower;
-  const free0=tracked?constrainTrackedWrist(shoulderLocal,target,length):constrainFreeWrist(shoulderLocal,target,side,length,actionPose?0:extension,true);
+  const free0=tracked?live.target:constrainFreeWrist(shoulderLocal,rest,side,length,actionPose?0:extension,true);
+  // Store the visual wrist as the starting point of deliberate push/grip
+  // animation, never as a locomotion measurement.
+  state.liveWrists[side]=tracked?{...free0}:null;
   // A prepared or pushing hand follows an explicitly animated wrist
   // target, not a rigid straight-arm extension or a camera-ray guess.
   const free=actionPose&&!previewPose?mixWrist(free0,actionPose.target,actionPose.weight):free0;
   const desired=anchor&&!inspecting?{...anchor.point}:handWorld(state.pos,free,view.yaw);
   if(!relayMode&&!previewPose&&!anchor){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
   const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
-  const end=tracked&&!anchor?constrainTrackedWrist(shoulderLocal,measured,length):extendedWrist(shoulderLocal,{...measured,x:sideX(measured.x,side,anchor ? .10 : .14)},length,0);
+  const end=tracked&&!anchor?constrainLiveWrist(shoulderLocal,measured,r.ik.lengths):extendedWrist(shoulderLocal,{...measured,x:sideX(measured.x,side,anchor ? .10 : .14)},length,0);
   const fallbackHint=anchor?{x:sign*.40,y:-.72,z:-.27}:actionPose?{x:sign*.54,y:-.58,z:-.36}:{x:sign*.74,y:-.38,z:-.10};
-  const elbowHint=!anchor&&!actionPose&&r.poseGoal&&aiWeight>.015?mixWrist(fallbackHint,r.poseGoal.upper,aiWeight):fallbackHint;
-  const rawSolved=solveStableArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,15);
+  const elbowHint=!anchor&&!actionPose&&tracked?live.upper:fallbackHint;
+  const rawSolved=tracked&&!anchor?solveLiveArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,live.source==='pose'||live.source==='fusion'):solveStableArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,24);
   const solved=tracked&&!anchor?rawSolved:keepElbowOutside(rawSolved,side,r.ik.lengths.upper,r.ik.lengths.lower);
   const normal=anchor&&!inspecting?rotateLocal(anchor.normal,-view.yaw):null;
   const roll=poseMode!=='rest'&&!previewPose?state.visualMemory[side]?.last?.roll:undefined;
   r.update(solved,grip&&(!actionPose||anchor?.type==='wall'),dt||1/60,!!normal,normal,actionPose?undefined:roll);
   const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
- const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,wasHidden=false,cameraReady=0,orientationMessage='Orientation off';
+ const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,lastCameraOn=false,wasHidden=false,cameraReady=0,orientationMessage='Orientation off';
  const label=$('orient-status'),levelOption=$('level-look');
  function refreshLook(){
   $('orient').textContent=pending?'Cancel motion request':look.enabled?'Disable orientation':'Enable orientation';
@@ -182,6 +178,7 @@ export async function createJoyRoom(){
   const assist=runtime?runtime.readAssist(input,dt):readPracticeAssist(dt),playing=!inspecting&&(runtime?runtime.canPlay():true);
   const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09||Math.hypot(view.yaw-priorYaw,view.pitch-priorPitch)>.055;
   let result;
+  if(state.horizontalFlip!==input.horizontalFlip||input.cameraOn!==lastCameraOn){for(const k of ['left','right']){rigs[k].live=createLiveArm();state.liveWrists[k]=null;}lastCameraOn=input.cameraOn;}
   const mode='dual';
   const ready=!!((input.trigger.left&&input.trigger.available?.left)||(input.trigger.right&&input.trigger.available?.right));
   const cameraControl=mode==='camera';
@@ -217,11 +214,13 @@ export async function createJoyRoom(){
    // wrist point. The two-bone rig bends as the body moves away.
    const cameraPose=cameraReady>.002?{target:readyWrist(k),weight:cameraReady*.84}:null;
    const sh={x:(k==='left'?-1:1)*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
-   const aiGoal=input.cameraOn?fusedArmGoal(input.armObservations?.[k],input.tracks?.[k],sh,rigs[k].ik.lengths,t):null;
-   const tracked=input.cameraOn&&(state.visualMemory[k]?.mode!=='rest'||!!aiGoal);
+   const marker=preciseMarker(input.tracks?.[k]);
+   const rawHand=freshMarker(marker,t)?localHand(marker,input.neutral?.[k],input.facing,input.horizontalFlip):null;
+   const aiGoal=input.cameraOn?fusedArmGoal(input.armObservations?.[k],marker,sh,rigs[k].ik.lengths,t,input.armReferences?.[k]):null;
+   const tracked=input.cameraOn&&(!!rawHand||!!aiGoal||rigs[k].live.source!=='rest');
    const b=state.buttonPush,climbPose=state.climbing;
    const actionPose=inspecting?null:trackedActionPose(result.poses[k]??cameraPose,result.buttonStatus?.phase,tracked,climbPose,b.active&&b.phase==='recover'?b.time/b.active.recoverTime:0);
-   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn,state.visualMemory[k]?.mode,actionPose,aiGoal);
+   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn,state.visualMemory[k]?.mode,actionPose,aiGoal,marker,rawHand?bodyTrackedWrist(rawHand):null,t,input.cameraOn);
   }
   if(sandbox){
    stepSandbox(sandbox,{bounds:ROOM,dt,player:state.pos,yaw:view.yaw,hands:{left:rigs.left.worldHand,right:rigs.right.worldHand},buttons:grabs,anchors:state.anchors,enabled:playing&&!wasHidden});
