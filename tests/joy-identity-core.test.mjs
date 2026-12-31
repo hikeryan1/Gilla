@@ -115,3 +115,24 @@ test('a tapped small marker chooses the component profile and not a distant obje
  assert.ok(picked&&picked.x<.2);
  assert.equal(tappedController(c,.5,.9),null);
 });
+
+import {markEdgeComponents,identifyControllers} from '../joy-identity-core.js';
+test('an already locked controller remains a partial visual observation at the image edge',()=>{
+ const scan=createColorScanner(w,h),s=createIdentityState();
+ let a=box(frame(),9,45,12,16,blue),c=markEdgeComponents(scan(a)),m=c[0];assert.ok(identifyController(s,'left',m,c,0));
+ a=box(frame(),0,45,11,16,blue);c=markEdgeComponents(scan(a));
+ const edge=identifyController(s,'left',m,c,33);assert.ok(edge?.partial);
+ assert.equal(edge.area,m.area);
+});
+test('a controller can recover far away after a single missed frame without waiting twelve frames',()=>{
+ const scan=createColorScanner(w,h),s=createIdentityState();
+ let c=scan(box(frame(),20,45,12,16,red)),m=c[0];assert.ok(identifyController(s,'right',m,c,0));
+ assert.equal(identifyController(s,'right',m,scan(frame()),33),null);
+ c=scan(box(frame(),115,55,12,16,red));assert.equal(identifyController(s,'right',m,c,66),null);
+ c=scan(box(frame(),117,55,12,16,red));const recovery=identifyController(s,'right',m,c,99);assert.ok(recovery&&recovery.x>.7);
+});
+test('one component never belongs to both identities',()=>{
+ const s=createIdentityState(),c={h:.55,s:.8,v:.8,area:.01,aspect:1.5,x:.5,y:.5,motion:.2,confidence:1,family:'left'};
+ const m={left:{...c,h:.52},right:{...c,h:.61,family:'left'}};
+ const r=identifyControllers(s,m,[c],0);assert.ok(r.left&&!r.right);
+});

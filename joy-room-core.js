@@ -1,15 +1,16 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
-import {clamp,relativeDepth,projectedX} from './joy-motion-core.js';
+import {clamp,relativeDepth} from './joy-motion-core.js?v=2';
+import {createVisualMemory,updateVisualMemory,handScreenX,sideX} from './joy-arm-visual-core.js?v=1';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:2.1};
 const SIDES=['left','right'];
 const v=(x=0,y=0,z=0)=>({x,y,z});
 const norm=a=>Math.hypot(a.x,a.y,a.z);
 export const restHand=side=>({x:side==='left'?-.40:.40,y:.80,z:-.66,t:-Infinity});
-export function localHand(track,baseline,facing='user'){
+export function localHand(track,baseline,facing='user',horizontalFlip=false){
  if(!track?.visible||track.partial||!Number.isFinite(track.x)||!Number.isFinite(track.y)||!Number.isFinite(track.area)||track.area<=0)return null;
  const depth=relativeDepth(track.area,baseline),depthSign=facing==='environment'?1:-1;
  const reach=clamp(.85+(depth-1)*.78*depthSign,.35,1.45);
- return {x:(projectedX(track.x,facing)-.5)*1.85,y:ROOM.eye+(.5-track.y)*1.38,z:-reach,t:track.t};
+ return {x:(handScreenX(track.x,facing,horizontalFlip)-.5)*1.85,y:ROOM.eye+(.5-track.y)*1.38,z:-reach,t:track.t};
 }
 // Match the actual viewport projection. Camera pitch moves the measured wrist
 // ray, not the shoulder, and never changes the motion classifier.
@@ -32,7 +33,7 @@ export function extendedWrist(shoulder,target,length,amount=1){
 }
 export function createRoomState(){return {
  pos:v(0,0,3.5),velocity:v(),hands:{left:null,right:null},
- visualHands:{left:restHand('left'),right:restHand('right')},lastVisible:{left:-Infinity,right:-Infinity},
+ visualHands:{left:restHand('left'),right:restHand('right')},visualMemory:{left:createVisualMemory(),right:createVisualMemory()},horizontalFlip:false,lastVisible:{left:-Infinity,right:-Infinity},
  contacts:{left:null,right:null},extension:{left:0,right:0},travel:0,climbing:false,
  hop:null,hopCount:0,motion:{source:null,sides:[],cooldown:0,assistPlant:null,assistTime:0,assistSide:'right'},anchors:{left:null,right:null}
 };}
@@ -45,10 +46,9 @@ export const MOTION={gravity:11.5,maxSpeed:8.4,maxHeight:.42,armReach:1.445,grou
 const dead=(value,threshold)=>Math.abs(value)<threshold?0:value-Math.sign(value)*threshold;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 function boundPosition(p){p.x=clamp(p.x,ROOM.minX+.32,ROOM.maxX-.32);p.z=clamp(p.z,ROOM.minZ+.32,ROOM.maxZ-.32);p.y=clamp(p.y,0,ROOM.maxClimb);return p;}
-function approach(a,b,dt,rate,maxSpeed=Infinity){const diff=v(b.x-a.x,b.y-a.y,b.z-a.z),d=norm(diff),f=Math.min(1-Math.exp(-dt*rate),maxSpeed*dt/Math.max(d,.000001));return {x:a.x+diff.x*f,y:a.y+diff.y*f,z:a.z+diff.z*f,t:b.t};}
 const shoulder=(s,k,yaw)=>handWorld(s.pos,{x:k==='left'?-.31:.31,y:1.13,z:.06},yaw);
 function floorAnchor(s,k,hand,yaw,environment){
- const sh=shoulder(s,k,yaw),wanted=handWorld(s.pos,hand,yaw),dy=sh.y-.085;
+ const sh=shoulder(s,k,yaw),wanted=handWorld(s.pos,{...hand,x:sideX(hand.x,k)},yaw),dy=sh.y-.085;
  if(dy>=MOTION.armReach-.025)return null;
  const radius=Math.sqrt(Math.max(0,(MOTION.armReach-.045)**2-dy**2));
  const dx=wanted.x-sh.x,dz=wanted.z-sh.z,n=Math.hypot(dx,dz),reach=Math.min(radius,n,.79);
@@ -76,7 +76,11 @@ function wallContact(s,hand,yaw,environment){return environment?environment.wall
 function newContact(hand,wall){return {type:wall?.type??'floor',wall,last:{...hand},start:{...hand},peak:hand.y,low:hand.y,frames:0,phase:'ready',anchor:null,activeAt:hand.t};}
 function resetStroke(c,hand){c.start={...hand};c.peak=hand.y;c.frames=0;c.low=hand.y;c.phase='ready';c.anchor=null;c.activeAt=hand.t;}
 function spend(c,hand){c.phase='spent';c.anchor=null;c.low=Math.min(c.low,hand.y);}
-function validAnchor(s,k,c,yaw){return c.anchor&&distance(shoulder(s,k,yaw),c.anchor.point)<MOTION.armReach;}
+function validAnchor(s,k,c,yaw){
+ if(!c.anchor||distance(shoulder(s,k,yaw),c.anchor.point)>=MOTION.armReach)return false;
+ const local=rotateLocal({x:c.anchor.point.x-s.pos.x,y:c.anchor.point.y-s.pos.y,z:c.anchor.point.z-s.pos.z},-yaw);
+ return (k==='left'?-1:1)*local.x>=.10;
+}
 function floorStroke(s,k,c,hand,delta,elapsed,yaw,environment){
  const down=-delta.y;
  // Lift to re-arm even while held; a single prolonged push cannot repeat.
@@ -157,18 +161,23 @@ function integrate(s,dt,environment,climbing){
  if(s.hop)s.hop.elapsed+=dt;
  resolvePlayer(s,old,environment);
 }
-export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,at=0,dt=0,allow=true,sensitivity=1,environment=null,assist=null,assistAllowed=true}={}){
+export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,at=0,dt=0,allow=true,sensitivity=1,environment=null,assist=null,assistAllowed=true,horizontalFlip=false,cameraOn=true}={}){
  dt=clamp(dt,0,.065);const old={...s.pos},gain=clamp(sensitivity,.65,2.1),strokes=[],wallMoves=[],wallPushes=[];
+ if(s.horizontalFlip!==horizontalFlip){
+  s.horizontalFlip=horizontalFlip;s.contacts={left:null,right:null};s.anchors={left:null,right:null};
+  s.visualMemory={left:createVisualMemory(),right:createVisualMemory()};s.velocity.x=s.velocity.z=0;allow=false;
+ }
  s.motion.cooldown=Math.max(0,s.motion.cooldown-dt);s.motion.assistTime=Math.max(0,s.motion.assistTime-dt);
  for(const side of SIDES){
-  const local=localHand(tracks[side],neutral[side],facing),fresh=local&&Number.isFinite(local.t)&&at-local.t<=150&&at>=local.t,hand=fresh?local:null;
+  const raw=tracks[side],local=localHand(raw,neutral[side],facing,horizontalFlip),fresh=local&&Number.isFinite(local.t)&&at-local.t<=150&&at>=local.t,hand=fresh?local:null;
   s.hands[side]=hand;
-  if(hand){const recovering=at-s.lastVisible[side]>150;s.lastVisible[side]=at;s.visualHands[side]=approach(s.visualHands[side],hand,dt||1/60,recovering?12:35,4.5);}
-  else if(at-s.lastVisible[side]>700)s.visualHands[side]=approach(s.visualHands[side],restHand(side),dt,3,1);
+  if(hand)s.lastVisible[side]=at;
+  const partial=raw?.partial?localHand({...raw,partial:false},neutral[side],facing,horizontalFlip):null;
+  s.visualHands[side]=updateVisualMemory(s.visualMemory[side],s.visualHands[side],hand,partial,restHand(side),at,dt,cameraOn);
   const held=!!(trigger[side]&&trigger.available?.[side]);
   s.extension[side]+=(Number(held)-s.extension[side])*(1-Math.exp(-(dt||1/60)*(held?65:24)));
   if(!allow||!hand||!held){s.contacts[side]=null;continue;}
-  let c=s.contacts[side],wall=wallContact(s,hand,yaw,environment);
+  let c=s.contacts[side],wall=wallContact(s,{...hand,x:sideX(hand.x,side)},yaw,environment);
   // Keep a planted contact on its original world point. If it becomes
   // unreachable (or the sample goes stale), release rather than stretching.
   if(!c){s.contacts[side]=newContact(hand,wall);continue;}
@@ -244,7 +253,7 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
   const c=s.contacts[k];
   if(c?.anchor&&!validAnchor(s,k,c,yaw))spend(c,s.hands[k]??c.last);
   const a=c?.phase==='plant'||c?.phase==='recoil'?c.anchor:null;
-  const synthetic=s.motion.assistSide===k&&s.motion.assistTime>0&&s.motion.assistPlant&&distance(shoulder(s,k,yaw),s.motion.assistPlant.point)<MOTION.armReach?s.motion.assistPlant:null;
+  const synthetic=s.motion.assistSide===k&&s.motion.assistTime>0&&s.motion.assistPlant&&validAnchor(s,k,{anchor:s.motion.assistPlant},yaw)?s.motion.assistPlant:null;
   s.anchors[k]=a??synthetic??null;
  }
  if(s.motion.assistTime<=0)s.motion.assistPlant=null;

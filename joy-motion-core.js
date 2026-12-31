@@ -65,7 +65,7 @@ export function makeTracker(w,h){
 }
 export function updateTrack(old,measurement,t){
  if(!measurement)return old?{...old,visible:false,vx:0,vy:0,speed:0,missed:true}:null;
- if(!old||!old.visible||t-old.t>220)return {...measurement,t,visible:true,vx:0,vy:0,speed:0};
+ if(!old||!old.visible||old.partial||measurement.partial||t-old.t>220)return {...measurement,t,visible:true,vx:0,vy:0,speed:0};
  const dt=clamp((t-old.t)/1000,.008,.15),dist=Math.hypot(measurement.x-old.x,measurement.y-old.y);
  // Fast response to large deliberate changes, low jitter for nearly still controllers.
  const alpha=clamp(1-Math.exp(-dt*(dist>.025?35:14)),.14,.92);

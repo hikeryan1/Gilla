@@ -70,37 +70,61 @@ export function autoCalibrationStep(s,candidates,facing='user'){
 export function createIdentityState(){return {left:{last:null,pending:null,misses:0},right:{last:null,pending:null,misses:0}};}
 export function clearIdentity(s,side){s[side]={last:null,pending:null,misses:0};}
 function profileMatch(c,m){
- return (hueDistance(c.h,m.h)<.085||(m.family&&m.family===c.family&&hueDistance(c.h,m.h)<.18))&&c.s>=Math.max(.24,m.s*.40)&&c.v>=Math.max(.12,m.v*.25)&&(!m.area||areaError(c,m)<2.0)&&(!m.aspect||shapeError(c,m)<1.25);
+ const h=hueDistance(c.h,m.h),sameFamily=m.family&&m.family===c.family;
+ return (h<.09||(sameFamily&&h<.18))&&c.s>=Math.max(.23,m.s*.32)&&c.v>=Math.max(.105,m.v*.20)
+  &&(!m.area||areaError(c,m)<3.0)&&(!m.aspect||shapeError(c,m)<1.85);
 }
 export function identifyController(s,side,marker,candidates,t){
- if(!marker)return null;const state=s[side],last=state.last,prior=last??marker;
- const candidates2=[];
+ if(!marker)return null;
+ const state=s[side],last=state.last,prior=last??marker,elapsed=last?Math.max(0,t-last.t):0;
+ const predicted=last?{x:clamp(last.x+(last.vx??0)*Math.min(.13,elapsed/1000),0,1),y:clamp(last.y+(last.vy??0)*Math.min(.13,elapsed/1000),0,1)}:prior;
+ const ranked=[];
  for(const c of candidates){
   if(!profileMatch(c,marker))continue;
-  const d=distance(c,prior),ratio=areaError(c,prior);
-  const elapsed=last?Math.max(0,Math.min(300,t-last.t)):0;
-  const pendingNear=state.pending&&distance(c,state.pending)<.09;
-  const recovering=state.misses>=12&&last&&(c.motion>.09||pendingNear);
-  const gate=last?(recovering?1.0:Math.min(c.motion>.10?.36:.28,.065+elapsed*.0017+Math.min(.14,(last.speed??0)*.030)+(c.motion>.10?.065:0))):.135;
-  if(d>gate||ratio>(recovering?2.0:1.45))continue;
-  // A far static patch cannot be treated as the previously moving controller.
-  if(last&&d>Math.max(.045,Math.sqrt(last.area)*1.1)&&c.motion<.045&&!(state.pending&&distance(c,state.pending)<.055))continue;
-  // Reacquisition requires evidence of movement, except essentially the same location.
-  if(state.misses>=2&&(c.motion<.05||d>.16)&&d>.035&&!recovering&&!(state.pending&&distance(c,state.pending)<.055))continue;
-  const score=1.25*c.confidence-d*4.4-ratio*.45-shapeError(c,marker)*.24-hueDistance(c.h,marker.h)*4.5+Math.min(.3,c.motion*.42);
-  candidates2.push({c,score});
+  const d=distance(c,prior),pd=distance(c,predicted),ratio=areaError(c,prior);
+  const near=Math.min(d,pd);
+  const pendingNear=state.pending&&distance(c,state.pending)<.13;
+  const moving=c.motion>=.035,wideRecovery=!!last&&state.misses>=1&&(moving||pendingNear);
+  const gate=last?(wideRecovery?.95:Math.min(.43,.075+Math.min(elapsed,220)*.0018+Math.min(.11,(last.speed??0)*.035))):.16;
+  if(near>gate||ratio>(wideRecovery?2.9:2.35))continue;
+  // Cropped components help only a previously locked visual pose. They never
+  // become a new identity or a measured locomotion sample.
+  if(c.partial&&(!last||near>.19))continue;
+  if(last&&d>Math.max(.065,Math.sqrt(last.area)*1.2)&&!moving&&!pendingNear&&pd>.045)continue;
+  if(state.misses>=1&&d>.16&&!moving&&!pendingNear)continue;
+  const score=1.4*c.confidence-near*3.4-ratio*.23-shapeError(c,marker)*.13-hueDistance(c.h,marker.h)*3.2+Math.min(.45,c.motion*.75)-(c.partial?.18:0);
+  ranked.push({c,score,d,pd});
  }
- candidates2.sort((a,b)=>b.score-a.score);let best=candidates2[0]?.c;
- // Similar plausible targets are ambiguous: hold last pose, don't select either.
- if(best&&candidates2.length>1&&candidates2[0].score-candidates2[1].score<.10&&distance(best,candidates2[1].c)>.025)best=null;
- if(!best){state.misses++;state.pending=null;return null;}
- if(state.misses>=2&&last&&distance(best,last)>.035){
-  const count=state.pending&&distance(best,state.pending)<=.09?(state.pending.count??1)+1:1;
-  if(count<(distance(best,last)>.23?3:2)){state.pending={...best,count};state.misses++;return null;}
+ ranked.sort((a,b)=>b.score-a.score);
+ let selected=ranked[0];
+ if(selected&&ranked.length>1&&selected.score-ranked[1].score<.085&&distance(selected.c,ranked[1].c)>.035)selected=null;
+ if(!selected){state.misses++;if(state.pending&&state.misses-state.pending.miss>2)state.pending=null;return null;}
+ const {c:best,d,pd}=selected;
+ if(best.partial){state.misses++;return {...best,area:last?.area??best.area,partial:true};}
+ if(last&&state.misses>=1&&d>.10&&pd>.07){
+  const count=state.pending&&distance(best,state.pending)<=.13?(state.pending.count??1)+1:1;
+  if(count<2){state.pending={...best,count,miss:state.misses};state.misses++;return null;}
  }
- const speed=last?distance(best,last)/Math.max(.016,(t-last.t)/1000):0;
- state.last={...best,t,speed};state.misses=0;state.pending=null;
+ // No action velocity is inferred across a tracking gap.
+ const seconds=Math.max(.012,elapsed/1000),continuous=last&&!state.misses&&elapsed<=200;
+ const vx=continuous?clamp((best.x-last.x)/seconds,-3.5,3.5):0,vy=continuous?clamp((best.y-last.y)/seconds,-3.5,3.5):0;
+ state.last={...best,t,vx,vy,speed:Math.hypot(vx,vy)};state.misses=0;state.pending=null;
  return best;
+}
+// Each component is offered to at most one identity, even if two custom
+// colors overlap. Blue/red ownership never follows screen position.
+export function identifyControllers(s,markers,candidates,t){
+ const by={left:[],right:[]};
+ for(const c of candidates){
+  const matches=SIDES.filter(k=>markers[k]&&profileMatch(c,markers[k]));
+  if(matches.length===1)by[matches[0]].push(c);
+  else if(matches.length===2){
+   const score=k=>hueDistance(c.h,markers[k].h)+(markers[k].family&&c.family!==markers[k].family ? .10 : 0);
+   const a=score('left'),b=score('right');
+   if(Math.abs(a-b)>.018)by[a<b?'left':'right'].push(c);
+  }
+ }
+ return Object.fromEntries(SIDES.map(k=>[k,identifyController(s,k,markers[k],by[k],t)]));
 }
 export function automaticTriggerAssignments(devices,existing={}){
  const known=devices.find(d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id)&&d.buttons.length>=8);
@@ -164,7 +188,9 @@ export function tappedController(candidates,x,y){
 }
 // Ignore cropped color components: their centroid and apparent area change
 // abruptly at the image boundary even if the actual controller does not.
-export function rejectEdgeComponents(candidates,rect={x:0,y:0,w:1,h:1}){
+export function markEdgeComponents(candidates,rect={x:0,y:0,w:1,h:1}){
  const margin=.006;
- return candidates.filter(c=>c.box&&c.box.x>rect.x+margin&&c.box.y>rect.y+margin&&c.box.x+c.box.w<rect.x+rect.w-margin&&c.box.y+c.box.h<rect.y+rect.h-margin);
+ return candidates.filter(c=>c.box).map(c=>({...c,partial:!(c.box.x>rect.x+margin&&c.box.y>rect.y+margin&&c.box.x+c.box.w<rect.x+rect.w-margin&&c.box.y+c.box.h<rect.y+rect.h-margin)}));
 }
+export function rejectEdgeComponents(candidates,rect){return markEdgeComponents(candidates,rect).filter(c=>!c.partial);}
+
