@@ -1,33 +1,49 @@
-import {sampleMarker,compatible,makeTracker,updateTrack,relativeDepth,mappedTriggers,clamp} from './joy-motion-core.js';
+import {sampleMarker,compatible,makeTracker,updateTrack,relativeDepth,mappedTriggers,clamp,cameraConstraints,oppositeFacing,projectedX} from './joy-motion-core.js';
 import {readGamepads,inputChanges,identify,checkPair} from './controller-test-core.js';
 const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pctx=preview.getContext('2d',{willReadFrequently:true}),hands=$('hands'),hctx=hands.getContext('2d');
 const W=320,H=240,SIDES=['left','right'],COLORS={left:'#71bbf3',right:'#ff9b86'};
 const detect=makeTracker(W,H);
-let stream=null,starting=false,requestId=0,frame=null,lastVideoTime=-1,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
+let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastVideoTime=-1,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
 const say=t=>$('instruction').textContent=t;
+const cameraLabel=f=>f==='environment'?'Rear camera':'Front camera';
+function refreshCameraButton(){
+ $('switch-camera').textContent=facing==='environment'?'Use front camera':'Use rear camera';
+ $('switch-camera').disabled=starting;
+ $('switch-camera').setAttribute('aria-label', facing==='environment'?'Switch to front camera':'Switch to rear camera');
+}
+function resetMarkerCalibration(){
+ settings={left:null,right:null};tracks={left:null,right:null};lastSeen={left:null,right:null};neutral={left:0,right:0};stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}};selected=null;refreshCalibration();
+}
 function refreshCalibration(){
  for(const side of SIDES){$('cal-'+side).disabled=!stream;$('cal-'+side).classList.toggle('selected',selected===side);}
  $('neutral').disabled=!stream||!SIDES.every(k=>tracks[k]?.visible);
 }
 function stopCamera(){
  requestId++;starting=false;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;frame=null;selected=null;tracks={left:null,right:null};lastSeen={left:null,right:null};lastFrameAt=0;lastVideoTime=-1;fps=0;
- $('start').disabled=false;$('stop').disabled=true;$('cover').hidden=false;$('camera-status').textContent='Camera off';pctx.clearRect(0,0,W,H);say('Start the camera to calibrate.');refreshCalibration();
+ $('start').disabled=false;$('stop').disabled=true;$('cover').hidden=false;$('camera-status').textContent=cameraLabel(facing)+' selected · off';refreshCameraButton();pctx.clearRect(0,0,W,H);say('Start the camera to calibrate.');refreshCalibration();
 }
 async function startCamera(){
- if(starting||stream)return;starting=true;const id=++requestId;
- $('start').disabled=true;$('stop').disabled=false;$('camera-status').textContent='Requesting camera…';
+ if(starting||stream)return;starting=true;const id=++requestId;refreshCameraButton();
+ $('start').disabled=true;$('stop').disabled=false;$('camera-status').textContent='Requesting '+cameraLabel(facing).toLowerCase()+'…';
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable in this browser. Open the HTTPS page directly in Safari.');
-  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30,max:60}}});
+  const s=await navigator.mediaDevices.getUserMedia(cameraConstraints(facing));
   if(id!==requestId){s.getTracks().forEach(t=>t.stop());return;}
-  stream=s;video.srcObject=s;await video.play();if(id!==requestId)return;
+  stream=s;activeFacing=s.getVideoTracks()[0]?.getSettings?.().facingMode||facing;video.srcObject=s;await video.play();if(id!==requestId)return;
   s.getVideoTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s){stopCamera();say('Camera disconnected. Start it again.');}}));
-  $('cover').hidden=true;$('camera-status').textContent='Camera on';say('Tap Calibrate left, then tap a bright patch on the left Joy-Con in the preview.');lastVideoTime=-1;fpsAt=performance.now();frameCount=0;refreshCalibration();
- }catch(e){if(id===requestId){stopCamera();say(e?.message||'Camera permission was not granted.');$('camera-status').textContent='Camera unavailable';}}
- finally{if(id===requestId)starting=false;}
+  $('cover').hidden=true;$('camera-status').textContent=cameraLabel(activeFacing)+' on';say('Tap Calibrate left, then tap a bright patch on the left Joy-Con in the preview.');lastVideoTime=-1;fpsAt=performance.now();frameCount=0;refreshCalibration();
+ }catch(e){if(id===requestId){stopCamera();say(facing==='environment'&&(e?.name==='OverconstrainedError'||e?.name==='NotFoundError')?'Rear camera not available. Switch back to the front camera and try again.':(e?.message||'Camera permission was not granted.'));$('camera-status').textContent=cameraLabel(facing)+' unavailable';}}
+ finally{if(id===requestId){starting=false;refreshCameraButton();}}
 }
 $('start').onclick=startCamera;$('stop').onclick=stopCamera;
-$('reset').onclick=()=>{settings={left:null,right:null};tracks={left:null,right:null};lastSeen={left:null,right:null};neutral={left:0,right:0};stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}};selected=null;refreshCalibration();say('Calibration reset. Choose the left or right calibration button.');};
+$('reset').onclick=()=>{resetMarkerCalibration();say('Calibration reset. Choose the left or right calibration button.');};
+$('switch-camera').onclick=()=>{
+ if(starting)return;
+ const restart=!!stream;stopCamera();facing=oppositeFacing(facing);activeFacing=facing;resetMarkerCalibration();refreshCameraButton();
+ $('camera-status').textContent=cameraLabel(facing)+' selected · off';
+ say(cameraLabel(facing)+' selected. Recalibrate both colors after switching.');
+ if(restart)startCamera();
+};
 SIDES.forEach(side=>{$('cal-'+side).onclick=()=>{selected=side;refreshCalibration();say('Tap a solid, bright color on your '+side+' controller in the camera preview.');};$('map-'+side).onclick=()=>{mapSide=side;mapUntil=performance.now()+10000;$('mapping-message').textContent='Release the triggers, then press '+(side==='left'?'ZL':'ZR')+' within 10 seconds.';};});
 preview.addEventListener('pointerdown',e=>{
  if(!selected||!frame)return;const rect=preview.getBoundingClientRect(),side=selected,x=(e.clientX-rect.left)/rect.width*W,y=(e.clientY-rect.top)/rect.height*H,m=sampleMarker(frame.data,W,H,x,y),other=side==='left'?'right':'left';
@@ -76,8 +92,8 @@ function renderHands(t){
  const visible=SIDES.filter(k=>tracks[k]?.visible&&t-lastFrameAt<250);
  for(const side of visible.sort((a,b)=>relativeDepth(tracks[b].area,neutral[b])-relativeDepth(tracks[a].area,neutral[a]))){
   const tr=tracks[side],depth=relativeDepth(tr.area,neutral[side]),scale=clamp(1/depth,.65,1.55);
-  // Front-facing camera sees the player's left on its right: mirror the display projection.
-  const wrist=[(1-tr.x)*w,clamp(tr.y*h,30,h-28)],shoulder=[side==='left'?w*.22:w*.78,h+14],dx=wrist[0]-shoulder[0],dy=wrist[1]-shoulder[1],len=Math.max(1,Math.hypot(dx,dy));
+  // Mirror the front-facing projection; keep rear camera coordinates unmirrored.
+  const wrist=[projectedX(tr.x,activeFacing)*w,clamp(tr.y*h,30,h-28)],shoulder=[side==='left'?w*.22:w*.78,h+14],dx=wrist[0]-shoulder[0],dy=wrist[1]-shoulder[1],len=Math.max(1,Math.hypot(dx,dy));
   const bend=Math.min(50,len*.2)*(side==='left'?-1:1),elbow=[shoulder[0]+dx*.52+(-dy/len)*bend,shoulder[1]+dy*.52+(dx/len)*bend];
   armLine(c,[shoulder,elbow,wrist],COLORS[side],19*scale);
   c.save();c.translate(...wrist);c.rotate(Math.atan2(dy,dx)+Math.PI/2);c.fillStyle=trigger[side]?'#e4f6ac':COLORS[side];c.strokeStyle='#111d18';c.lineWidth=3;
@@ -92,14 +108,14 @@ function updateUI(t){
  $('fps').textContent=stream?fps.toFixed(0)+' FPS':'— FPS';$('pads-status').textContent=devices.length+' controller device'+(devices.length===1?'':'s');
  for(const k of SIDES){const tr=tracks[k],active=tr?.visible&&t-lastFrameAt<250;
   $(k+'-status').textContent=!settings[k]?'Not calibrated':active?'Tracking '+Math.round(tr.confidence*100)+'%':'Marker lost';
-  $(k+'-metrics').textContent=active?'X '+(1-tr.x).toFixed(2)+' · Y '+tr.y.toFixed(2)+' · speed '+tr.speed.toFixed(2)+' /s · depth '+relativeDepth(tr.area,neutral[k]).toFixed(2):'Position — · Speed —';
+  $(k+'-metrics').textContent=active?'X '+projectedX(tr.x,activeFacing).toFixed(2)+' · Y '+tr.y.toFixed(2)+' · speed '+tr.speed.toFixed(2)+' /s · depth '+relativeDepth(tr.area,neutral[k]).toFixed(2):'Position — · Speed —';
   const label=k==='left'?'ZL':'ZR',el=$(k+'-trigger');el.textContent=!assignments[k]?label+' not mapped':!trigger.available[k]?label+' disconnected':trigger[k]?label+' pressed':label+' released';el.classList.toggle('pressed',trigger[k]&&active);
  }
  refreshCalibration();
 }
 function loop(t){readPads(t);if(stream)drawPreview(t);renderHands(t);updateUI(t);animationId=requestAnimationFrame(loop);}
 $('copy').onclick=async()=>{
- const lines=['Gilla Joy-Con motion report','Camera: '+(stream?'on':'off')+' · '+fps.toFixed(0)+' FPS','Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
+ const lines=['Gilla Joy-Con motion report','Camera: '+cameraLabel(activeFacing)+' · '+(stream?'on':'off')+' · '+fps.toFixed(0)+' FPS','Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
  for(const k of SIDES){const s=stats[k],a=assignments[k],tr=tracks[k];lines.push(k+': '+(settings[k]?'calibrated':'not calibrated')+' | visible frames '+s.seen+'/'+s.frames+' | max speed '+s.max.toFixed(2)+' | currently '+(tr?.visible?'visible':'not visible')+' | trigger '+(a?a.id+' button '+a.button:'not mapped'));}
  const txt=lines.join('\n');const report=$('report');report.value=txt;report.hidden=false;
  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copied';}catch{report.focus();report.select();$('copy').textContent='Select and copy report';}

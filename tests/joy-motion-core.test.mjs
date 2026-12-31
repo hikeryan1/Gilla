@@ -22,3 +22,15 @@ test('small specks and full-screen background do not count as hands',()=>{const 
 test('fast movements follow promptly and loss zeroes speed immediately',()=>{const a={x:.2,y:.3,area:.01};let t=updateTrack(null,a,0);t=updateTrack(t,{...a,x:.4},33);assert.ok(t.x>.32);assert.ok(t.speed>0);t=updateTrack(t,null,66);assert.equal(t.visible,false);assert.equal(t.speed,0);t=updateTrack(t,{...a,x:.8},99);assert.equal(t.x,.8);assert.equal(t.speed,0);});
 test('relative size estimates distance monotonically and clamps outliers',()=>{assert.equal(relativeDepth(.01,.01),1);assert.ok(relativeDepth(.025,.01)<1);assert.ok(relativeDepth(.002,.01)>1);assert.equal(relativeDepth(.00001,.01),1.8);});
 test('combined gamepad mappings remain independent and disconnect clears held state',()=>{const devices=[{key:'0|pair',buttons:Array.from({length:8},(_,i)=>({pressed:i===6,value:i===6?1:0}))}];const m={left:{key:'0|pair',button:6},right:{key:'0|pair',button:7}};let a=mappedTriggers(devices,m);assert.equal(a.left,true);assert.equal(a.right,false);assert.equal(a.available.right,true);a=mappedTriggers([],m);assert.equal(a.left,false);assert.equal(a.available.left,false);});
+
+import {cameraConstraints,oppositeFacing,projectedX} from '../joy-motion-core.js';
+test('front default is flexible but rear selection requests the rear camera specifically',()=>{
+ assert.deepEqual(cameraConstraints('user').video.facingMode,{ideal:'user'});
+ assert.deepEqual(cameraConstraints('environment').video.facingMode,{exact:'environment'});
+ assert.equal(cameraConstraints('environment').audio,false);
+ assert.equal(oppositeFacing(oppositeFacing('user')),'user');
+});
+test('front projection mirrors camera coordinates while rear projection does not',()=>{
+ near(projectedX(.2,'user'),.8,.0001);
+ near(projectedX(.2,'environment'),.2,.0001);
+});

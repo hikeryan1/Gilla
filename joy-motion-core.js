@@ -83,3 +83,10 @@ export function mappedTriggers(devices,assignments){
  }
  return result;
 }
+// Request the back-facing camera specifically, but allow a desktop's only webcam
+// when starting in front-camera mode.
+export function cameraConstraints(facing){
+ return {audio:false,video:{facingMode:facing==='environment'?{exact:'environment'}:{ideal:'user'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30,max:60}}};
+}
+export const oppositeFacing=facing=>facing==='environment'?'user':'environment';
+export const projectedX=(x,facing)=>facing==='environment'?x:1-x;
