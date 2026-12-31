@@ -1,6 +1,6 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
 import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
-import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist} from './joy-button-push-core.js?v=1';
+import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist} from './joy-button-push-core.js?v=2';
 import {createVisualMemory,updateVisualMemory,handScreenX,sideX} from './joy-arm-visual-core.js?v=2';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:2.1};
 const SIDES=['left','right'];
@@ -183,7 +183,7 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
    const a=floorAnchor(s,k,{x:k==='left'?-.43:.43,y:.058,z:-.72},yaw,environment);
    if(a)targets[k]=a;
   }
-  if(Object.keys(targets).length){b.active={sides:Object.keys(targets),targets,from:{},yaw};b.phase='down';b.time=0;}
+  if(Object.keys(targets).length&&(b.mode!=='dual'||Object.keys(targets).length===2)){b.active={sides:Object.keys(targets),targets,from:{},yaw};b.phase='down';b.time=0;}
   // If a deliberate press arrives near the top of a virtual bound,
   // retain it until a reachable floor contact is possible.
   else if(s.pos.y>.06)b.queue=sides;
@@ -191,7 +191,7 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
  b.time+=dt;
  if(b.phase==='down'&&b.time>=.105){
   const active=b.active,valid=active.sides.filter(k=>validAnchor(s,k,{anchor:active.targets[k]},yaw));
-  if(valid.length){
+  if(valid.length&&(b.mode!=='dual'||valid.length===2)){
    b.anchors=Object.fromEntries(SIDES.map(k=>[k,valid.includes(k)?active.targets[k]:null]));
    const strength=3.40*gain*(valid.length===2?1.17:1);
    const dir=rotateLocal(v(0,0,-1),active.yaw);
@@ -239,7 +239,8 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
   const partial=raw?.partial?localHand({...raw,partial:false},neutral[side],facing,horizontalFlip):null;
   s.visualHands[side]=updateVisualMemory(s.visualMemory[side],s.visualHands[side],fresh?local:null,partial,restHand(side),at,dt,cameraOn);
   const held=!!((bothHeld||trigger[side])&&trigger.available?.[side]);
-  s.extension[side]+=(Number(held)-s.extension[side])*(1-Math.exp(-(dt||1/60)*(held?65:24)));
+  const extend=held&&!buttonControl;
+  s.extension[side]+=(Number(extend)-s.extension[side])*(1-Math.exp(-(dt||1/60)*(extend?65:24)));
   if(!allow||!held){s.contacts[side]=null;s.recentGrip[side]=null;continue;}
   if(!hand){
    // A single blurred interior tag may disappear between two *measured*

@@ -1,5 +1,5 @@
-// Button-driven locomotion input. ZL/ZR prepare both arms; an explicit
-// second button press drives a virtual push. No camera inference is needed.
+// Default movement: ZR prepares both arms and ZL pushes both palms.
+// Legacy input modes remain testable independently of the active game.
 const SIDES=['left','right'];
 const down=b=>!!b?.pressed||b?.value>=.65;
 export function shoulderButtons(devices=[]){
@@ -18,11 +18,24 @@ export function clearButtonPush(s){Object.assign(s,createButtonPush());}
 export function updateButtonIntent(s,{mode='buttons',trigger={},shoulders={},enabled=true}={},dt=0){
  const zl=!!(trigger.left&&trigger.available?.left),zr=!!(trigger.right&&trigger.available?.right),l=!!(shoulders.left&&shoulders.available?.left),r=!!(shoulders.right&&shoulders.available?.right);
  const now={left:zl,right:zr,l,r};
- const connected=!!(trigger.available?.left||trigger.available?.right)&&(mode==='opposite'?!!(trigger.available?.left&&trigger.available?.right):!!(shoulders.available?.left||shoulders.available?.right));
+ const connected=!!(trigger.available?.left||trigger.available?.right)&&((mode==='dual'||mode==='opposite')?!!(trigger.available?.left&&trigger.available?.right):!!(shoulders.available?.left||shoulders.available?.right));
  if(s.mode!==mode){clearButtonPush(s);s.mode=mode;s.previous=now;return {armed:false,connected};}
  if(!enabled||!connected){clearButtonPush(s);s.mode=mode;s.previous=now;return {armed:false,connected};}
  const prior=s.previous,wasArmed=s.latch>0||prior.left||prior.right;
  const rising={left:zl&&!prior.left,right:zr&&!prior.right,l:l&&!prior.l,r:r&&!prior.r};s.previous=now;
+ if(mode==='dual'){
+  // A tap of ZR keeps both arms prepared until ZL is deliberately pressed.
+  // Holding ZR lets the player repeat a two-palm push with each new ZL press.
+  const prepared=s.latch>0||prior.right;
+  if(zr)s.latch=Infinity;
+  const armed=s.latch>0;
+  if(rising.left&&prepared&&armed){
+   s.queue=['left','right'];
+   s.latch=zr?Infinity:0;
+  }
+  return {armed:s.latch>0,connected};
+ }
+
  s.latch=Math.max(0,s.latch-dt);
  if((rising.left||rising.right)&&(!wasArmed||mode==='buttons')){
   s.prepSide=rising.left?'left':'right';s.latch=2.5;

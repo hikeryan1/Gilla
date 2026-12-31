@@ -83,3 +83,28 @@ test('camera alternative allows either hand to push while only one preparation t
  }
  assert.equal(s.hopCount,1);assert.ok(s.pos.z<3.5);
 });
+
+test('v20: ZL alone never prepares or moves either arm; L and R do nothing',()=>{
+ const m=run({mode:'dual'});m.set({zl:true,l:true,r:true});m.step(45);
+ assert.equal(m.state.hopCount,0);assert.equal(m.state.travel,0);
+ assert.equal(m.state.buttonPush.poses.left,null);assert.equal(m.state.buttonPush.poses.right,null);assert.equal(m.state.extension.left,0);assert.equal(m.state.extension.right,0);
+});
+test('v20: only ZR prepares both hands, then ZL plants and pushes both simultaneously',()=>{
+ const m=run({mode:'dual'});m.set({zr:true});m.step(12);
+ assert.ok(m.state.buttonPush.poses.left.weight>.95&&m.state.buttonPush.poses.right.weight>.95);assert.equal(m.state.travel,0);
+ m.set({zl:true});m.step(3);assert.equal(m.state.travel,0);
+ m.step(4);assert.equal(m.state.hopCount,1);assert.ok(m.state.anchors.left&&m.state.anchors.right);
+ assert.equal(m.state.anchors.left.point.y,.058);assert.equal(m.state.anchors.right.point.y,.058);
+ m.step(35);assert.equal(m.state.hopCount,1);assert.ok(m.state.travel>.3);
+});
+test('v20: a tapped ZR remains prepared until ZL is pressed, and one tap only moves once',()=>{
+ const m=run({mode:'dual'});m.set({zr:true});m.step(8);m.set({zr:false});m.step(260);
+ assert.ok(m.state.buttonPush.poses.left.weight>.99);assert.equal(m.state.hopCount,0);
+ m.set({zl:true});m.step(30);assert.equal(m.state.hopCount,1);
+ m.set({zl:false});m.step(20);m.set({zl:true});m.step(35);assert.equal(m.state.hopCount,1);
+});
+test('v20: holding ZR and tapping ZL repeatedly launches two-palm pushes without camera',()=>{
+ const m=run({mode:'dual',env:relayEnvironment});m.set({zr:true});m.step(10);
+ m.set({zl:true});m.step(8);m.set({zl:false});m.step(10);m.set({zl:true});m.step(45);
+ assert.equal(m.state.hopCount,2);assert.ok(m.state.pos.z<SPAWN.z-.7);
+});
