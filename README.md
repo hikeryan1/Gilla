@@ -1,3 +1,7 @@
+# Joy-Con motion lab
+
+Open [joy-motion.html](joy-motion.html) on a camera-equipped device paired with both Joy-Cons. Use a stationary camera and stay seated in front of the display. Start the camera and calibrate each hand by tapping a bright, distinct solid color patch on its controller in the preview. If the colors are identical or gray, use contrasting removable colored markers. Map ZL and ZR by pressing each trigger when prompted. Set neutral depth with both markers visible. The preview shows measured marker centroids; the virtual hands are camera-relative projections with simplified arms and approximate depth from apparent marker size. This is a local color-tracking experiment, not full 3D pose tracking or AI reconstruction. When a marker or controller signal is missing, its corresponding measurement or trigger becomes inactive. It does not drive locomotion or climbing. Copy the report after a test to share detection and mapping statistics. Video stays on-device.
+
 # Controller compatibility test
 
 Open [controller-test.html](controller-test.html) on the device where the Joy-Cons are paired. The page shows the browser's actual visible Gamepad devices, raw button/axis values, and axis ranges. Test ZL and ZR independently: the result distinguishes two separate browser devices, a single grouped controller with distinct trigger inputs, or the same input. Copy the report to plan device-specific bindings. No camera, motion sensor access, or gameplay modifications are part of this diagnostic.
