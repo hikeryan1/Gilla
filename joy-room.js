@@ -1,9 +1,9 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=7';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=8';
 import {constrainFreeWrist,keepElbowOutside,sideX} from './joy-arm-visual-core.js?v=1';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
-import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=3';
+import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=4';
 import {frameTiming,motionTimeline} from './relay-frame-core.js?v=2';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -88,7 +88,8 @@ export async function createJoyRoom(){
   const rawSolved=solveStableArm(r.ik,shoulderLocal,end,{x:sign*.94,y:-.27,z:.14},dt||1/60,sign,13);
   const solved=keepElbowOutside(rawSolved,side,r.ik.lengths.upper,r.ik.lengths.lower);
   const normal=anchor&&!inspecting?rotateLocal(anchor.normal,-view.yaw):null;
-  r.update(solved,grip,dt||1/60,!!normal,normal);
+  const roll=poseMode!=='rest'&&!previewPose?state.visualMemory[side]?.last?.roll:undefined;
+  r.update(solved,grip,dt||1/60,!!normal,normal,roll);
   const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
  const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,wasHidden=false,orientationMessage='Orientation off';

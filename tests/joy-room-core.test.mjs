@@ -157,3 +157,10 @@ test('virtual wall recoil pushes away from an actual room boundary',()=>{
  m.step(10,track(10,.02,.5,.35),null,left,{yaw});m.step(43,track(43,.013,.5,.35),null,left,{yaw});assert.equal(m.s.hopCount,0);m.step(76,track(76,.007,.5,.35),null,left,{yaw});
  assert.ok(m.s.velocity.z<0);assert.equal(m.s.hopCount,1);assert.ok(m.s.pos.z<ROOM.maxZ-.55);
 });
+
+test('AprilTag relative roll affects the visual wrist orientation, with mirror correction',()=>{
+ const a={...track(0,.01),relativeRoll:.6};
+ assert.equal(localHand(a,.01,'environment').roll,.6);
+ assert.equal(localHand(a,.01,'user').roll,-.6);
+ assert.equal(localHand(a,.01,'user',true).roll,.6);
+});

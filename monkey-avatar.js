@@ -98,9 +98,9 @@ export function createMonkeyAvatar(T){
   const thumb=sweep(10,10,fur);thumb.mesh.position.set(s*.067,-.005,-.042);hand.add(thumb.mesh);
   ell(hand,fur,s*.064,-.006,-.053,.036,.038,.058,s*.26);
   const contact=ell(group,new T.MeshBasicMaterial({color:'#d6f4ad',transparent:true,opacity:.75}),0,0,0,.025,.025,.025);contact.visible=false;
-  const rotation=new T.Quaternion(),targetQuat=new T.Quaternion(),matrix=new T.Matrix4(),axisZ=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),up=new T.Vector3(0,1,0);let closed=-1,initial=true;
+  const rotation=new T.Quaternion(),targetQuat=new T.Quaternion(),matrix=new T.Matrix4(),axisZ=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),up=new T.Vector3(0,1,0);let closed=-1,initial=true;const twist=new T.Quaternion(),twistAxis=new T.Vector3(0,0,1);
   const resample=(points)=>{const output=[];for(let j=0;j<10;j++){const t=j/9*3,i=Math.min(2,Math.floor(t)),f=t-i;const a=points[i],b=points[i+1];output.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f});}return output;};
-  function update(solved,grip,dt,active,surfaceNormal=null){
+  function update(solved,grip,dt,active,surfaceNormal=null,roll){
    const {shoulder,elbow,wrist}=solved,{points,radii}=armSamples(shoulder,elbow,wrist);
    arm.set(points,radii);
    hand.position.copy(wrist);
@@ -115,6 +115,7 @@ export function createMonkeyAvatar(T){
    }
    axisY.normalize();axisX.crossVectors(axisY,axisZ).normalize();axisY.crossVectors(axisZ,axisX).normalize();
    matrix.makeBasis(axisX,axisY,axisZ);targetQuat.setFromRotationMatrix(matrix);
+   if(!surfaceNormal&&Number.isFinite(roll))targetQuat.multiply(twist.setFromAxisAngle(twistAxis,Math.max(-1.3,Math.min(1.3,roll))));
    if(initial||surfaceNormal){rotation.copy(targetQuat);initial=false;}else rotation.slerp(targetQuat,1-Math.exp(-Math.max(.001,dt)*25));
    hand.quaternion.copy(rotation);
    const goal=surfaceNormal?.y>.8?.04:grip?.67:.05;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));

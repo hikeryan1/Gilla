@@ -10,7 +10,7 @@ export function localHand(track,baseline,facing='user',horizontalFlip=false){
  if(!track?.visible||track.partial||!Number.isFinite(track.x)||!Number.isFinite(track.y)||!Number.isFinite(track.area)||track.area<=0)return null;
  const depth=relativeDepth(track.area,baseline),depthSign=facing==='environment'?1:-1;
  const reach=clamp(.85+(depth-1)*.78*depthSign,.35,1.45);
- return {x:(handScreenX(track.x,facing,horizontalFlip)-.5)*1.85,y:ROOM.eye+(.5-track.y)*1.38,z:-reach,t:track.t};
+ return {x:(handScreenX(track.x,facing,horizontalFlip)-.5)*1.85,y:ROOM.eye+(.5-track.y)*1.38,z:-reach,t:track.t,...(Number.isFinite(track.relativeRoll)?{roll:track.relativeRoll*(facing==='user'?-1:1)*(horizontalFlip?-1:1)}:{})};
 }
 // Match the actual viewport projection. Camera pitch moves the measured wrist
 // ray, not the shoulder, and never changes the motion classifier.

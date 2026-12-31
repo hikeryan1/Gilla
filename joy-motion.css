@@ -15,3 +15,4 @@
 #live-camera-dock video{display:block;width:100%;height:100%;object-fit:contain}
 #live-dock-label{position:absolute;bottom:0;left:0;right:0;background:#101b19c9;color:#fff;font:600 9px system-ui;text-align:center;padding:2px}
 .play-view #live-camera-dock,.room-panel:fullscreen #live-camera-dock{top:max(140px,calc(env(safe-area-inset-top) + 125px));bottom:auto}
+.tracker-choice{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:12px 0}.tracker-choice label{font-size:12px;color:var(--muted)}.tracker-choice select{font:inherit;color:var(--ink);border:1px solid var(--line);background:#24382e;border-radius:9px;min-height:42px;padding:8px}.tracker-choice a{font-size:13px;font-weight:650}.tracker-choice select:focus-visible{outline:2px solid white;outline-offset:2px}#find-red[hidden]{display:none}
