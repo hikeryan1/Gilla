@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
+<title>Gilla — Phone Test</title>
+<link rel="stylesheet" href="./style.css?v=0.8.7"/>
+</head>
+<body data-mode="phone">
+<main id="game" aria-label="Empty yellow movement test room"></main>
+<div id="hud" class="hud">
+  <div class="identity"><span class="eyebrow">PHONE LAB · V0.8.7</span><strong>Gilla</strong><span id="status" role="status">Initializing environment…</span><span id="walkStatus" class="gesture-count" role="status">0.0 m/s · 0 pushes</span><label id="travelControl" class="travel-control">Push power <output id="travelValue" for="strideScale">1.3×</output><input id="strideScale" aria-label="Push power" type="range" min="0.2" max="4" step="0.1" value="1.3"></label></div>
+  <div class="actions"><button id="pairBtn" hidden>Connect phone</button><button id="cameraBtn">Enable camera</button><button id="calibrateBtn" disabled>Recalibrate</button><button id="deviceLookBtn" aria-pressed="false" title="Turn or tilt your tablet to look">Device look</button><button id="recenterLookBtn" hidden>Recenter view</button><button id="resetBtn">Reset room</button><button id="helpBtn" aria-label="Help and controls">?</button></div>
+</div>
+<div id="crosshair" aria-hidden="true"></div>
+<div id="joyHud" class="joy-hud" hidden aria-label="Index finger steering"><span id="joyLabel">INDEX</span><div class="joy-ring"><i id="joyDot"></i></div></div>
+<div class="tracking" id="tracking" hidden>
+  <div class="tracking-header"><span id="trackingTitle">Rear camera</span><button id="previewSize" aria-pressed="false">Smaller</button></div>
+  <div class="camera-frame" id="cameraFrame"><video id="video" muted autoplay playsinline></video><canvas id="landmarks"></canvas></div>
+  <div class="tracking-footer"><div id="calibrationStatus" role="status" data-state="waiting">Waiting for hands</div><div id="rangeStatus">Camera search starting</div><div id="trackingLabel">Waiting for camera…</div><div id="bodyStatus">Hand tracking waiting</div><label class="lens-choice">Camera <select id="cameraChoice" aria-label="Rear camera"><option value="auto">Auto · widest rear camera</option></select></label><div id="lensStatus" role="status">Lens not verified</div></div>
+</div>
+<div id="handsStatus" class="hand-status"><span id="leftStatus">L · Offline</span><span id="rightStatus">R · Offline</span></div>
+<div id="prompt">Enable the camera or use keyboard controls.</div>
+<div id="touch" class="touch">
+  <div class="direction"><button data-key="KeyW" aria-label="Move forward">↑</button><div><button data-key="KeyA" aria-label="Move left">←</button><button data-key="KeyS" aria-label="Move backwards">↓</button><button data-key="KeyD" aria-label="Move right">→</button></div></div>
+  
+  <button id="touchGrab" class="touch-grab">HOP</button>
+  
+</div>
+<section id="intro" class="overlay">
+ <div class="panel">
+  <div class="eyebrow">SINGLE-PHONE LAB 0.8.7</div>
+  <h1>Gilla.</h1>
+  <p>Play the empty movement lab on one phone. The rear camera tracks visible hands, and missing arm joints are estimated.</p>
+  <p>Test while seated with the phone held securely. Small palm strokes move the avatar; use the on-screen controls when hands are outside the camera view. No real jumping, walking, or surface contact is needed.</p>
+  <p>Swipe to rotate the virtual view in any direction. Device look is optional; small phone tilts adjust the view.</p>
+  <button id="startPair" hidden>Connect iPhone tracker</button>
+  <button id="startCamera" class="primary">Start rear camera</button>
+  <a class="tracker-link" href="./legacy-movement.html">Return to two-device mode</a>
+  <button id="startKeyboard" class="secondary">Continue without camera</button>
+  <a class="tracker-link" href="./controller-test.html">Joy-Con compatibility test</a>
+  <a class="tracker-link" href="./joy-motion.html">Joy-Con motion tracking lab</a>
+  <a class="tracker-link" href="./joy-room.html">Joy-Con movement room</a>
+  <p class="privacy">The browser may not expose the ultra-wide lens; the preview reports the available camera. Camera images are processed locally. Invisible hands are estimated visually only, never used to invent a push. Touch controls stay available.</p>
+  <div id="loadingError" role="alert"></div>
+ </div>
+</section>
+<section id="help" class="overlay" hidden>
+ <div class="panel help">
+  <h2>Movement test</h2>
+  <p>Make small backward or downward strokes with either palm. Each stroke builds speed immediately, even mid-hop. Repeated strokes preserve momentum across landings. Keep your feet still; no real jumping or contact is required. Return your hand gently to start another stroke.</p>
+  <p>Swipe the screen or use optional Device look to turn the virtual view. Tap HOP or the direction buttons to play without hand tracking.</p>
+  <button id="viewBtn" class="secondary">Avatar preview</button>
+  <label class="option"><input id="bodyVisible" type="checkbox" checked> Show body when looking down</label>
+  <label class="option"><input id="gestureMove" type="checkbox" checked> Enable palm pushes</label>
+  <label>Hand turn sensitivity <input id="lookSensitivity" type="range" min="0.25" max="2.20" step="0.05" value="1.05"></label>
+  <label>Arm tracking sensitivity <input id="sensitivity" type="range" min="0.65" max="1.5" step="0.05" value="1"></label>
+  <p><a class="tracker-link" href="./legacy-movement.html">Return to two-device mode</a></p>
+  <button id="closeHelp" class="primary">Return to room</button>
+ </div>
+</section>
+<section id="pairPanel" class="overlay" hidden>
+ <div class="panel">
+  <div class="eyebrow">TWO-DEVICE MODE</div>
+  <h2>Connect your iPhone</h2>
+  <p>On your iPhone, open the tracker page. Keep both devices on the same ordinary Wi-Fi network.</p>
+  <a class="tracker-link" id="trackerLink" href="./tracker.html" target="_blank" rel="noopener">Open tracker page</a><small>On your phone: hikeryan1.github.io/Gilla/tracker.html</small>
+  <p>Enter this private code on the phone:</p>
+  <div id="pairCode" class="pair-code">—</div>
+  <button id="copyPair" class="secondary">Copy pairing link</button>
+  <button id="approvePair" class="primary" hidden>Approve phone</button>
+  <p id="pairStatus" role="status">Starting…</p>
+  <p class="privacy">The connection uses a public signaling service to find the other device. Only motion coordinates are sent between devices; no camera video is shared. Pair only your own devices.</p>
+  <button id="cancelPair" class="secondary">Cancel</button>
+ </div>
+</section>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module" src="./movement-lab.js?v=0.8.7"></script>
+</body>
+</html>

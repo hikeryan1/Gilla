@@ -1,5 +1,6 @@
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
-import {createRoomState,resetRoom,roomStep,ROOM,handWorld,rotateLocal} from './joy-room-core.js';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal} from './joy-room-core.js?v=2';
+import {createStableArm,solveStableArm} from './stable-arm-core.js';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
  const container=$('room-view'),loading=$('room-load');
@@ -50,28 +51,40 @@ export async function createJoyRoom(){
  box(3.05,.76,.03,0,4.1,ROOM.minZ+.22,new THREE.MeshBasicMaterial({map:signTex}));
  // Small pillars away from the travel lane, only decorative.
  for(const x of [-5.6,5.6])for(const z of [-5,4]){box(.35,wallH,.4,x,wallH/2,z,materials.trim);box(.65,.14,.65,x,.07,z,materials.dark);}
- const rigs={};const cylinder=new THREE.CylinderGeometry(.085,.10,1,12),elbowGeo=new THREE.SphereGeometry(.102,12,8),handGeo=new THREE.SphereGeometry(1,16,12),contactGeo=new THREE.SphereGeometry(.055,10,7);
+ const rigs={};
+ const upperGeo=new THREE.CylinderGeometry(.105,.132,1,16),lowerGeo=new THREE.CylinderGeometry(.071,.113,1,16),elbowGeo=new THREE.SphereGeometry(.119,18,12),shoulderGeo=new THREE.SphereGeometry(.144,18,12);
+ const palmGeo=new THREE.SphereGeometry(1,20,14),fingerGeo=new THREE.SphereGeometry(1,12,8),contactGeo=new THREE.SphereGeometry(.049,12,8);
  for(const side of ['left','right']){
-  const tone=side==='left'?'#65a9cf':'#dd927d',sleeve=new THREE.MeshStandardMaterial({color:tone,roughness:.68}),glove=new THREE.MeshStandardMaterial({color:tone,roughness:.66}),grip=new THREE.MeshStandardMaterial({color:'#d5eba0',emissive:'#4a6321',emissiveIntensity:.3,roughness:.7});
-  const upper=new THREE.Mesh(cylinder,sleeve),lower=new THREE.Mesh(cylinder,sleeve),joint=new THREE.Mesh(elbowGeo,sleeve),hand=new THREE.Mesh(handGeo,glove),contact=new THREE.Mesh(contactGeo,grip);
-  hand.scale.set(.125,.095,.17);scene.add(upper,lower,joint,hand,contact);rigs[side]={upper,lower,joint,hand,contact,glove,grip};
+  const tone=side==='left'?'#79bad7':'#dfa08a',sleeve=new THREE.MeshStandardMaterial({color:tone,roughness:.72}),glove=new THREE.MeshStandardMaterial({color:side==='left'?'#375b71':'#785347',roughness:.78}),cuffMat=new THREE.MeshStandardMaterial({color:'#c8c8a9',roughness:.68}),grip=new THREE.MeshStandardMaterial({color:'#d5eba0',emissive:'#4a6321',emissiveIntensity:.24,roughness:.7});
+  const upper=new THREE.Mesh(upperGeo,sleeve),lower=new THREE.Mesh(lowerGeo,sleeve),joint=new THREE.Mesh(elbowGeo,sleeve),shoulder=new THREE.Mesh(shoulderGeo,sleeve),cuff=new THREE.Mesh(new THREE.CylinderGeometry(.082,.09,.065,16),cuffMat),hand=new THREE.Group(),palm=new THREE.Mesh(palmGeo,glove),fingers=[],contact=new THREE.Mesh(contactGeo,grip);
+  palm.scale.set(.106,.068,.115);palm.position.z=-.055;hand.add(palm);
+  for(let i=0;i<4;i++){const pivot=new THREE.Group(),finger=new THREE.Mesh(fingerGeo,glove);pivot.position.set((i-1.5)*.046,0,-.125);finger.scale.set(.021,.026,.055-(Math.abs(i-1.5)*.005));finger.position.z=-.042;pivot.add(finger);hand.add(pivot);fingers.push(pivot);}
+  const thumb=new THREE.Mesh(fingerGeo,glove);thumb.scale.set(.029,.036,.065);thumb.position.set(side==='left'?.095:-.095,-.006,-.035);thumb.rotation.y=(side==='left'?-1:1)*.6;hand.add(thumb);
+  scene.add(upper,lower,joint,shoulder,cuff,hand,contact);rigs[side]={upper,lower,joint,shoulder,cuff,hand,palm,fingers,thumb,contact,glove,grip,ik:createStableArm({upper:.73,lower:.72})};
  }
- const up=V(0,1,0);
+ const up=V(0,1,0),forward=V(0,0,-1);
  function connect(mesh,a,b){const vec=b.clone().sub(a);mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.scale.set(1,Math.max(.001,vec.length()),1);mesh.quaternion.setFromUnitVectors(up,vec.normalize());}
- function showArm(side,pose,grip,contact){
-  const r=rigs[side];for(const m of [r.upper,r.lower,r.joint,r.hand])m.visible=!!pose;r.contact.visible=!!pose&&!!contact;if(!pose)return;
-  const sign=side==='left'?-1:1,shoulderLocal={x:sign*.28,y:1.18,z:.06};
-  const a=handWorld(state.pos,shoulderLocal,view.yaw),end=handWorld(state.pos,pose,view.yaw);
-  if(contact==='floor')end.y=.12;
-  if(contact==='wall')end.z=ROOM.minZ+.19;
-  end.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,end.x));end.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,end.z));
-  const shoulder=V(a.x,a.y,a.z),wrist=V(end.x,end.y,end.z),diff=wrist.clone().sub(shoulder);
-  const el=shoulder.clone().lerp(wrist,.53),out=rotateLocal({x:sign*.16,y:-.12,z:.025},view.yaw);
-  // Bend less as the arm approaches full reach, avoiding unnatural sharp bends.
-  const bend=Math.max(.06,1-Math.min(1,diff.length()/1.72));el.addScaledVector(V(out.x,out.y,out.z),bend);
-  connect(r.upper,shoulder,el);connect(r.lower,el,wrist);r.joint.position.copy(el);
-  r.hand.position.copy(wrist);r.hand.rotation.set(contact==='floor'?0:.18,view.yaw,0);
-  r.hand.material=grip?r.grip:r.glove;r.contact.position.copy(wrist);r.contact.position.y+=.16;
+ function showArm(side,pose,grip,contact,dt){
+  const r=rigs[side],sign=side==='left'?-1:1;
+  r.contact.visible=!!contact;
+  const shoulderLocal={x:sign*.29,y:1.20,z:.03};
+  const desired=handWorld(state.pos,pose,view.yaw);
+  if(contact==='floor')desired.y=.13;
+  if(contact==='wall')desired.z=ROOM.minZ+.19;
+  desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));
+  // Solve the actual two-bone geometry in body space, with a continuous elbow bend.
+  const end=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
+  const solved=solveStableArm(r.ik,shoulderLocal,end,{x:sign*.6,y:-.8,z:.15},dt||1/60,sign);
+  const world=p=>{const w=handWorld(state.pos,p,view.yaw);return V(w.x,w.y,w.z);};
+  const shoulder=world(solved.shoulder),elbow=world(solved.elbow),wrist=world(solved.wrist);
+  connect(r.upper,shoulder,elbow);connect(r.lower,elbow,wrist);r.joint.position.copy(elbow);r.shoulder.position.copy(shoulder);
+  const direction=wrist.clone().sub(elbow).normalize();r.cuff.position.copy(wrist).addScaledVector(direction,-.035);r.cuff.quaternion.setFromUnitVectors(up,direction);
+  r.hand.position.copy(wrist);
+  if(contact==='floor')r.hand.rotation.set(0,view.yaw,0);
+  else if(contact==='wall')r.hand.rotation.set(-.2,0,0);
+  else r.hand.quaternion.setFromUnitVectors(forward,direction);
+  for(const finger of r.fingers)finger.rotation.x=grip?1.0:.10;
+  r.palm.material=grip?r.grip:r.glove;r.contact.position.copy(wrist);r.contact.position.y+=.15;
  }
  const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,wasHidden=false,orientationMessage='Orientation off';
  const label=$('orient-status');
@@ -85,7 +98,7 @@ export async function createJoyRoom(){
   if(document.hidden)return;
   const oy=look.targetYaw,op=look.targetPitch,ready=deviceLookActive(look),now=performance.now();
   if(!updateDeviceLook(look,e,now,screenAngle(),view))return;
-  if(ready&&Math.hypot(look.targetYaw-oy,look.targetPitch-op)>.0145)turnUntil=now+200;
+  if(ready&&Math.hypot(look.targetYaw-oy,look.targetPitch-op)>.039)turnUntil=now+140;
   if(!ready){clearTimeout(timeout);orientationMessage='Orientation active';turnUntil=now+300;refreshLook();}
  }
  function stopLook(message='Orientation off'){
@@ -106,6 +119,11 @@ export async function createJoyRoom(){
  };
  $('recenter').onclick=()=>{recenterDeviceLook(look,view);turnUntil=performance.now()+250;orientationMessage='Orientation recentered';refreshLook();};
  $('room-reset').onclick=()=>{resetRoom(state);turnUntil=performance.now()+200;};
+ if($('climb-start'))$('climb-start').onclick=()=>{startAtClimbingWall(state);turnUntil=performance.now()+200;};
+ if($('expand-view'))$('expand-view').onclick=()=>{
+  const on=document.body.classList.toggle('play-view');$('expand-view').textContent=on?'Exit expanded view':'Expand view';
+  if(on){$('room-setup').open=false;container.scrollIntoView({block:'start'});}resize();
+ };
  $('gain').oninput=()=>{$('gain-value').textContent=Number($('gain').value).toFixed(2)+'×';};
  const rebase=()=>{if(look.enabled)invalidateDeviceLook(look,view);turnUntil=performance.now()+350;};
  window.addEventListener('orientationchange',rebase);window.screen?.orientation?.addEventListener?.('change',rebase);
@@ -115,14 +133,14 @@ export async function createJoyRoom(){
  const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c||'free');e.classList.toggle('active',!!c);};
  function update(input){
   const t=input.at,dt=lastTick?Math.min(.055,Math.max(0,(t-lastTick)/1000)):0;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
-  const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.008;
+  const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.03;
   const result=roomStep(state,{...input,yaw:view.yaw,dt,allow:!turning&&!pending&&!wasHidden&&input.cameraOn,sensitivity:Number($('gain').value)});
   camera.position.set(state.pos.x,state.pos.y+ROOM.eye,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
-  for(const k of ['left','right'])showArm(k,state.hands[k],input.trigger?.[k],result.contacts[k]);
+  for(const k of ['left','right'])showArm(k,state.visualHands[k],!!state.hands[k]&&input.trigger?.[k],result.contacts[k],dt);
   renderer.render(scene,camera);
   if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m';
    contactLabel('left',result.contacts.left);contactLabel('right',result.contacts.right);
-   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.contacts.left||result.contacts.right?'Surface contact':!input.cameraOn?'Start camera below':!input.trigger.available?.left||!input.trigger.available?.right?'Map triggers below':!state.hands.left&&!state.hands.right?'Calibrate controllers below':'Hold a trigger near a surface';
+   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.contacts.left||result.contacts.right?'Surface contact':!input.cameraOn?'Start camera below':!input.trigger.available?.left||!input.trigger.available?.right?'Map triggers below':!state.hands.left&&!state.hands.right?'Calibrate controllers below':'Hold a trigger and make a short push';
   }
  }
  return {update};

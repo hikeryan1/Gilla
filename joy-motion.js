@@ -1,10 +1,12 @@
 import {sampleMarker,compatible,makeTracker,updateTrack,relativeDepth,mappedTriggers,clamp,cameraConstraints,oppositeFacing,projectedX} from './joy-motion-core.js';
+import {createColorScanner,createAutoCalibration,autoCalibrationStep,createIdentityState,clearIdentity,identifyController,automaticTriggerAssignments} from './joy-identity-core.js';
 import {readGamepads,inputChanges,identify,checkPair} from './controller-test-core.js';
 const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pctx=preview.getContext('2d',{willReadFrequently:true}),hands=$('hands'),hctx=hands.getContext('2d');
 const W=320,H=240,SIDES=['left','right'],COLORS={left:'#71bbf3',right:'#ff9b86'};
-const detect=makeTracker(W,H);
+const scan=createColorScanner(W,H),identity=createIdentityState();
+let auto=null,autoProgress={left:0,right:0},lastSetupMessage=0;
 let room=null;
-if($('room-view'))import('./joy-room.js?v=1').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';});
+if($('room-view'))import('./joy-room.js?v=2').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';});
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastVideoTime=-1,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
 const say=t=>$('instruction').textContent=t;
 const cameraLabel=f=>f==='environment'?'Rear camera':'Front camera';
@@ -14,14 +16,21 @@ function refreshCameraButton(){
  $('switch-camera').setAttribute('aria-label', facing==='environment'?'Switch to front camera':'Switch to rear camera');
 }
 function resetMarkerCalibration(){
+ auto=null;autoProgress={left:0,right:0};for(const side of SIDES)clearIdentity(identity,side);
  settings={left:null,right:null};tracks={left:null,right:null};lastSeen={left:null,right:null};neutral={left:0,right:0};stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}};selected=null;refreshCalibration();
 }
+function beginAutoCalibration(){
+ resetMarkerCalibration();auto=createAutoCalibration();autoProgress={left:0,right:0};
+ say('Auto calibration: hold the two controllers in the marked zones and gently shift each one. No taps needed.');
+}
 function refreshCalibration(){
+ if($('auto-calibrate'))$('auto-calibrate').disabled=!stream;
+
  for(const side of SIDES){$('cal-'+side).disabled=!stream;$('cal-'+side).classList.toggle('selected',selected===side);}
  $('neutral').disabled=!stream||!SIDES.every(k=>tracks[k]?.visible);
 }
 function stopCamera(){
- requestId++;starting=false;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;frame=null;selected=null;tracks={left:null,right:null};lastSeen={left:null,right:null};lastFrameAt=0;lastVideoTime=-1;fps=0;
+ requestId++;starting=false;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;frame=null;selected=null;auto=null;tracks={left:null,right:null};lastSeen={left:null,right:null};lastFrameAt=0;lastVideoTime=-1;fps=0;
  $('start').disabled=false;$('stop').disabled=true;$('cover').hidden=false;$('camera-status').textContent=cameraLabel(facing)+' selected · off';refreshCameraButton();pctx.clearRect(0,0,W,H);say('Start the camera to calibrate.');refreshCalibration();
 }
 async function startCamera(){
@@ -33,12 +42,13 @@ async function startCamera(){
   if(id!==requestId){s.getTracks().forEach(t=>t.stop());return;}
   stream=s;activeFacing=s.getVideoTracks()[0]?.getSettings?.().facingMode||facing;video.srcObject=s;await video.play();if(id!==requestId)return;
   s.getVideoTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s){stopCamera();say('Camera disconnected. Start it again.');}}));
-  $('cover').hidden=true;$('camera-status').textContent=cameraLabel(activeFacing)+' on';say('Tap Calibrate left, then tap a bright patch on the left Joy-Con in the preview.');lastVideoTime=-1;fpsAt=performance.now();frameCount=0;refreshCalibration();
+  $('cover').hidden=true;$('camera-status').textContent=cameraLabel(activeFacing)+' on';beginAutoCalibration();lastVideoTime=-1;fpsAt=performance.now();frameCount=0;refreshCalibration();
  }catch(e){if(id===requestId){stopCamera();say(facing==='environment'&&(e?.name==='OverconstrainedError'||e?.name==='NotFoundError')?'Rear camera not available. Switch back to the front camera and try again.':(e?.message||'Camera permission was not granted.'));$('camera-status').textContent=cameraLabel(facing)+' unavailable';}}
  finally{if(id===requestId){starting=false;refreshCameraButton();}}
 }
 $('start').onclick=startCamera;$('stop').onclick=stopCamera;
-$('reset').onclick=()=>{resetMarkerCalibration();say('Calibration reset. Choose the left or right calibration button.');};
+$('reset').onclick=()=>{if(stream)beginAutoCalibration();else{resetMarkerCalibration();say('Start camera for automatic calibration.');}};
+if($('auto-calibrate'))$('auto-calibrate').onclick=()=>{if(stream)beginAutoCalibration();};
 $('switch-camera').onclick=()=>{
  if(starting)return;
  const restart=!!stream;stopCamera();facing=oppositeFacing(facing);activeFacing=facing;resetMarkerCalibration();refreshCameraButton();
@@ -46,17 +56,22 @@ $('switch-camera').onclick=()=>{
  say(cameraLabel(facing)+' selected. Recalibrate both colors after switching.');
  if(restart)startCamera();
 };
-SIDES.forEach(side=>{$('cal-'+side).onclick=()=>{selected=side;refreshCalibration();say('Tap a solid, bright color on your '+side+' controller in the camera preview.');};$('map-'+side).onclick=()=>{mapSide=side;mapUntil=performance.now()+10000;$('mapping-message').textContent='Release the triggers, then press '+(side==='left'?'ZL':'ZR')+' within 10 seconds.';};});
+SIDES.forEach(side=>{$('cal-'+side).onclick=()=>{auto=null;selected=side;refreshCalibration();say('Tap a solid, bright color on your '+side+' controller in the camera preview.');};$('map-'+side).onclick=()=>{mapSide=side;mapUntil=performance.now()+10000;$('mapping-message').textContent='Release the triggers, then press '+(side==='left'?'ZL':'ZR')+' within 10 seconds.';};});
 preview.addEventListener('pointerdown',e=>{
  if(!selected||!frame)return;const rect=preview.getBoundingClientRect(),side=selected,x=(e.clientX-rect.left)/rect.width*W,y=(e.clientY-rect.top)/rect.height*H,m=sampleMarker(frame.data,W,H,x,y),other=side==='left'?'right':'left';
  if(!m){say('Choose a solid, bright color patch. A gray, dark, or tiny patch cannot be tracked reliably.');return;}
  if(!compatible(m,settings[other])){say('These two colors are too similar. Use distinct bright colors, then try again.');return;}
- settings[side]=m;tracks[side]=null;lastSeen[side]=null;neutral[side]=0;stats[side]={seen:0,frames:0,max:0};selected=null;refreshCalibration();say(settings[other]?'Both colors calibrated. Move one hand at a time and watch the virtual hands.':'Now calibrate the other controller.');
+ settings[side]=m;clearIdentity(identity,side);tracks[side]=null;lastSeen[side]=null;neutral[side]=0;stats[side]={seen:0,frames:0,max:0};selected=null;refreshCalibration();say(settings[other]?'Both colors calibrated. Move one hand at a time and watch the virtual hands.':'Now calibrate the other controller.');
 });
 $('neutral').onclick=()=>{if(SIDES.every(k=>tracks[k]?.visible)){for(const k of SIDES)neutral[k]=tracks[k].area;say('Neutral apparent size saved. Depth is an estimate based on marker size.');}};
 function readPads(t){
  try{
   const next=readGamepads(navigator.getGamepads?.()||[]),changes=inputChanges(devices,next);devices=next;
+  if(!mapSide){
+   const mapped=automaticTriggerAssignments(devices,assignments);
+   if(mapped!==assignments&&(mapped.left!==assignments.left||mapped.right!==assignments.right)){$('mapping-message').textContent='Both Joy-Con triggers mapped automatically.';}
+   assignments=mapped;
+  }
   if(mapSide&&t>mapUntil){mapSide=null;$('mapping-message').textContent='No trigger detected. Tap Map again and press the intended trigger.';}
   if(mapSide&&changes.presses.length){
    const evt=changes.presses[0],other=mapSide==='left'?'right':'left';
@@ -64,6 +79,10 @@ function readPads(t){
    else{assignments=identify(assignments,mapSide,evt);mapSide=null;$('mapping-message').textContent=checkPair(assignments,devices).text;}
   }
   trigger=mappedTriggers(devices,assignments);
+  if(!mapSide&&devices.length&&settings.left&&settings.right&&(!trigger.available.left||!trigger.available.right)&&t-lastSetupMessage>3500){
+   const side=!trigger.available.left?'left':'right';mapSide=side;mapUntil=t+10000;lastSetupMessage=t;
+   $('mapping-message').textContent='Press '+(side==='left'?'ZL':'ZR')+' to finish mapping this controller.';
+  }
  }catch(e){devices=[];trigger=mappedTriggers([],assignments);}
 }
 function drawPreview(t){
@@ -72,8 +91,21 @@ function drawPreview(t){
  // Fit the complete camera image into the tracking frame, without cropping.
  const vw=video.videoWidth||W,vh=video.videoHeight||H,scale=Math.min(W/vw,H/vh),dw=vw*scale,dh=vh*scale;
  pctx.fillStyle='#080e0b';pctx.fillRect(0,0,W,H);pctx.drawImage(video,(W-dw)/2,(H-dh)/2,dw,dh);frame=pctx.getImageData(0,0,W,H);
- const prior={};for(const k of SIDES)if(lastSeen[k]&&t-lastSeen[k].t<500)prior[k]=lastSeen[k];
- const detections=detect(frame.data,settings,prior);
+ const candidates=scan(frame.data);
+ if(auto){
+  const progress=autoCalibrationStep(auto,candidates,activeFacing);autoProgress=progress.progress;
+  if(progress.complete){
+   for(const side of SIDES){settings[side]=auto.done[side];neutral[side]=settings[side].area;clearIdentity(identity,side);}
+   auto=null;selected=null;say('Both controllers calibrated automatically. Neutral depth saved. Press ZL and ZR to verify triggers.');
+  }else{
+   for(const side of SIDES){const x=projectedX(side==='left'?.08:.53,activeFacing),x2=projectedX(side==='left'?.47:.92,activeFacing),left=Math.min(x,x2)*W,right=Math.max(x,x2)*W;
+    pctx.strokeStyle=COLORS[side];pctx.lineWidth=2;pctx.strokeRect(left,.14*H,right-left,.73*H);
+    pctx.fillStyle=COLORS[side];pctx.font='bold 12px system-ui';pctx.fillText((side==='left'?'L':'R')+' '+Math.round(autoProgress[side]*100)+'%',left+4,.14*H+15);
+   }
+   if(t-lastSetupMessage>1200){lastSetupMessage=t;say(progress.similar?'Use distinct bright colors on the controllers.':'Auto calibration: gently move both controllers inside their marked zones. Left '+Math.round(autoProgress.left*100)+'% · Right '+Math.round(autoProgress.right*100)+'%.');}
+  }
+ }
+ const detections={};for(const side of SIDES)detections[side]=identifyController(identity,side,settings[side],candidates,t);
  for(const side of SIDES){
   tracks[side]=updateTrack(tracks[side],detections[side],t);
   const track=tracks[side];if(settings[side])stats[side].frames++;
@@ -91,9 +123,9 @@ function renderHands(t){
  const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#24382f');g.addColorStop(1,'#102019');c.fillStyle=g;c.fillRect(0,0,w,h);
  c.strokeStyle='#344b3e';c.lineWidth=1;for(let i=1;i<8;i++){c.beginPath();c.moveTo(i*w/8,0);c.lineTo(i*w/8,h);c.stroke();}for(let i=1;i<6;i++){c.beginPath();c.moveTo(0,i*h/6);c.lineTo(w,i*h/6);c.stroke();}
  c.font='13px system-ui';c.fillStyle='#a9bbae';c.fillText('Camera-relative hand projection',16,24);
- const visible=SIDES.filter(k=>tracks[k]?.visible&&t-lastFrameAt<250);
- for(const side of visible.sort((a,b)=>relativeDepth(tracks[b].area,neutral[b])-relativeDepth(tracks[a].area,neutral[a]))){
-  const tr=tracks[side],depth=relativeDepth(tr.area,neutral[side]),scale=clamp(1/depth,.65,1.55);
+ const visible=SIDES.filter(k=>(tracks[k]?.visible&&t-lastFrameAt<250)||lastSeen[k]&&t-lastSeen[k].t<900);
+ for(const side of visible.sort((a,b)=>relativeDepth((tracks[b]?.visible?tracks[b]:lastSeen[b]).area,neutral[b])-relativeDepth((tracks[a]?.visible?tracks[a]:lastSeen[a]).area,neutral[a]))){
+  const tr=tracks[side]?.visible?tracks[side]:lastSeen[side];c.globalAlpha=tracks[side]?.visible?1:.50;const depth=relativeDepth(tr.area,neutral[side]),scale=clamp(1/depth,.65,1.55);
   // Mirror the front-facing projection; keep rear camera coordinates unmirrored.
   const wrist=[projectedX(tr.x,activeFacing)*w,clamp(tr.y*h,30,h-28)],shoulder=[side==='left'?w*.22:w*.78,h+14],dx=wrist[0]-shoulder[0],dy=wrist[1]-shoulder[1],len=Math.max(1,Math.hypot(dx,dy));
   const bend=Math.min(50,len*.2)*(side==='left'?-1:1),elbow=[shoulder[0]+dx*.52+(-dy/len)*bend,shoulder[1]+dy*.52+(dx/len)*bend];
@@ -102,14 +134,14 @@ function renderHands(t){
   c.beginPath();if(c.roundRect)c.roundRect(-15*scale,-25*scale,30*scale,42*scale,9*scale);else c.rect(-15*scale,-25*scale,30*scale,42*scale);c.fill();c.stroke();c.restore();
   c.fillStyle='#f1f5e9';c.font='bold 14px system-ui';c.fillText(side==='left'?'L':'R',wrist[0]+18,wrist[1]-16);
  }
- if(!visible.length){c.fillStyle='#c6d3c5';c.font='16px system-ui';c.textAlign='center';c.fillText('Calibrate both controllers to see the hands',w/2,h/2);c.textAlign='start';}
+ c.globalAlpha=1;if(!visible.length){c.fillStyle='#c6d3c5';c.font='16px system-ui';c.textAlign='center';c.fillText('Calibrate both controllers to see the hands',w/2,h/2);c.textAlign='start';}
 }
 function updateUI(t){
  if(t-prevUI<100)return;prevUI=t;
  if(stream&&t-lastFrameAt>250&&lastFrameAt){for(const k of SIDES)tracks[k]=updateTrack(tracks[k],null,t);fps=0;}
  $('fps').textContent=stream?fps.toFixed(0)+' FPS':'— FPS';$('pads-status').textContent=devices.length+' controller device'+(devices.length===1?'':'s');
  for(const k of SIDES){const tr=tracks[k],active=tr?.visible&&t-lastFrameAt<250;
-  $(k+'-status').textContent=!settings[k]?'Not calibrated':active?'Tracking '+Math.round(tr.confidence*100)+'%':'Marker lost';
+  $(k+'-status').textContent=!settings[k]?'Not calibrated':active?'Tracking '+Math.round(tr.confidence*100)+'%':lastSeen[k]&&t-lastSeen[k].t<900?'Holding pose · no movement':'Marker lost';
   $(k+'-metrics').textContent=active?'X '+projectedX(tr.x,activeFacing).toFixed(2)+' · Y '+tr.y.toFixed(2)+' · speed '+tr.speed.toFixed(2)+' /s · depth '+relativeDepth(tr.area,neutral[k]).toFixed(2):'Position — · Speed —';
   const label=k==='left'?'ZL':'ZR',el=$(k+'-trigger');el.textContent=!assignments[k]?label+' not mapped':!trigger.available[k]?label+' disconnected':trigger[k]?label+' pressed':label+' released';el.classList.toggle('pressed',trigger[k]&&active);
  }
