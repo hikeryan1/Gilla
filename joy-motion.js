@@ -3,6 +3,8 @@ import {readGamepads,inputChanges,identify,checkPair} from './controller-test-co
 const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pctx=preview.getContext('2d',{willReadFrequently:true}),hands=$('hands'),hctx=hands.getContext('2d');
 const W=320,H=240,SIDES=['left','right'],COLORS={left:'#71bbf3',right:'#ff9b86'};
 const detect=makeTracker(W,H);
+let room=null;
+if($('room-view'))import('./joy-room.js?v=1').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';});
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastVideoTime=-1,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
 const say=t=>$('instruction').textContent=t;
 const cameraLabel=f=>f==='environment'?'Rear camera':'Front camera';
@@ -113,7 +115,13 @@ function updateUI(t){
  }
  refreshCalibration();
 }
-function loop(t){readPads(t);if(stream)drawPreview(t);renderHands(t);updateUI(t);animationId=requestAnimationFrame(loop);}
+function loop(t){
+ readPads(t);if(stream)drawPreview(t);
+ // The exact same calibrated tracking pipeline drives both the lab and optional room.
+ if(!$("room-setup")||$("room-setup").open)renderHands(t);updateUI(t);
+ if(room)room.update({tracks,neutral,trigger,facing:activeFacing,at:t,cameraOn:!!stream});
+ animationId=requestAnimationFrame(loop);
+}
 $('copy').onclick=async()=>{
  const lines=['Gilla Joy-Con motion report','Camera: '+cameraLabel(activeFacing)+' · '+(stream?'on':'off')+' · '+fps.toFixed(0)+' FPS','Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
  for(const k of SIDES){const s=stats[k],a=assignments[k],tr=tracks[k];lines.push(k+': '+(settings[k]?'calibrated':'not calibrated')+' | visible frames '+s.seen+'/'+s.frames+' | max speed '+s.max.toFixed(2)+' | currently '+(tr?.visible?'visible':'not visible')+' | trigger '+(a?a.id+' button '+a.button:'not mapped'));}
