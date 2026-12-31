@@ -4,6 +4,9 @@ import {createAprilScanner,tagDetections} from './joy-apriltag-core.js?v=2';
 import {createScanMailbox,resetScanMailbox,beginScan,acceptScan,scanTimedOut} from './joy-scan-core.js';
 import {createVideoFrameGate,decodedFrameCounter,acceptVideoFrame,videoFrameHealth} from './joy-video-core.js?v=2';
 import {createHandAlignment,updateHandAlignment,handScreenX} from './joy-arm-visual-core.js?v=3';
+import {createJoyPoseTracker} from './joy-pose-tracker.js?v=1';
+import {observedArms,freshArm} from './joy-arm-pose-core.js?v=1';
+import {objectButtons} from './joy-sandbox-core.js?v=3';
 import {readGamepads,inputChanges,identify,checkPair} from './controller-test-core.js';
 const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pctx=preview.getContext('2d',{willReadFrequently:true}),hands=$('hands'),hctx=hands.getContext('2d');
 let mode=$('tracking-mode')?.value==='tag'?'tag':'color',W=mode==='tag'?640:320,H=mode==='tag'?480:240;const capture=document.createElement('canvas');capture.width=preview.width=W;capture.height=preview.height=H;const captureCtx=capture.getContext('2d',{willReadFrequently:true}),dock=$('live-camera-dock');
@@ -13,7 +16,11 @@ let scan=makeScanner();const identity=createIdentityState(),mail=createScanMailb
 let scanWorker=null,captureTimer=null,workerUnavailable=false,workerDrops=0,workerReplies=0,workerTimeouts=0,lastNativeFrame=-Infinity,scanLatency=0,scanSkips=0,videoGate=createVideoFrameGate(),cameraStartedAt=0,lastPlayAttempt=0,playPending=false,cameraHealth='off',cameraError='',rebindAttempts=0,lastRebindAt=0,frameCallback=null,presented=0,observedPresented=0,observedDecoded=null,frameSerial=0,videoFpsAt=0,videoFpsCount=0,videoFPS=0;
 let auto=null,quick=createQuickAcquire(),alignment=createHandAlignment(),lastSetupMessage=0,lastTrackingMessage=0,lastCandidates=[],colorCounts={left:0,right:0};
 let room=null,previewAt=0;
-if($('room-view'))import('./joy-room.js?v=17').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
+const poseTracker=createJoyPoseTracker(video),poseToggle=$('arm-ai');
+let armObservations={left:null,right:null},mapGrabSide=null,mapGrabUntil=0,grabAssignments={};
+try{grabAssignments=JSON.parse(localStorage.getItem('gilla-joy-grabs-v1')||'{}')||{};}catch{}
+if(poseToggle)poseToggle.onchange=()=>{if(stream&&poseToggle.checked)poseTracker.start();else poseTracker.stop();};
+if($('room-view'))import('./joy-room.js?v=18').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
 let imageRect={x:0,y:0,w:1,h:1},motionQueue=[];
 const correctTracks=(source,rect)=>Object.fromEntries(SIDES.map(k=>{const a=source[k];return [k,a?{...a,x:clamp((a.x-rect.x)/rect.w,0,1),y:clamp((a.y-rect.y)/rect.h,0,1),...(Number.isFinite(a.motionX)?{motionX:clamp((a.motionX-rect.x)/rect.w,0,1),motionY:clamp((a.motionY-rect.y)/rect.h,0,1)}:{})}:null];}));
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
@@ -114,7 +121,7 @@ function refreshCalibration(){
  $('neutral').disabled=!stream||!SIDES.every(k=>tracks[k]?.visible);
 }
 function stopCamera(){
- stopFramePump();resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;
+ poseTracker.stop();armObservations={left:null,right:null};stopFramePump();resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;
  requestId++;starting=false;playPending=false;stream?.getTracks().forEach(t=>t.stop());stream=null;video.pause?.();video.srcObject=null;if(dock)dock.hidden=true;videoGate=createVideoFrameGate();cameraHealth='off';cameraError='';frame=null;selected=null;auto=null;motionQueue=[];tracks={left:null,right:null};lastSeen={left:null,right:null};lastFrameAt=0;fps=0;
  $('start').disabled=false;$('stop').disabled=true;$('cover').hidden=false;$('camera-status').textContent=cameraLabel(facing)+' selected · off';refreshCameraButton();pctx.clearRect(0,0,W,H);say(mode==='tag'?'Start the camera and show the printed AprilTags.':'Start the camera to track controllers automatically.');refreshCalibration();
 }
@@ -131,7 +138,7 @@ async function startCamera(){
   if(dock)dock.hidden=false;video.muted=true;video.playsInline=true;video.autoplay=true;video.srcObject=s;
   cameraStartedAt=performance.now();videoFpsAt=cameraStartedAt;videoFpsCount=0;videoFPS=0;lastPlayAttempt=0;playPending=false;videoGate=createVideoFrameGate();cameraHealth='starting';cameraError='';rebindAttempts=0;lastRebindAt=cameraStartedAt;presented=observedPresented=frameSerial=0;observedDecoded=null;workerUnavailable=false;scanLatency=scanSkips=workerTimeouts=0;
   s.getVideoTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s){stopCamera();say('Camera disconnected. Start it again.');}}));
-  $('cover').hidden=true;$('camera-status').textContent=cameraLabel(activeFacing)+' · starting video';beginAutoCalibration();fpsAt=performance.now();frameCount=0;refreshCalibration();ensureVideoPlaying(performance.now(),true);startFramePump();
+  $('cover').hidden=true;$('camera-status').textContent=cameraLabel(activeFacing)+' · starting video';beginAutoCalibration();fpsAt=performance.now();frameCount=0;refreshCalibration();ensureVideoPlaying(performance.now(),true);startFramePump();if(poseToggle?.checked)poseTracker.start();
  }catch(e){if(id===requestId){stopCamera();say(facing==='environment'&&(e?.name==='OverconstrainedError'||e?.name==='NotFoundError')?'Rear camera not available. Switch back to the front camera and try again.':(e?.message||'Camera permission was not granted.'));$('camera-status').textContent=cameraLabel(facing)+' unavailable';}}
  finally{if(id===requestId){starting=false;refreshCameraButton();refreshCalibration();}}
 }
@@ -160,7 +167,13 @@ $('switch-camera').onclick=()=>{
  say(cameraLabel(facing)+' selected. Tracking restarts automatically.');
  if(restart)startCamera();
 };
-SIDES.forEach(side=>{$('cal-'+side).onclick=()=>{selected=side;refreshCalibration();say('Tap a solid, bright color on your '+side+' controller in the camera preview.');};$('map-'+side).onclick=()=>{mapSide=side;mapUntil=performance.now()+10000;$('mapping-message').textContent='Release the triggers, then press '+(side==='left'?'ZL':'ZR')+' within 10 seconds.';};});
+SIDES.forEach(side=>{$('cal-'+side).onclick=()=>{selected=side;refreshCalibration();say('Tap a solid, bright color on your '+side+' controller in the camera preview.');};$('map-'+side).onclick=()=>{mapGrabSide=null;mapSide=side;mapUntil=performance.now()+10000;$('mapping-message').textContent='Release the triggers, then press '+(side==='left'?'ZL':'ZR')+' within 10 seconds.';};});
+for(const side of SIDES){
+ const button=$('map-grab-'+side);if(button)button.onclick=()=>{
+  mapSide=null;mapGrabSide=side;mapGrabUntil=performance.now()+10000;
+  $('grab-mapping-message').textContent='Release all buttons, then press '+(side==='left'?'the left down arrow':'X on the right Joy-Con')+'.';
+ };
+}
 preview.addEventListener('pointerdown',e=>{
  if(mode==='tag'||!selected||!frame)return;const rect=preview.getBoundingClientRect(),side=selected,x=(e.clientX-rect.left)/rect.width*W,y=(e.clientY-rect.top)/rect.height*H,m=tappedController(lastCandidates,x/W,y/H)??sampleMarker(frame.data,W,H,x,y),other=side==='left'?'right':'left';
  if(!m){say('Choose a solid, bright color patch. A gray, dark, or tiny patch cannot be tracked reliably.');return;}
@@ -182,6 +195,13 @@ function readPads(t){
    const evt=changes.presses[0],other=mapSide==='left'?'right':'left';
    if(assignments[other]?.key===evt.key&&assignments[other]?.button===evt.button){$('mapping-message').textContent='That input is already mapped to the other hand. Try the intended trigger.';}
    else{assignments=identify(assignments,mapSide,evt);saveMapping(mapSide,assignments[mapSide]);mapSide=null;$('mapping-message').textContent=checkPair(assignments,devices).text;}
+  }
+  if(mapGrabSide&&t>mapGrabUntil){mapGrabSide=null;$('grab-mapping-message').textContent='No button detected. Tap Map again.';}
+  if(mapGrabSide&&changes.presses.length){
+   const evt=changes.presses[0],other=mapGrabSide==='left'?'right':'left';
+   const duplicate=[assignments.left,assignments.right,grabAssignments[other]].some(a=>a&&a.id===evt.id&&a.button===evt.button);
+   if(duplicate)$('grab-mapping-message').textContent='That button is already used. Press the intended pickup button.';
+   else{grabAssignments=identify(grabAssignments,mapGrabSide,evt);try{localStorage.setItem('gilla-joy-grabs-v1',JSON.stringify(grabAssignments));}catch{}mapGrabSide=null;$('grab-mapping-message').textContent='Pickup button saved.';}
   }
   trigger=mappedTriggers(devices,assignments);
   if(!mapSide&&devices.length&&(!trigger.available.left||!trigger.available.right)&&t-lastSetupMessage>3500){
@@ -270,6 +290,15 @@ function applyCandidates(candidates,t,rect,buttons=trigger){
  }
  // Preserve each accepted camera observation until the next game frame.
  // One tiny, bounded queue; no images or video are retained.
+ if(previewVisible()&&poseTracker.sample&&Math.abs(t-poseTracker.sample.timestamp)<310){
+  const pose=poseTracker.sample.landmarks;
+  for(const ids of [[11,13,15],[12,14,16]]){
+   const joints=ids.map(i=>pose[i]);if(!joints.every(p=>p&&Math.min(p.visibility??1,p.presence??1)>.45&&Number.isFinite(p.x+p.y)))continue;
+   const points=joints.map(p=>[(rect.x+p.x*rect.w)*W,(rect.y+p.y*rect.h)*H]);
+   pctx.strokeStyle='#a3f2a9';pctx.lineWidth=2;pctx.beginPath();points.forEach(([x,y],i)=>i?pctx.lineTo(x,y):pctx.moveTo(x,y));pctx.stroke();
+   pctx.fillStyle='#d8ffda';for(const [x,y] of points){pctx.beginPath();pctx.arc(x,y,3,0,2*Math.PI);pctx.fill();}
+  }
+ }
  const aligned=correctTracks(tracks,rect);
  if(updateHandAlignment(alignment,aligned.left,aligned.right,activeFacing))motionQueue=[];
  if(room){motionQueue.push({at:t,tracks:correctTracks(tracks,rect),trigger:{left:buttons.left,right:buttons.right,available:{...buttons.available}}});if(motionQueue.length>8)motionQueue.shift();}
@@ -318,10 +347,20 @@ function updateUI(t){
   $(k+'-metrics').textContent=active?'X '+handScreenX(tr.x,activeFacing,alignment.flip).toFixed(2)+' · Y '+tr.y.toFixed(2)+' · speed '+tr.speed.toFixed(2)+' /s · depth '+relativeDepth(tr.area,neutral[k]).toFixed(2)+(mode==='tag'&&Number.isFinite(tr.roll)?' · angle '+Math.round(tr.roll*180/Math.PI)+'°':''):'Position — · Speed —';
   const label=k==='left'?'ZL':'ZR',el=$(k+'-trigger');el.textContent=!assignments[k]?label+' not mapped':!trigger.available[k]?label+' disconnected':trigger[k]?label+' pressed':label+' released';el.classList.toggle('pressed',trigger[k]&&active);
  }
+ if($('arm-ai-status')){
+  const n=SIDES.filter(k=>freshArm(armObservations[k],t)).length;
+  const status=!stream||!poseToggle.checked?'AI arms off':poseTracker.mode==='loading'?'AI arms loading…':poseTracker.mode==='unavailable'||poseTracker.mode==='slow'?'AI unavailable · controller tracking on':n?('AI tracking '+n+'/2 arms'):'AI searching · show shoulders and elbows';
+  $('arm-ai-status').textContent=status;
+ }
+ if($('grab-map-status')){
+  const b=objectButtons(devices,grabAssignments);
+  $('grab-map-status').textContent='Left: '+(b.available.left?(b.left?'pressed':'ready'):'map ↓')+' · Right: '+(b.available.right?(b.right?'pressed':'ready'):'map X');
+ }
  refreshCalibration();
 }
 function loop(t){
  t=performance.now();readPads(t);
+ armObservations=observedArms(poseTracker.sample,{facing:activeFacing,flip:alignment.flip,aspect:video.videoWidth/(video.videoHeight||1)});
  // Camera capture has its own timer; rendering cannot consume or gate frames.
  
  // The exact same calibrated tracking pipeline drives both the lab and optional room.
@@ -331,12 +370,13 @@ function loop(t){
  if(room){
   const corrected=correctTracks(tracks,imageRect),samples=stream?motionQueue.splice(0):[];
   if(!stream)motionQueue.length=0;
-  room.update({tracks:corrected,samples,neutral,trigger,facing:activeFacing,horizontalFlip:alignment.flip,at:t,cameraOn:!!stream,devices});
+  room.update({tracks:corrected,samples,neutral,trigger,facing:activeFacing,horizontalFlip:alignment.flip,at:t,cameraOn:!!stream,devices,grabAssignments,armObservations});
  }
+ if(stream&&poseToggle?.checked)poseTracker.tick(performance.now());
  animationId=requestAnimationFrame(loop);
 }
 $('copy').onclick=async()=>{
- const lines=['Gilla Joy-Con motion report','Tracker: '+(mode==='tag'?'AprilTag tag16h5 (0 left / 1 right)':'Color'), 'Camera: '+cameraLabel(activeFacing)+' · '+cameraHealth+' · '+videoFPS.toFixed(0)+' sampled FPS · '+fps.toFixed(0)+' tracking FPS · '+(scanWorker?'background scanner':'inline scanner')+' · '+Math.round(scanLatency)+' ms scan · '+scanSkips+' busy frames skipped','Video: '+video.videoWidth+'×'+video.videoHeight+' · ready '+video.readyState+' · paused '+!!video.paused+' · captured '+videoGate.accepted+' · duplicate polls '+videoGate.duplicates+' · decoded counter '+(decodedFrameCounter(video)??'unavailable')+' · media time '+Number(video.currentTime||0).toFixed(2)+(cameraError?' · '+cameraError:''),'Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
+ const lines=['Gilla Joy-Con motion report','Arm AI: '+poseTracker.mode+' · '+SIDES.filter(k=>freshArm(armObservations[k],performance.now())).length+'/2 arms · '+Math.round(poseTracker.latency)+' ms','Tracker: '+(mode==='tag'?'AprilTag tag16h5 (0 left / 1 right)':'Color'), 'Camera: '+cameraLabel(activeFacing)+' · '+cameraHealth+' · '+videoFPS.toFixed(0)+' sampled FPS · '+fps.toFixed(0)+' tracking FPS · '+(scanWorker?'background scanner':'inline scanner')+' · '+Math.round(scanLatency)+' ms scan · '+scanSkips+' busy frames skipped','Video: '+video.videoWidth+'×'+video.videoHeight+' · ready '+video.readyState+' · paused '+!!video.paused+' · captured '+videoGate.accepted+' · duplicate polls '+videoGate.duplicates+' · decoded counter '+(decodedFrameCounter(video)??'unavailable')+' · media time '+Number(video.currentTime||0).toFixed(2)+(cameraError?' · '+cameraError:''),'Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
  for(const k of SIDES){const s=stats[k],a=assignments[k],tr=tracks[k];lines.push(k+': '+(settings[k]?'calibrated':'not calibrated')+' | '+(mode==='tag'?'tag seen ':'color candidates ')+colorCounts[k]+' | background rejected '+lastCandidates.filter(c=>c.family===k&&c.background).length+' | visible frames '+s.seen+'/'+s.frames+' | max speed '+s.max.toFixed(2)+' | currently '+(tr?.visible?(tr.partial?'edge estimate':'visible'):'holding / not visible')+' | trigger '+(a?a.id+' button '+a.button:'not mapped'));}
  const txt=lines.join('\n');const report=$('report');report.value=txt;report.hidden=false;
  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copied';}catch{report.focus();report.select();$('copy').textContent='Select and copy report';}

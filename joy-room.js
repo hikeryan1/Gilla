@@ -5,8 +5,9 @@ import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrac
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=5';
 import {shoulderButtons,readyWrist,mixWrist} from './joy-button-push-core.js?v=3';
-import {createSandbox,resetSandbox,stepSandbox,objectButtons} from './joy-sandbox-core.js?v=2';
-import {createSandboxView} from './joy-sandbox-view.js?v=1';
+import {createSandbox,resetSandbox,stepSandbox,objectButtons} from './joy-sandbox-core.js?v=3';
+import {fusedArmGoal} from './joy-arm-pose-core.js?v=1';
+import {createSandboxView} from './joy-sandbox-view.js?v=2';
 import {frameTiming,motionTimeline} from './relay-frame-core.js?v=3';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -68,11 +69,19 @@ export async function createJoyRoom(){
  }
  $('avatar-view').onclick=()=>setInspect(!inspecting);$('avatar-close').onclick=()=>setInspect(false);
  for(const k of ['left','right'])rigs[k].ik=createStableArm({upper:.73,lower:.72});
- function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest',actionPose=null){
+ function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest',actionPose=null,aiGoal=null){
   const r=rigs[side],sign=side==='left'?-1:1,shoulderLocal={x:sign*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
   // Same tracked wrist, reach limits and elbow solver as the movement rig.
-  const tracked=!previewPose&&poseMode!=='rest';
-  const target=previewPose?{x:sign*1.02,y:.38,z:-.32}:tracked?bodyTrackedWrist(pose):{x:pose.x,y:pose.y,z:pose.z};
+  const rBlend=1-Math.exp(-(dt||1/60)*(aiGoal?21:11));
+  r.poseBlend=(r.poseBlend??0)+((aiGoal?(aiGoal.metric?.96:.78):0)-(r.poseBlend??0))*rBlend;
+  if(aiGoal){
+   const k=1-Math.exp(-(dt||1/60)*36);
+   r.poseGoal=r.poseGoal&&r.poseBlend>.02?{...aiGoal,target:mixWrist(r.poseGoal.target,aiGoal.target,k),upper:mixWrist(r.poseGoal.upper,aiGoal.upper,k)}:aiGoal;
+  }
+  const aiWeight=previewPose?0:r.poseBlend;
+  const tracked=!previewPose&&(poseMode!=='rest'||aiWeight>.015);
+  const markerTarget=previewPose?{x:sign*1.02,y:.38,z:-.32}:poseMode!=='rest'?bodyTrackedWrist(pose):{x:pose.x,y:pose.y,z:pose.z};
+  const target=r.poseGoal&&aiWeight>.015?mixWrist(markerTarget,r.poseGoal.target,aiWeight):markerTarget;
   const length=r.ik.lengths.upper+r.ik.lengths.lower;
   const free0=tracked?constrainTrackedWrist(shoulderLocal,target,length):constrainFreeWrist(shoulderLocal,target,side,length,actionPose?0:extension,true);
   // A prepared or pushing hand follows an explicitly animated wrist
@@ -82,7 +91,8 @@ export async function createJoyRoom(){
   if(!relayMode&&!previewPose&&!anchor){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
   const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
   const end=tracked&&!anchor?constrainTrackedWrist(shoulderLocal,measured,length):extendedWrist(shoulderLocal,{...measured,x:sideX(measured.x,side,anchor ? .10 : .14)},length,0);
-  const elbowHint=anchor?{x:sign*.40,y:-.72,z:-.27}:actionPose?{x:sign*.54,y:-.58,z:-.36}:{x:sign*.74,y:-.38,z:-.10};
+  const fallbackHint=anchor?{x:sign*.40,y:-.72,z:-.27}:actionPose?{x:sign*.54,y:-.58,z:-.36}:{x:sign*.74,y:-.38,z:-.10};
+  const elbowHint=!anchor&&!actionPose&&r.poseGoal&&aiWeight>.015?mixWrist(fallbackHint,r.poseGoal.upper,aiWeight):fallbackHint;
   const rawSolved=solveStableArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,15);
   const solved=tracked&&!anchor?rawSolved:keepElbowOutside(rawSolved,side,r.ik.lengths.upper,r.ik.lengths.lower);
   const normal=anchor&&!inspecting?rotateLocal(anchor.normal,-view.yaw):null;
@@ -181,7 +191,7 @@ export async function createJoyRoom(){
   const buttonControl={mode,trigger:input.trigger,shoulders,enabled:playing&&!pending&&!wasHidden};
   const climbMode='auto';
   const climbControl=relayMode?null:{buttons:merge(shoulders,assist?.climbButtons),mode:climbMode,enabled:playing&&!pending&&!wasHidden};
-  const grabs=merge(objectButtons(input.devices),assist?.grabButtons);
+  const grabs=merge(objectButtons(input.devices,input.grabAssignments),assist?.grabButtons);
   const timeline=motionTimeline(t,dt,input.samples,lastTracks,input.tracks);
   const allow=playing&&!turning&&!pending&&!wasHidden&&input.cameraOn;
   for(const sample of timeline){
@@ -206,14 +216,16 @@ export async function createJoyRoom(){
    // A real or synthetic virtual plant supplies an exact world-space
    // wrist point. The two-bone rig bends as the body moves away.
    const cameraPose=cameraReady>.002?{target:readyWrist(k),weight:cameraReady*.84}:null;
-   const tracked=state.visualMemory[k]?.mode!=='rest'&&input.cameraOn;
+   const sh={x:(k==='left'?-1:1)*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
+   const aiGoal=input.cameraOn?fusedArmGoal(input.armObservations?.[k],input.tracks?.[k],sh,rigs[k].ik.lengths,t):null;
+   const tracked=input.cameraOn&&(state.visualMemory[k]?.mode!=='rest'||!!aiGoal);
    const b=state.buttonPush,climbPose=state.climbing;
    const actionPose=inspecting?null:trackedActionPose(result.poses[k]??cameraPose,result.buttonStatus?.phase,tracked,climbPose,b.active&&b.phase==='recover'?b.time/b.active.recoverTime:0);
-   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn,state.visualMemory[k]?.mode,actionPose);
+   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn,state.visualMemory[k]?.mode,actionPose,aiGoal);
   }
   if(sandbox){
    stepSandbox(sandbox,{bounds:ROOM,dt,player:state.pos,yaw:view.yaw,hands:{left:rigs.left.worldHand,right:rigs.right.worldHand},buttons:grabs,anchors:state.anchors,enabled:playing&&!wasHidden});
-   propView.update(sandbox.objects);
+   propView.update(sandbox.objects,sandbox.targets);
   }
   if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.worldHand,runtime.flashlight());
   if(inspecting){
@@ -227,7 +239,7 @@ export async function createJoyRoom(){
    renderer.render(scene,camera);
   }
   if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes'+(sandbox&&state.climbing?' · '+state.pos.y.toFixed(1)+' m up':'');
-   contactLabel('left',sandbox?.held.left?'holding object':result.contacts.left);contactLabel('right',sandbox?.held.right?'holding object':result.contacts.right);
+   contactLabel('left',sandbox?.held.left?'holding object':result.contacts.left??(sandbox?.targets?.left?'object in reach':null));contactLabel('right',sandbox?.held.right?'holding object':result.contacts.right??(sandbox?.targets?.right?'object in reach':null));
    const status=result.buttonStatus;
    $('room-status').textContent=turning?'Turning · live controls':result.climbStatus?.active?(result.climbStatus.waiting?'Raise then lower the controller slightly':result.climbStatus.phase==='reach'?'Reaching up':result.climbStatus.phase==='pull'?'Wall grip · pulling up':'Climb · alternate R and L'):state.climbing?'Climb contact':status?.phase==='down'?'Hands pushing down':status?.phase==='plant'?'Palms contacting floor':status?.phase==='recover'?'Hands recovering':result.hopping?'Momentum · '+result.hopCount+' pushes':status?.armed?(mode==='dual'?'Both hands ready · press ZL':mode==='opposite'?'Both hands ready · press opposite trigger':'Both hands ready · press L or R'):status&&!status.connected?'Connect both Joy-Cons · map ZL and ZR':status?(mode==='dual'?'Press ZR to raise both hands':'Press ZL or ZR to prepare both hands'):result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted · '+result.hopCount+' pushes':result.contacts.left||result.contacts.right?'Grip ready · short downward push':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold either ZL or ZR · short downward push';
   }

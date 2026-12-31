@@ -5,10 +5,13 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const v=(x=0,y=0,z=0)=>({x,y,z});
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const down=b=>!!b?.pressed||b?.value>=.65;
-export function objectButtons(devices=[]){
+export function objectButtons(devices=[],assignments={}){
  const paired=devices.find(d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id)&&d.buttons.length>=14);
  const result={left:false,right:false,available:{left:false,right:false}};
  for(const [side,index,label] of [['left',13,'l'],['right',3,'r']]){
+  const saved=assignments?.[side],matches=saved?devices.filter(d=>d.id===saved.id&&d.buttons[saved.button]):[];
+  const explicit=saved&&(devices.find(d=>d.key===saved.key&&d.id===saved.id&&d.buttons[saved.button])??(matches.length===1?matches[0]:null));
+  if(explicit){result.available[side]=true;result[side]=down(explicit.buttons[saved.button]);continue;}
   const d=paired??devices.find(d=>d.mapping==='standard'&&new RegExp('joy-con\\s*\\('+label+'\\)','i').test(d.id)&&d.buttons.length>index);
   if(d?.buttons[index]){result.available[side]=true;result[side]=down(d.buttons[index]);}
  }
@@ -27,7 +30,7 @@ export const PROPS=[
  ['orange-cube','box','#cb9552',.23,-.7,-5.3]
 ];
 export function createSandbox(){
- return {objects:PROPS.map(([id,shape,color,r,x,z])=>({id,shape,color,r,pos:v(x,r,z),velocity:v(),spin:0,holder:null})),held:{left:null,right:null},previous:{left:false,right:false}};
+ return {objects:PROPS.map(([id,shape,color,r,x,z])=>({id,shape,color,r,pos:v(x,r,z),velocity:v(),spin:0,holder:null})),held:{left:null,right:null},targets:{left:null,right:null},previous:{left:false,right:false}};
 }
 export function resetSandbox(s){Object.assign(s,createSandbox());}
 export function releaseObject(s,k){
@@ -38,9 +41,11 @@ function choose(s,k,hand,player,yaw){
  const sign=k==='left'?-1:1,c=Math.cos(yaw),n=Math.sin(yaw),sh={x:player.x+c*sign*.31+n*.06,y:player.y+1.13,z:player.z-n*sign*.31+c*.06};
  let winner=null,score=Infinity;
  for(const o of s.objects){
-  if(o.holder||dist(o.pos,sh)>1.49+o.r)continue;
+  if(o.holder||dist(o.pos,sh)>1.75+o.r)continue;
   const h=dist(o.pos,hand),dx=o.pos.x-player.x,dz=o.pos.z-player.z,forward=-dx*n-dz*c,side=dx*c-dz*n;
-  if(h>.48+o.r&&(forward<-.10||sign*side<-.28))continue;
+  // A generous hand radius plus a short front-facing grab assist.
+  // Objects behind the player or beyond reachable distance are excluded.
+  if(forward<-.22||h>.85+o.r&&(Math.hypot(dx,dz)>1.65+o.r||sign*side<-.45))continue;
   const cost=h+(sign*side<-.15?.35:0);if(cost<score){winner=o;score=cost;}
  }
  return winner;
@@ -56,14 +61,14 @@ function collideRoom(o,bounds){
 export function stepSandbox(s,{dt=0,bounds,player,yaw=0,hands={},buttons={},anchors={},enabled=true}){
  const now=Object.fromEntries(SIDES.map(k=>[k,!!(buttons[k]&&buttons.available?.[k])]));
  const dtSafe=clamp(dt,0,.10);
- if(!enabled){s.previous=now;return;}
+ if(!enabled){s.previous=now;s.targets={left:null,right:null};return;}
  for(const k of SIDES){
   if(s.held[k]&&(anchors[k]||!now[k]))releaseObject(s,k);
   // Hold the face button to grip; release it to drop. A held input may
   // acquire an object that enters reach later, but never through a wall grip.
-  if(now[k]&&!s.held[k]&&!anchors[k]){
-   const o=choose(s,k,hands[k],player,yaw);if(o){o.holder=k;s.held[k]=o.id;o.velocity=v();}
-  }
+  const candidate=!s.held[k]&&!anchors[k]?choose(s,k,hands[k],player,yaw):null;
+  s.targets[k]=candidate?.id??null;
+  if(now[k]&&candidate){candidate.holder=k;s.held[k]=candidate.id;candidate.velocity=v();s.targets[k]=null;}
  }
  s.previous=now;
  for(const o of s.objects){

@@ -26,3 +26,19 @@ test('a hand releases its object when planted on a wall or floor',()=>{
  stepSandbox(s,{bounds,player,dt:.016,hands,buttons:{left:true,available}});assert.ok(s.held.left);
  stepSandbox(s,{bounds,player,dt:.016,hands,buttons:{left:true,available},anchors:{left:{type:'wall'}}});assert.equal(s.held.left,null);
 });
+test('explicit pickup button mappings work on raw separate Joy-Cons and can reconnect',()=>{
+ const d={id:'Joy-Con (R) Gamepad',key:'0|Joy-Con (R) Gamepad',buttons:Array.from({length:17},(_,i)=>({pressed:i===2,value:0}))};
+ const saved={right:{id:d.id,key:'old',button:2}};
+ assert.deepEqual(objectButtons([d],saved),{left:false,right:true,available:{left:false,right:true}});
+});
+test('a nearby object is identified before pickup and an assisted grab needs the button',()=>{
+ const s=createSandbox(),hands={left:{x:-.4,y:1.1,z:3.1},right:{x:.4,y:1.1,z:3.1}};
+ const step=(left,right)=>stepSandbox(s,{bounds,player,dt:.016,hands,buttons:{left,right,available}});
+ step(false,false);assert.equal(s.targets.left,'amber-cube');assert.equal(s.targets.right,'blue-ball');assert.equal(s.held.left,null);
+ step(true,true);assert.equal(s.held.left,'amber-cube');assert.equal(s.held.right,'blue-ball');
+ step(false,false);assert.equal(s.held.left,null);assert.equal(s.held.right,null);
+});
+test('pickup assist does not acquire objects far from the avatar',()=>{
+ const s=createSandbox();stepSandbox(s,{bounds,player:{x:0,y:0,z:8},dt:.016,hands:{left:{x:0,y:1,z:7}},buttons:{left:true,available}});
+ assert.equal(s.held.left,null);
+});
