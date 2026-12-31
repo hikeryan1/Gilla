@@ -18,7 +18,7 @@ export function acceptVideoFrame(g,rgba,counter,now){
  if(!changed)for(let i=0;i<pixels.length;i++)if(old[i]!==pixels[i]){changed=true;break;}
  const decoded=Number.isFinite(counter)&&Number.isFinite(g.counter)&&counter>g.counter;
  if(Number.isFinite(counter))g.counter=counter;
- if(changed){g.pixels=pixels.slice();g.lastPixelAt=now;}
+ if(changed){if(old&&old.length===pixels.length)old.set(pixels);else g.pixels=pixels.slice();g.lastPixelAt=now;}
  if(!changed&&!decoded){g.duplicates++;return false;}
  g.lastFreshAt=now;g.accepted++;return true;
 }

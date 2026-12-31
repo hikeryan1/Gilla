@@ -19,7 +19,7 @@ export function motionTimeline(now,elapsed,samples=[],previous=null,current=null
   cursor=end;
  };
  for(const sample of [...samples].sort((a,b)=>a.at-b.at)){
-  if(!Number.isFinite(sample.at)||sample.at>now||now-sample.at>150||sample.at<=seen)continue;seen=sample.at;
+  if(!Number.isFinite(sample.at)||sample.at>now||now-sample.at>205||sample.at<=seen)continue;seen=sample.at;
   advance(Math.max(cursor,sample.at));
   tracks=sample.tracks;steps.push({dt:0,at:sample.at,tracks,trigger:sample.trigger,capture:true});
  }

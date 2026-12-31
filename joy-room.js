@@ -1,10 +1,10 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=8';
-import {constrainFreeWrist,keepElbowOutside,sideX} from './joy-arm-visual-core.js?v=1';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=9';
+import {constrainFreeWrist,keepElbowOutside,sideX} from './joy-arm-visual-core.js?v=2';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=4';
-import {frameTiming,motionTimeline} from './relay-frame-core.js?v=2';
+import {frameTiming,motionTimeline} from './relay-frame-core.js?v=3';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
  const container=$('room-view'),loading=$('room-load'),relayMode=document.body.dataset.world==='relay';
@@ -207,9 +207,9 @@ export async function createJoyRoom(){
    avatar.group.position.set(state.pos.x,state.pos.y,state.pos.z);avatar.group.rotation.set(0,view.yaw,0);
    renderer.render(scene,camera);
   }
-  if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s';
+  if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes';
    contactLabel('left',result.contacts.left);contactLabel('right',result.contacts.right);
-   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Momentum · '+result.hopCount+' pushes':result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted':result.contacts.left||result.contacts.right?'Grip ready · make a small push':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold ZL or ZR · short downward push';
+   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Momentum · '+result.hopCount+' pushes':result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted · '+result.hopCount+' pushes':result.contacts.left||result.contacts.right?'Grip ready · short downward push · '+result.hopCount+' total':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold ZL or ZR · short downward push';
   }
  }
  return {update};

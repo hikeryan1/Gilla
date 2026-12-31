@@ -1,6 +1,6 @@
 // Local-only image processing worker; no camera frames leave the browser.
 import {createColorScanner,markEdgeComponents} from './joy-identity-core.js?v=5';
-import {createAprilScanner} from './joy-apriltag-core.js?v=1';
+import {createAprilScanner} from './joy-apriltag-core.js?v=2';
 let scan=null,epoch=-1,w=0,h=0,mode='color';
 self.onmessage=e=>{
  const {id,epoch:next,stamp,width,height,rgba,rect,mode:nextMode='color'}=e.data;

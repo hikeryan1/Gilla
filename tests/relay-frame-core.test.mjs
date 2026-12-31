@@ -37,3 +37,19 @@ test('a quick camera stroke and recovery between draw frames still contributes a
  for(const f of motionTimeline(100,.10,samples,null,samples.at(-1).tracks))roomStep(s,{...f,tracks:f.tracks??{},trigger,neutral:{left:.01},facing:'environment'});
  assert.equal(s.hopCount,1);assert.ok(s.travel>0);assert.ok(s.pos.y>0);
 });
+
+test('delayed real 10 FPS tag captures produce a short virtual push in the main game',()=>{
+ const s=createRoomState();Object.assign(s.pos,SPAWN);
+ const trigger={left:true,right:false,available:{left:true,right:true}};
+ const samples=[0,100,200,300,400,500].map((t,i)=>({at:t,tracks:{left:{t,visible:true,tagId:0,x:.4,y:.35,area:.01,motionX:.4,motionY:[.35,.362,.375,.375,.35,.35][i],captureHeld:true}},trigger}));
+ let current=null,previous=null;
+ for(let t=16;t<=650;t+=16){
+  const ready=samples.filter(x=>x.at+85<=t&&x.at+85>t-16);
+  if(ready.length)current=ready.at(-1).tracks;
+  for(const f of motionTimeline(t,.016,ready,previous,current)){
+   roomStep(s,{...f,tracks:f.tracks??{},trigger,neutral:{left:.01},facing:'environment',environment:relayEnvironment,sensitivity:1.65});
+  }
+  previous=current;
+ }
+ assert.equal(s.hopCount,1);assert.ok(s.travel>.15);assert.ok(s.pos.z<SPAWN.z);
+});

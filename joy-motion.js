@@ -1,21 +1,21 @@
-import {sampleMarker,compatible,updateTrack,relativeDepth,mappedTriggers,clamp,cameraConstraints,oppositeFacing,projectedX} from './joy-motion-core.js?v=2';
+import {sampleMarker,compatible,updateTrack,relativeDepth,mappedTriggers,clamp,cameraConstraints,oppositeFacing,projectedX} from './joy-motion-core.js?v=3';
 import {createColorScanner,createIdentityState,clearIdentity,identifyControllers,automaticTriggerAssignments,createQuickAcquire,quickAcquire,controllerCandidates,tappedController,markEdgeComponents} from './joy-identity-core.js?v=5';
-import {createAprilScanner,tagDetections} from './joy-apriltag-core.js?v=1';
+import {createAprilScanner,tagDetections} from './joy-apriltag-core.js?v=2';
 import {createScanMailbox,resetScanMailbox,beginScan,acceptScan,scanTimedOut} from './joy-scan-core.js';
-import {createVideoFrameGate,decodedFrameCounter,acceptVideoFrame,videoFrameHealth} from './joy-video-core.js?v=1';
-import {createHandAlignment,updateHandAlignment,handScreenX} from './joy-arm-visual-core.js?v=1';
+import {createVideoFrameGate,decodedFrameCounter,acceptVideoFrame,videoFrameHealth} from './joy-video-core.js?v=2';
+import {createHandAlignment,updateHandAlignment,handScreenX} from './joy-arm-visual-core.js?v=2';
 import {readGamepads,inputChanges,identify,checkPair} from './controller-test-core.js';
 const $=id=>document.getElementById(id),video=$('video'),preview=$('preview'),pctx=preview.getContext('2d',{willReadFrequently:true}),hands=$('hands'),hctx=hands.getContext('2d');
 let mode=$('tracking-mode')?.value==='tag'?'tag':'color',W=mode==='tag'?640:320,H=mode==='tag'?480:240;const capture=document.createElement('canvas');capture.width=preview.width=W;capture.height=preview.height=H;const captureCtx=capture.getContext('2d',{willReadFrequently:true}),dock=$('live-camera-dock');
 const SIDES=['left','right'],COLORS={left:'#71bbf3',right:'#ff9b86'};
 const makeScanner=()=>mode==='tag'?createAprilScanner(W,H):createColorScanner(W,H);
 let scan=makeScanner();const identity=createIdentityState(),mail=createScanMailbox();
-let scanWorker=null,captureTimer=null,workerUnavailable=false,workerDrops=0,videoGate=createVideoFrameGate(),cameraStartedAt=0,lastPlayAttempt=0,playPending=false,cameraHealth='off',cameraError='',rebindAttempts=0,lastRebindAt=0,frameCallback=null,presented=0,observedPresented=0,observedDecoded=null,frameSerial=0,videoFpsAt=0,videoFpsCount=0,videoFPS=0;
+let scanWorker=null,captureTimer=null,workerUnavailable=false,workerDrops=0,workerReplies=0,workerTimeouts=0,lastNativeFrame=-Infinity,scanLatency=0,scanSkips=0,videoGate=createVideoFrameGate(),cameraStartedAt=0,lastPlayAttempt=0,playPending=false,cameraHealth='off',cameraError='',rebindAttempts=0,lastRebindAt=0,frameCallback=null,presented=0,observedPresented=0,observedDecoded=null,frameSerial=0,videoFpsAt=0,videoFpsCount=0,videoFPS=0;
 let auto=null,quick=createQuickAcquire(),alignment=createHandAlignment(),lastSetupMessage=0,lastTrackingMessage=0,lastCandidates=[],colorCounts={left:0,right:0};
 let room=null,previewAt=0;
-if($('room-view'))import('./joy-room.js?v=12').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
+if($('room-view'))import('./joy-room.js?v=13').then(m=>m.createJoyRoom()).then(value=>{room=value;}).catch(error=>{console.warn('Room unavailable',error);const el=$('room-load');if(el&&!el.hidden)el.textContent='The 3D room could not load. Camera tracking is still available below.';const menu=$('relay-menu-copy');if(menu)menu.textContent='The 3D station could not load. Try reloading in Safari, or open the practice room.';});
 let imageRect={x:0,y:0,w:1,h:1},motionQueue=[];
-const correctTracks=(source,rect)=>Object.fromEntries(SIDES.map(k=>{const a=source[k];return [k,a?{...a,x:clamp((a.x-rect.x)/rect.w,0,1),y:clamp((a.y-rect.y)/rect.h,0,1)}:null];}));
+const correctTracks=(source,rect)=>Object.fromEntries(SIDES.map(k=>{const a=source[k];return [k,a?{...a,x:clamp((a.x-rect.x)/rect.w,0,1),y:clamp((a.y-rect.y)/rect.h,0,1),...(Number.isFinite(a.motionX)?{motionX:clamp((a.motionX-rect.x)/rect.w,0,1),motionY:clamp((a.motionY-rect.y)/rect.h,0,1)}:{})}:null];}));
 let facing="user",activeFacing="user",stream=null,starting=false,requestId=0,frame=null,lastFrameAt=0,settings={left:null,right:null},tracks={left:null,right:null},lastSeen={left:null,right:null},neutral={left:0,right:0},selected=null,assignments={},devices=[],mapSide=null,mapUntil=0,stats={left:{seen:0,frames:0,max:0},right:{seen:0,frames:0,max:0}},fps=0,frameCount=0,fpsAt=0,prevUI=0,trigger={left:false,right:false,available:{}},animationId=0;
 let remembered={};try{remembered=JSON.parse(localStorage.getItem('gilla-joy-triggers-v1')||'{}')||{};}catch{}
 function saveMapping(side,a){remembered[side]={id:a.id,button:a.button};try{localStorage.setItem('gilla-joy-triggers-v1',JSON.stringify(remembered));}catch{}}
@@ -28,6 +28,7 @@ function restoreMappings(){
  }
 }
 const say=t=>$('instruction').textContent=t;
+const previewVisible=()=>!dock||($('room-setup')?.open&&!document.body.classList.contains('play-view'));
 const cameraLabel=f=>f==='environment'?'Rear camera':'Front camera';
 function refreshCameraButton(){
  $('switch-camera').textContent=facing==='environment'?'Use front camera':'Use rear camera';
@@ -47,29 +48,24 @@ function ensureVideoPlaying(t,force=false){
  }catch(e){playPending=false;cameraError=e?.message||'Video playback was blocked';}
 }
 function resetScanner(){
- resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;workerDrops=0;scan=makeScanner();
+ resetScanMailbox(mail);scanWorker?.terminate();scanWorker=null;workerDrops=0;workerReplies=0;scan=makeScanner();
  if(!stream||workerUnavailable||typeof Worker!=='function')return;
  try{
-  const w=new Worker(new URL('./joy-scan-worker.js?v=5',import.meta.url),{type:'module'});scanWorker=w;
+  const w=new Worker(new URL('./joy-scan-worker.js?v=6',import.meta.url),{type:'module'});scanWorker=w;
   w.onmessage=e=>{
    if(w!==scanWorker||!stream)return;
-   if(!acceptScan(mail,e.data,performance.now())){
-    if(++workerDrops>=2){workerUnavailable=true;resetScanner();}
-    return;
-   }
-   workerDrops=0;applyCandidates(e.data.candidates,e.data.stamp,e.data.rect);
+   const now=performance.now(),buttons=mail.pending?.trigger;workerReplies++;workerTimeouts=0;
+   if(!acceptScan(mail,e.data,now,205)){workerDrops++;return;}
+   workerDrops=0;applyCandidates(e.data.candidates,e.data.stamp,e.data.rect,buttons);
+   // If capture produced a newer frame while the worker was busy, take
+   // that newest frame now instead of waiting for another timer tick.
+   if(presented!==observedPresented)try{drawPreview(performance.now());}catch(e){cameraError=e?.message||'Camera capture failed';}
   };
   w.onerror=()=>{if(w===scanWorker){workerUnavailable=true;resetScanner();}};
  }catch{workerUnavailable=true;scanWorker=null;}
 }
 function startFramePump(){
  stopFramePump();const id=requestId;
- // Frame callbacks are used as an optional liveness signal only. They never
- // control capture timing or require a changing MediaStream timestamp.
- if(typeof video.requestVideoFrameCallback==='function'){
-  const next=()=>{if(!stream||id!==requestId)return;presented++;try{frameCallback=video.requestVideoFrameCallback(next);}catch{frameCallback=null;}};
-  try{frameCallback=video.requestVideoFrameCallback(next);}catch{frameCallback=null;}
- }
  // Drive capture independently of rendering, video timestamps and worker replies.
  // A video with currentTime === 0 can still deliver new pixels.
  const each=()=>{
@@ -84,9 +80,19 @@ function startFramePump(){
    rebindAttempts++;lastRebindAt=now;playPending=false;
    try{video.pause?.();video.srcObject=null;video.srcObject=stream;ensureVideoPlaying(now,true);}catch(e){cameraError=e?.message||'Video reconnection failed';}
   }
-  try{drawPreview(now);}catch(e){cameraError=e?.message||'Camera capture failed';}
+  if(now-lastNativeFrame>=65)try{drawPreview(now);}catch(e){cameraError=e?.message||'Camera capture failed';}
  };
- captureTimer=setInterval(each,33);
+ // Capture on actual newly presented frames when Safari provides them.
+ // The timer remains a watchdog for browsers with frozen frame callbacks.
+ lastNativeFrame=-Infinity;
+ if(typeof video.requestVideoFrameCallback==='function'){
+  const next=()=>{if(!stream||id!==requestId)return;presented++;lastNativeFrame=performance.now();
+   try{drawPreview(lastNativeFrame);}catch(e){cameraError=e?.message||'Camera capture failed';}
+   try{frameCallback=video.requestVideoFrameCallback(next);}catch{frameCallback=null;lastNativeFrame=-Infinity;}
+  };
+  try{frameCallback=video.requestVideoFrameCallback(next);}catch{frameCallback=null;}
+ }
+ captureTimer=setInterval(each,25);
  each();
 }
 function resetMarkerCalibration(){
@@ -117,13 +123,13 @@ async function startCamera(){
  $('start').disabled=true;$('stop').disabled=false;$('camera-status').textContent='Requesting '+cameraLabel(facing).toLowerCase()+'…';
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable in this browser. Open the HTTPS page directly in Safari.');
-  const constraints=cameraConstraints(facing);if(mode==='tag'){constraints.video.width={ideal:1280};constraints.video.height={ideal:960};}
+  const constraints=cameraConstraints(facing);if(mode==='tag'){constraints.video.width={ideal:1280};constraints.video.height={ideal:960};constraints.video.frameRate={ideal:60,max:60};}
   const s=await navigator.mediaDevices.getUserMedia(constraints);
   if(id!==requestId){s.getTracks().forEach(t=>t.stop());return;}
   stream=s;activeFacing=s.getVideoTracks()[0]?.getSettings?.().facingMode||facing;
   // Keep the actual video visible even when the setup panel is closed/fullscreen.
   if(dock)dock.hidden=false;video.muted=true;video.playsInline=true;video.autoplay=true;video.srcObject=s;
-  cameraStartedAt=performance.now();videoFpsAt=cameraStartedAt;videoFpsCount=0;videoFPS=0;lastPlayAttempt=0;playPending=false;videoGate=createVideoFrameGate();cameraHealth='starting';cameraError='';rebindAttempts=0;lastRebindAt=cameraStartedAt;presented=observedPresented=frameSerial=0;observedDecoded=null;workerUnavailable=false;
+  cameraStartedAt=performance.now();videoFpsAt=cameraStartedAt;videoFpsCount=0;videoFPS=0;lastPlayAttempt=0;playPending=false;videoGate=createVideoFrameGate();cameraHealth='starting';cameraError='';rebindAttempts=0;lastRebindAt=cameraStartedAt;presented=observedPresented=frameSerial=0;observedDecoded=null;workerUnavailable=false;scanLatency=scanSkips=workerTimeouts=0;
   s.getVideoTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s){stopCamera();say('Camera disconnected. Start it again.');}}));
   $('cover').hidden=true;$('camera-status').textContent=cameraLabel(activeFacing)+' · starting video';beginAutoCalibration();fpsAt=performance.now();frameCount=0;refreshCalibration();ensureVideoPlaying(performance.now(),true);startFramePump();
  }catch(e){if(id===requestId){stopCamera();say(facing==='environment'&&(e?.name==='OverconstrainedError'||e?.name==='NotFoundError')?'Rear camera not available. Switch back to the front camera and try again.':(e?.message||'Camera permission was not granted.'));$('camera-status').textContent=cameraLabel(facing)+' unavailable';}}
@@ -186,6 +192,13 @@ function readPads(t){
 }
 function drawPreview(t){
  if(!stream||video.readyState<2||!video.videoWidth||!video.videoHeight)return;
+ // Never spend a main-thread canvas readback on a frame that cannot be
+ // submitted. A slow worker is restarted, not replaced by slower inline
+ // processing merely because it missed a deadline.
+ if(scanWorker&&mail.pending){
+  if(!scanTimedOut(mail,t,workerReplies?420:1200)){scanSkips++;return;}
+  if(++workerTimeouts>=2)workerUnavailable=true;resetScanner();
+ }
  const vw=video.videoWidth,vh=video.videoHeight,scale=Math.min(W/vw,H/vh),dw=vw*scale,dh=vh*scale;
  const rect={x:(W-dw)/2/W,y:(H-dh)/2/H,w:dw/W,h:dh/H};
  captureCtx.fillStyle='#080e0b';captureCtx.fillRect(0,0,W,H);captureCtx.drawImage(video,(W-dw)/2,(H-dh)/2,dw,dh);
@@ -196,24 +209,24 @@ function drawPreview(t){
  if(presented!==observedPresented||(Number.isFinite(decoded)&&Number.isFinite(observedDecoded)&&decoded>observedDecoded))frameSerial++;
  observedPresented=presented;observedDecoded=decoded;
  if(!acceptVideoFrame(videoGate,fresh.data,frameSerial,t))return;
- frame=fresh;
+ frame=mode==='color'?fresh:null;
  // The real video is visible in the lab / compact game dock; the game setup
  // also gets a continuously updated copy, independent of the tracking worker.
- pctx.clearRect(0,0,W,H);
- if(dock)pctx.drawImage(capture,0,0);
- if(scanWorker&&mail.pending){
-  if(!scanTimedOut(mail,t))return;
-  workerUnavailable=true;resetScanner();
- }
+ if(previewVisible()){pctx.clearRect(0,0,W,H);if(dock)pctx.drawImage(capture,0,0);}
+ // Capture the actual buttons with the image, not with the delayed scan reply.
+ readPads(t);
+ const buttons={left:trigger.left,right:trigger.right,available:{...trigger.available}};
  if(scanWorker){
   try{
-   const ticket=beginScan(mail,t),rgba=frame.data.slice().buffer;
+   const ticket=beginScan(mail,t);ticket.trigger=buttons;
+   const rgba=mode==='tag'?fresh.data.buffer:fresh.data.slice().buffer;
    scanWorker.postMessage({...ticket,width:W,height:H,rect,rgba,mode},[rgba]);return;
   }catch{workerUnavailable=true;resetScanner();}
  }
- applyCandidates(mode==='tag'?scan(frame.data,rect):markEdgeComponents(scan(frame.data),rect),t,rect);
+ applyCandidates(mode==='tag'?scan(fresh.data,rect):markEdgeComponents(scan(fresh.data),rect),t,rect,buttons);
 }
-function applyCandidates(candidates,t,rect){
+function applyCandidates(candidates,t,rect,buttons=trigger){
+ const age=Math.max(0,performance.now()-t);scanLatency=scanLatency?scanLatency*.75+age*.25:age;
  imageRect=rect;lastFrameAt=t;lastCandidates=candidates;let detections;
  if(mode==='tag'){
   detections=tagDetections(candidates);
@@ -247,9 +260,10 @@ function applyCandidates(candidates,t,rect){
 
  for(const side of SIDES){
   tracks[side]=updateTrack(tracks[side],detections[side],t);
+  if(mode==='tag'&&detections[side]&&tracks[side])Object.assign(tracks[side],{motionX:detections[side].x,motionY:detections[side].y,captureHeld:!!(buttons[side]&&buttons.available?.[side])});
   const track=tracks[side];if(settings[side])stats[side].frames++;
   if(track?.visible){if(!track.partial){lastSeen[side]=track;stats[side].seen++;}stats[side].max=Math.max(stats[side].max,track.speed);
-   if(!neutral[side])neutral[side]=track.area;const b=track.box;
+   if(!neutral[side])neutral[side]=track.area;if(!previewVisible())continue;const b=track.box;
    pctx.strokeStyle=COLORS[side];pctx.lineWidth=2;if(track.corners){pctx.beginPath();track.corners.forEach((p,i)=>i?pctx.lineTo(p.x*W,p.y*H):pctx.moveTo(p.x*W,p.y*H));pctx.closePath();pctx.stroke();}else pctx.strokeRect(b.x*W,b.y*H,b.w*W,b.h*H);pctx.beginPath();pctx.arc(track.x*W,track.y*H,4,0,2*Math.PI);pctx.stroke();
    pctx.fillStyle=COLORS[side];pctx.font='bold 11px system-ui';pctx.fillText(side==='left'?'L':'R',clamp(b.x*W,2,W-12),Math.max(12,b.y*H-4));
   }
@@ -258,7 +272,7 @@ function applyCandidates(candidates,t,rect){
  // One tiny, bounded queue; no images or video are retained.
  const aligned=correctTracks(tracks,rect);
  if(updateHandAlignment(alignment,aligned.left,aligned.right,activeFacing))motionQueue=[];
- if(room){motionQueue.push({at:t,tracks:correctTracks(tracks,rect),trigger:{left:trigger.left,right:trigger.right,available:{...trigger.available}}});if(motionQueue.length>6)motionQueue.shift();}
+ if(room){motionQueue.push({at:t,tracks:correctTracks(tracks,rect),trigger:{left:buttons.left,right:buttons.right,available:{...buttons.available}}});if(motionQueue.length>8)motionQueue.shift();}
  frameCount++;if(t-fpsAt>=900){fps=frameCount*1000/(t-fpsAt);frameCount=0;fpsAt=t;}
 }
 function armLine(ctx,points,color,width){ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=width+3;ctx.strokeStyle='#101a16';ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();}
@@ -298,7 +312,7 @@ function updateUI(t){
    lastTrackingMessage=t;say('No live camera frames. '+(cameraError?cameraError+'. ':'')+'Tap Restart camera to reconnect the video stream.');
   }
  }
- $('fps').textContent=stream?videoFPS.toFixed(0)+' camera · '+fps.toFixed(0)+' tracking FPS':'— FPS';$('pads-status').textContent=devices.length+' controller device'+(devices.length===1?'':'s');
+ $('fps').textContent=stream?videoFPS.toFixed(0)+' sampled · '+fps.toFixed(0)+' tracking FPS · '+Math.round(scanLatency)+' ms scan':'— FPS';$('pads-status').textContent=devices.length+' controller device'+(devices.length===1?'':'s');
  for(const k of SIDES){const tr=tracks[k],active=tr?.visible&&!tr.partial&&t-lastFrameAt<250;
   $(k+'-status').textContent=!stream?'Camera off':cameraHealth==='stalled'?'Video frozen':cameraHealth==='paused'?'Video paused':cameraHealth==='starting'?'Starting video':!settings[k]?mode==='tag'?'Searching for tag '+(k==='left'?'0':'1'):colorCounts[k]?'Color found · confirm':'Searching for color':active?(mode==='tag'?'Tracking tag '+tr.tagId:'Tracking '+Math.round(tr.confidence*100)+'%'):tr?.partial&&tr.visible?'Edge · estimated pose':lastSeen[k]?'Holding pose · reacquiring':'Marker lost';
   $(k+'-metrics').textContent=active?'X '+handScreenX(tr.x,activeFacing,alignment.flip).toFixed(2)+' · Y '+tr.y.toFixed(2)+' · speed '+tr.speed.toFixed(2)+' /s · depth '+relativeDepth(tr.area,neutral[k]).toFixed(2)+(mode==='tag'&&Number.isFinite(tr.roll)?' · angle '+Math.round(tr.roll*180/Math.PI)+'°':''):'Position — · Speed —';
@@ -307,7 +321,7 @@ function updateUI(t){
  refreshCalibration();
 }
 function loop(t){
- readPads(t);
+ t=performance.now();readPads(t);
  // Camera capture has its own timer; rendering cannot consume or gate frames.
  
  // The exact same calibrated tracking pipeline drives both the lab and optional room.
@@ -322,7 +336,7 @@ function loop(t){
  animationId=requestAnimationFrame(loop);
 }
 $('copy').onclick=async()=>{
- const lines=['Gilla Joy-Con motion report','Tracker: '+(mode==='tag'?'AprilTag tag16h5 (0 left / 1 right)':'Color'), 'Camera: '+cameraLabel(activeFacing)+' · '+cameraHealth+' · '+videoFPS.toFixed(0)+' camera FPS · '+fps.toFixed(0)+' tracking FPS · '+(scanWorker?'background scanner':'inline scanner'),'Video: '+video.videoWidth+'×'+video.videoHeight+' · ready '+video.readyState+' · paused '+!!video.paused+' · captured '+videoGate.accepted+' · duplicate polls '+videoGate.duplicates+' · decoded counter '+(decodedFrameCounter(video)??'unavailable')+' · media time '+Number(video.currentTime||0).toFixed(2)+(cameraError?' · '+cameraError:''),'Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
+ const lines=['Gilla Joy-Con motion report','Tracker: '+(mode==='tag'?'AprilTag tag16h5 (0 left / 1 right)':'Color'), 'Camera: '+cameraLabel(activeFacing)+' · '+cameraHealth+' · '+videoFPS.toFixed(0)+' sampled FPS · '+fps.toFixed(0)+' tracking FPS · '+(scanWorker?'background scanner':'inline scanner')+' · '+Math.round(scanLatency)+' ms scan · '+scanSkips+' busy frames skipped','Video: '+video.videoWidth+'×'+video.videoHeight+' · ready '+video.readyState+' · paused '+!!video.paused+' · captured '+videoGate.accepted+' · duplicate polls '+videoGate.duplicates+' · decoded counter '+(decodedFrameCounter(video)??'unavailable')+' · media time '+Number(video.currentTime||0).toFixed(2)+(cameraError?' · '+cameraError:''),'Devices: '+devices.map(d=>d.id).join(' | '),checkPair(assignments,devices).text];
  for(const k of SIDES){const s=stats[k],a=assignments[k],tr=tracks[k];lines.push(k+': '+(settings[k]?'calibrated':'not calibrated')+' | '+(mode==='tag'?'tag seen ':'color candidates ')+colorCounts[k]+' | background rejected '+lastCandidates.filter(c=>c.family===k&&c.background).length+' | visible frames '+s.seen+'/'+s.frames+' | max speed '+s.max.toFixed(2)+' | currently '+(tr?.visible?(tr.partial?'edge estimate':'visible'):'holding / not visible')+' | trigger '+(a?a.id+' button '+a.button:'not mapped'));}
  const txt=lines.join('\n');const report=$('report');report.value=txt;report.hidden=false;
  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copied';}catch{report.focus();report.select();$('copy').textContent='Select and copy report';}

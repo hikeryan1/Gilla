@@ -107,8 +107,11 @@ function otsu(hist,n){
  return clamp(threshold+12,25,205);
 }
 export function createAprilScanner(w,h){
- const n=w*h,gray=new Uint8Array(n),mask=new Uint8Array(n),queue=new Int32Array(n),hist=new Uint32Array(256),integral=new Uint32Array((w+1)*(h+1));
- const minRow=new Int32Array(h),maxRow=new Int32Array(h);
+ const n=w*h,gray=new Uint8Array(n),mask=new Uint8Array(n),queue=new Int32Array(n),ends=new Int32Array(n),hist=new Uint32Array(256),integral=new Uint32Array((w+1)*(h+1));
+ const minRow=new Int32Array(h),maxRow=new Int32Array(h),rowStamp=new Uint32Array(h);
+ const radius=Math.max(10,Math.round(Math.min(w,h)*.055)),x0=new Int32Array(w),x1=new Int32Array(w),inverseWidth=new Float32Array(w);
+ for(let x=0;x<w;x++){x0[x]=Math.max(0,x-radius);x1[x]=Math.min(w,x+radius+1);inverseWidth[x]=1/(x1[x]-x0[x]);}
+ let component=0;
  const defaultRect={x:0,y:0,w:1,h:1};
  return function scan(rgba,rect=defaultRect){
   if(rgba.length!==n*4)return [];
@@ -120,30 +123,43 @@ export function createAprilScanner(w,h){
    if(adaptive){
     const stride=w+1;integral.fill(0);
     for(let y=0;y<h;y++){let sum=0;for(let x=0;x<w;x++){sum+=gray[y*w+x];integral[(y+1)*stride+x+1]=integral[y*stride+x+1]+sum;}}
-    const r=Math.max(10,Math.round(Math.min(w,h)*.055));
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-     const x0=Math.max(0,x-r),x1=Math.min(w,x+r+1),y0=Math.max(0,y-r),y1=Math.min(h,y+r+1);
-     const mean=(integral[y1*stride+x1]-integral[y1*stride+x0]-integral[y0*stride+x1]+integral[y0*stride+x0])/((x1-x0)*(y1-y0));
-     mask[y*w+x]=gray[y*w+x]<Math.min(215,mean-16)?1:0;
+    for(let y=0;y<h;y++){
+     const y0=Math.max(0,y-radius),y1=Math.min(h,y+radius+1),top=y0*stride,bottom=y1*stride,invHeight=1/(y1-y0),offset=y*w;
+     for(let x=0;x<w;x++){
+      const mean=(integral[bottom+x1[x]]-integral[top+x1[x]]-integral[bottom+x0[x]]+integral[top+x0[x]])*inverseWidth[x]*invHeight;
+      mask[offset+x]=gray[offset+x]<Math.min(215,mean-16)?1:0;
+     }
     }
    }else for(let i=0;i<n;i++)mask[i]=gray[i]<threshold?1:0;
+   // Traverse horizontal spans rather than enqueueing every dark pixel.
+   // This retains the same 4-connected components and full-frame ID checks,
+   // but large dark backgrounds no longer dominate the scanner.
+   let head=0,tail=0,pixels=0,minX=w,minY=h,maxX=0,maxY=0;
+   function enqueue(seed,y){
+    const base=y*w;let left=seed,right=seed;
+    while(left>base&&mask[left-1])left--;
+    while(right<base+w-1&&mask[right+1])right++;
+    mask.fill(0,left,right+1);queue[tail]=left;ends[tail++]=right;
+    const lx=left-base,rx=right-base;
+    pixels+=right-left+1;minX=Math.min(minX,lx);maxX=Math.max(maxX,rx);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+    if(rowStamp[y]!==component){rowStamp[y]=component;minRow[y]=lx;maxRow[y]=rx;}
+    else{minRow[y]=Math.min(minRow[y],lx);maxRow[y]=Math.max(maxRow[y],rx);}
+    return right;
+   }
    for(let start=0;start<n;start++){
     if(!mask[start])continue;
-    let head=0,tail=1,minX=w,minY=h,maxX=0,maxY=0;mask[start]=0;queue[0]=start;
+    if(++component>=0xffffffff){rowStamp.fill(0);component=1;}
+    head=tail=pixels=0;minX=w;minY=h;maxX=maxY=0;
+    enqueue(start,(start/w)|0);
     while(head<tail){
-     const i=queue[head++],x=i%w,y=(i/w)|0;
-     minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
-     if(x>0&&mask[i-1]){mask[i-1]=0;queue[tail++]=i-1;}
-     if(x+1<w&&mask[i+1]){mask[i+1]=0;queue[tail++]=i+1;}
-     if(y>0&&mask[i-w]){mask[i-w]=0;queue[tail++]=i-w;}
-     if(y+1<h&&mask[i+w]){mask[i+w]=0;queue[tail++]=i+w;}
+     const left=queue[head],right=ends[head++],y=(left/w)|0;
+     if(y>0)for(let i=left-w;i<=right-w;i++)if(mask[i])i=enqueue(i,y-1);
+     if(y<h-1)for(let i=left+w;i<=right+w;i++)if(mask[i])i=enqueue(i,y+1);
     }
-    const bw=maxX-minX+1,bh=maxY-minY+1;
-    if(bw<12||bh<12||tail<45||tail>n*.20||Math.max(bw,bh)/Math.min(bw,bh)>3.5||tail/(bw*bh)<.17||tail/(bw*bh)>.98)continue;
+    const bw=maxX-minX+1,bh=maxY-minY+1,fill=pixels/(bw*bh);
+    if(bw<12||bh<12||pixels<45||pixels>n*.20||Math.max(bw,bh)/Math.min(bw,bh)>3.5||fill<.17||fill>.98)continue;
     if(minX<=rect.x*w+1||minY<=rect.y*h+1||maxX>=(rect.x+rect.w)*w-2||maxY>=(rect.y+rect.h)*h-2)continue;
-    minRow.fill(w,minY,maxY+1);maxRow.fill(-1,minY,maxY+1);
-    for(let i=0;i<tail;i++){const ix=queue[i],x=ix%w,y=(ix/w)|0;minRow[y]=Math.min(minRow[y],x);maxRow[y]=Math.max(maxRow[y],x);}
-    const points=[];for(let y=minY;y<=maxY;y++)if(maxRow[y]>=0){points.push({x:minRow[y]-.5,y:y-.5},{x:maxRow[y]+.5,y:y+.5});}
+    const points=[];for(let y=minY;y<=maxY;y++)if(rowStamp[y]===component){points.push({x:minRow[y]-.5,y:y-.5},{x:maxRow[y]+.5,y:y+.5});}
     const shape=quadFromHull(points);if(!shape)continue;
     const tag=decode(gray,w,h,shape,rect);if(!tag)continue;
     const list=detected.get(tag.tagId)??[];

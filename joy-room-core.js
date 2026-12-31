@@ -1,6 +1,6 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
-import {clamp,relativeDepth} from './joy-motion-core.js?v=2';
-import {createVisualMemory,updateVisualMemory,handScreenX,sideX} from './joy-arm-visual-core.js?v=1';
+import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
+import {createVisualMemory,updateVisualMemory,handScreenX,sideX} from './joy-arm-visual-core.js?v=2';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:2.1};
 const SIDES=['left','right'];
 const v=(x=0,y=0,z=0)=>({x,y,z});
@@ -10,7 +10,7 @@ export function localHand(track,baseline,facing='user',horizontalFlip=false){
  if(!track?.visible||track.partial||!Number.isFinite(track.x)||!Number.isFinite(track.y)||!Number.isFinite(track.area)||track.area<=0)return null;
  const depth=relativeDepth(track.area,baseline),depthSign=facing==='environment'?1:-1;
  const reach=clamp(.85+(depth-1)*.78*depthSign,.35,1.45);
- return {x:(handScreenX(track.x,facing,horizontalFlip)-.5)*1.85,y:ROOM.eye+(.5-track.y)*1.38,z:-reach,t:track.t,...(Number.isFinite(track.relativeRoll)?{roll:track.relativeRoll*(facing==='user'?-1:1)*(horizontalFlip?-1:1)}:{})};
+ return {x:(handScreenX(track.x,facing,horizontalFlip)-.5)*1.85,y:ROOM.eye+(.5-track.y)*1.38,z:-reach,t:track.t,tag:Number.isInteger(track.tagId),...(Number.isFinite(track.relativeRoll)?{roll:track.relativeRoll*(facing==='user'?-1:1)*(horizontalFlip?-1:1)}:{})};
 }
 // Match the actual viewport projection. Camera pitch moves the measured wrist
 // ray, not the shoulder, and never changes the motion classifier.
@@ -34,7 +34,7 @@ export function extendedWrist(shoulder,target,length,amount=1){
 export function createRoomState(){return {
  pos:v(0,0,3.5),velocity:v(),hands:{left:null,right:null},
  visualHands:{left:restHand('left'),right:restHand('right')},visualMemory:{left:createVisualMemory(),right:createVisualMemory()},horizontalFlip:false,lastVisible:{left:-Infinity,right:-Infinity},
- contacts:{left:null,right:null},extension:{left:0,right:0},travel:0,climbing:false,
+ contacts:{left:null,right:null},recentGrip:{left:null,right:null},extension:{left:0,right:0},travel:0,climbing:false,
  hop:null,hopCount:0,motion:{source:null,sides:[],cooldown:0,assistPlant:null,assistTime:0,assistSide:'right'},anchors:{left:null,right:null}
 };}
 export function resetRoom(s){Object.assign(s,createRoomState());}
@@ -86,28 +86,29 @@ function floorStroke(s,k,c,hand,delta,elapsed,yaw,environment){
  // Lift to re-arm even while held; a single prolonged push cannot repeat.
  if(c.phase==='spent'){
   c.low=Math.min(c.low,hand.y);
-  if(hand.y-c.low>=.049)resetStroke(c,hand);
+  if(hand.y-c.low>=.028)resetStroke(c,hand);
   return null;
  }
  if(c.phase==='plant'){
-  if(!validAnchor(s,k,c,yaw)||hand.t-c.activeAt>145||delta.y>.015){spend(c,hand);return null;}
+  if(!validAnchor(s,k,c,yaw)||hand.t-c.activeAt>180||delta.y>.010){
+   if(hand.y-c.low>=.028)resetStroke(c,hand);else spend(c,hand);return null;}
   c.low=Math.min(c.low,hand.y);
   // An established contact accepts directional traction. Unreliable depth
   // changes alone cannot start a stroke; only real downstroke samples do.
   if(down<.003&&Math.abs(delta.x)<.025)return null;
   if(down>.003){c.activeAt=hand.t;}
-  return {delta:{x:dead(delta.x,.006),y:Math.max(0,down),z:down>.003?dead(delta.z,.027):0},elapsed,start:false};
+  return {delta:{x:dead(delta.x,.006),y:Math.max(0,down),z:!hand.tag&&down>.003?dead(delta.z,.027):0},elapsed,start:false};
  }
- if(delta.y>.005){resetStroke(c,hand);return null;}
- if(hand.t-c.start.t>240){const previous={x:hand.x-delta.x,y:hand.y-delta.y,z:hand.z-delta.z,t:hand.t-elapsed*1000};resetStroke(c,previous);}
- if(down<.003&&c.frames===0){resetStroke(c,hand);return null;}
- if(down>.003)c.frames++;
+ if(delta.y>.006){resetStroke(c,hand);return null;}
+ if(hand.t-c.start.t>310){const previous={x:hand.x-delta.x,y:hand.y-delta.y,z:hand.z-delta.z,t:hand.t-elapsed*1000};resetStroke(c,previous);}
+ if(down<.0025&&c.frames===0){resetStroke(c,hand);return null;}
+ if(down>.0025)c.frames++;
  const drop=c.peak-hand.y;
- if(drop>=.025&&drop/Math.max(.016,(hand.t-c.start.t)/1000)>.12&&(c.frames>=2||drop>=.052)){
+ if(drop>=.018&&drop/Math.max(.016,(hand.t-c.start.t)/1000)>.075&&(c.frames>=2||drop>=.030)){
   const anchor=floorAnchor(s,k,hand,yaw,environment);
   if(!anchor){spend(c,hand);return null;}
   c.anchor=anchor;c.phase='plant';c.activeAt=hand.t;c.low=hand.y;
-  return {delta:{x:dead(hand.x-c.start.x,.012),y:drop,z:dead(hand.z-c.start.z,.045)},elapsed:Math.max(.016,(hand.t-c.start.t)/1000),start:true};
+  return {delta:{x:dead(hand.x-c.start.x,.012),y:drop,z:hand.tag?0:dead(hand.z-c.start.z,.045)},elapsed:Math.max(.016,(hand.t-c.start.t)/1000),start:true};
  }
  return null;
 }
@@ -119,7 +120,7 @@ function horizontalImpulse(stroke,yaw,gain){
  const x=-delta.x*1.8,z=-(delta.y*.82+clamp(delta.z,-delta.y*1.8,delta.y*1.8)*.85);
  const length=Math.hypot(x,z);
  if(length<.001)return v();
- const amount=start?clamp(.24+length*15+speed*.92,.28,4.9):clamp(length*13+speed*.28,0,2.0);
+ const amount=start?clamp(.34+length*19+speed*1.08,.32,4.9):clamp(length*14+speed*.31,0,2.0);
  return rotateLocal(v(x/length*amount*gain,0,z/length*amount*gain),yaw);
 }
 function addPush(s,force,vertical,source,sides,at,count=true){
@@ -164,27 +165,60 @@ function integrate(s,dt,environment,climbing){
 export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,at=0,dt=0,allow=true,sensitivity=1,environment=null,assist=null,assistAllowed=true,horizontalFlip=false,cameraOn=true}={}){
  dt=clamp(dt,0,.065);const old={...s.pos},gain=clamp(sensitivity,.65,2.1),strokes=[],wallMoves=[],wallPushes=[];
  if(s.horizontalFlip!==horizontalFlip){
-  s.horizontalFlip=horizontalFlip;s.contacts={left:null,right:null};s.anchors={left:null,right:null};
+  s.horizontalFlip=horizontalFlip;s.contacts={left:null,right:null};s.recentGrip={left:null,right:null};s.anchors={left:null,right:null};
   s.visualMemory={left:createVisualMemory(),right:createVisualMemory()};s.velocity.x=s.velocity.z=0;allow=false;
  }
  s.motion.cooldown=Math.max(0,s.motion.cooldown-dt);s.motion.assistTime=Math.max(0,s.motion.assistTime-dt);
  for(const side of SIDES){
-  const raw=tracks[side],local=localHand(raw,neutral[side],facing,horizontalFlip),fresh=local&&Number.isFinite(local.t)&&at-local.t<=150&&at>=local.t,hand=fresh?local:null;
+  const raw=tracks[side],local=localHand(raw,neutral[side],facing,horizontalFlip);
+  const measured=Number.isFinite(raw?.motionX)&&Number.isFinite(raw?.motionY)
+   ?localHand({...raw,x:raw.motionX,y:raw.motionY},neutral[side],facing,horizontalFlip):local;
+  const fresh=measured&&Number.isFinite(measured.t)&&at-measured.t<=205&&at>=measured.t,hand=fresh?measured:null;
   s.hands[side]=hand;
   if(hand)s.lastVisible[side]=at;
   const partial=raw?.partial?localHand({...raw,partial:false},neutral[side],facing,horizontalFlip):null;
-  s.visualHands[side]=updateVisualMemory(s.visualMemory[side],s.visualHands[side],hand,partial,restHand(side),at,dt,cameraOn);
+  s.visualHands[side]=updateVisualMemory(s.visualMemory[side],s.visualHands[side],fresh?local:null,partial,restHand(side),at,dt,cameraOn);
   const held=!!(trigger[side]&&trigger.available?.[side]);
   s.extension[side]+=(Number(held)-s.extension[side])*(1-Math.exp(-(dt||1/60)*(held?65:24)));
-  if(!allow||!hand||!held){s.contacts[side]=null;continue;}
+  if(!allow||!held){s.contacts[side]=null;s.recentGrip[side]=null;continue;}
+  if(!hand){
+   // A single blurred interior tag may disappear between two *measured*
+   // observations. Brake immediately; keep only a short-lived ready
+   // reference, never an anchor or a guessed wrist/velocity.
+   const prior=s.contacts[side],h=prior?.last;
+   if(raw?.visible===false&&!raw.partial&&prior?.phase==='ready'&&h?.tag&&Math.abs(h.x)<.78&&Math.abs(h.y-ROOM.eye)<.56&&at-h.t<=115)s.recentGrip[side]=prior;
+   else if(raw?.partial||at-(s.recentGrip[side]?.last.t??-Infinity)>115)s.recentGrip[side]=null;
+   s.contacts[side]=null;continue;
+  }
   let c=s.contacts[side],wall=wallContact(s,{...hand,x:sideX(hand.x,side)},yaw,environment);
+  // A recently observed pre-press image can establish a baseline, never
+  // generate a push. The first real held-button observation supplies motion.
+  if(raw?.captureHeld===false){
+   s.recentGrip[side]=null;
+   if(at-hand.t<=55&&(!c||c.last.t!==hand.t))s.contacts[side]=newContact(hand,wall);
+   continue;
+  }
   // Keep a planted contact on its original world point. If it becomes
   // unreachable (or the sample goes stale), release rather than stretching.
-  if(!c){s.contacts[side]=newContact(hand,wall);continue;}
-  if(c.anchor&&(!validAnchor(s,side,c,yaw)||at-c.activeAt>170)){spend(c,hand);}
+  if(!c){
+   const prior=s.recentGrip[side];s.recentGrip[side]=null;
+   const h=prior?.last,gap=hand.t-(h?.t??-Infinity);
+   // A matching decoded ID, small interior displacement and uninterrupted
+   // trigger are required. Reappearance after a longer loss always re-arms.
+   if(hand.tag&&raw?.captureHeld===true&&prior&&gap>0&&gap<=115&&Math.abs(hand.x-h.x)<.16&&Math.abs(hand.y-h.y)<.19&&Math.abs(hand.x)<.78&&Math.abs(hand.y-ROOM.eye)<.56&&(!wall||!wall.climb)){
+    c=s.contacts[side]=prior;
+   }else{s.contacts[side]=newContact(hand,wall);continue;}
+  }
+  if(c.anchor&&(!validAnchor(s,side,c,yaw)||at-c.activeAt>195)){
+   const low=c.low;spend(c,c.last);if(hand.y-low>=.028)resetStroke(c,c.last);
+  }
   if(hand.t===c.last.t)continue;
   const prev=c.last,elapsed=(hand.t-prev.t)/1000,delta=v(hand.x-prev.x,hand.y-prev.y,hand.z-prev.z);c.last={...hand};
   if(elapsed>.26||elapsed<=0||Math.abs(delta.y)>.48||Math.abs(delta.x)>.65){s.contacts[side]=newContact(hand,wall);continue;}
+  if(c.type==='wall'&&wall&&!wall.climb&&-delta.y>.008){
+   const d=rotateLocal(delta,yaw),into=-(d.x*wall.normal.x+d.z*wall.normal.z);
+   if(into<.025&&c.phase==='ready'){c.type='floor';c.wall=null;}
+  }
   if(c.type==='wall'){
    if(!wall||!c.wall||wall.normal.x!==c.wall.normal.x||wall.normal.z!==c.wall.normal.z){
     s.contacts[side]=newContact(hand,wall);continue;
@@ -209,7 +243,7 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
   }
   // A ready hand may choose a nearby wall, but never change an active floor
   // anchor into a wall or generate an impulse from switching surfaces.
-  if(c.phase==='ready'&&wall){s.contacts[side]=newContact(hand,wall);continue;}
+  if(c.phase==='ready'&&wall&&(wall.climb||Math.abs(delta.y)<.008&&Math.abs(delta.x)+Math.abs(delta.z)>.045)){s.contacts[side]=newContact(hand,wall);continue;}
   const stroke=floorStroke(s,side,c,hand,delta,elapsed,yaw,environment);
   if(stroke)strokes.push({side,...stroke});
  }

@@ -8,7 +8,7 @@ const unit=v=>{const n=Math.max(.00001,norm(v));return vec(v.x/n,v.y/n,v.z/n);};
 const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
 export const createVisualMemory=()=>({last:null,velocity:vec(),hold:null,missing:false,mode:'rest'});
 export function updateVisualMemory(m,current,measured,partial,rest,at,dt,cameraOn=true){
- const fresh=p=>p&&Number.isFinite(p.t)&&at>=p.t&&at-p.t<=150;
+ const fresh=p=>p&&Number.isFinite(p.t)&&at>=p.t&&at-p.t<=205;
  let target=current,rate=42,cap=8;
  if(fresh(measured)){
   const previous=m.last,age=previous?measured.t-previous.t:Infinity;
@@ -19,7 +19,7 @@ export function updateVisualMemory(m,current,measured,partial,rest,at,dt,cameraO
    }else m.velocity=vec();
    m.last={...measured};
   }
-  if(m.missing){rate=19;cap=3.6;}else rate=42;m.missing=false;m.hold=null;m.mode='measured';target=measured;
+  if(m.missing){rate=19;cap=3.6;}else {rate=measured.tag?70:42;cap=measured.tag?12:8;}m.missing=false;m.hold=null;m.mode='measured';target=measured;
  }else if(fresh(partial)&&m.last&&norm(sub(partial,m.last))<.52){
   // At the edge, only direction is usable; keep the last reliable reach.
   if(!m.missing)m.hold={...current};

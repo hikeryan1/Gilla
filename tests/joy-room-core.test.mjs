@@ -164,3 +164,52 @@ test('AprilTag relative roll affects the visual wrist orientation, with mirror c
  assert.equal(localHand(a,.01,'user').roll,-.6);
  assert.equal(localHand(a,.01,'user',true).roll,.6);
 });
+
+test('AprilTag movement uses raw positions even when the rendered wrist lags',()=>{
+ const m=make();
+ const tag=(t,y,held=true)=>({...track(t,.01,.4,.35),tagId:0,motionX:.4,motionY:y,captureHeld:held});
+ m.step(10,tag(10,.35));m.step(76,tag(76,.375));
+ assert.equal(m.s.hopCount,1);assert.ok(m.s.pos.z<3.5);
+});
+test('a small held AprilTag push works at 10 FPS and ignores marker size flutter',()=>{
+ const m=make();
+ const tag=(t,y,area=.01)=>({...track(t,area,.4,.35),tagId:0,motionX:.4,motionY:y,captureHeld:true});
+ m.step(10,tag(10,.35));m.step(110,tag(110,.362,.004));
+ assert.equal(m.s.hopCount,0);
+ m.step(210,tag(210,.375,.025));
+ assert.equal(m.s.hopCount,1);assert.ok(m.s.pos.z<3.5);
+});
+test('a pre-press image can prime but cannot itself launch a push',()=>{
+ const m=make(),tag=(t,y,held)=>({...track(t,.01,.4,y),tagId:0,motionX:.4,motionY:y,captureHeld:held});
+ m.step(10,tag(10,.35,false),null,none);
+ m.step(25,tag(10,.35,false));
+ m.step(43,tag(43,.39,true));
+ assert.equal(m.s.hopCount,1);
+ const n=make();n.step(10,tag(10,.35,false));n.step(43,tag(43,.45,false));assert.equal(n.s.hopCount,0);
+});
+test('raw measured AprilTag jitter does not cause virtual movement while gripped',()=>{
+ const m=make();
+ for(let i=0;i<80;i++)m.step(i*33,{...track(i*33,.01,.4,.35),tagId:0,motionX:.4+Math.sin(i)*.002,motionY:.35+Math.sin(i*.7)*.004,captureHeld:true});
+ assert.equal(m.s.hopCount,0);assert.equal(m.s.travel,0);
+});
+test('a downward push next to an ordinary wall is not mistaken for a wall recoil',()=>{
+ const m=make();m.s.pos.z=ROOM.minZ+.80;m.s.pos.x=4;
+ m.step(10,track(10,.01,.4,.35));m.step(60,track(60,.01,.4,.41));
+ assert.equal(m.s.hopCount,1);
+});
+
+test('one blurred interior tag frame can bridge a small measured stroke without blind motion',()=>{
+ const m=make(),tag=(t,y)=>({...track(t,.01,.4,y),tagId:0,motionX:.4,motionY:y,captureHeld:true});
+ m.step(10,tag(10,.35));
+ m.step(43,{...tag(10,.35),visible:false});
+ assert.equal(m.s.hopCount,0);assert.equal(m.s.travel,0);assert.equal(m.s.contacts.left,null);
+ m.step(76,tag(76,.39));
+ assert.equal(m.s.hopCount,1);assert.ok(m.s.travel>0);
+});
+test('reappearance after a long or edge occlusion cannot bridge into a false push',()=>{
+ const tag=(t,x,y)=>({...track(t,.01,x,y),tagId:0,motionX:x,motionY:y,captureHeld:true});
+ for(const [x,end] of [[.4,210],[.97,76]]){
+  const m=make();m.step(10,tag(10,x,.35));m.step(43,{...tag(10,x,.35),visible:false});
+  m.step(end,tag(end,x,.41));assert.equal(m.s.hopCount,0);assert.equal(m.s.travel,0);
+ }
+});
