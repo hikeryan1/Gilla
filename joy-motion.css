@@ -6,3 +6,12 @@
 .preview video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 #preview{position:relative;z-index:1}
 #cover{z-index:2}
+
+/* Live video is never obscured by its tracking overlay in the lab. In the
+   game the real video stays in a compact persistent dock inside fullscreen. */
+.native-preview #preview{background:transparent}
+#live-camera-dock{position:fixed;z-index:10020;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:clamp(84px,14vw,110px);aspect-ratio:4/3;border:1px solid #60796a;border-radius:7px;overflow:hidden;background:#080e0b;pointer-events:none}
+#live-camera-dock[hidden]{display:none}
+#live-camera-dock video{display:block;width:100%;height:100%;object-fit:contain}
+#live-dock-label{position:absolute;bottom:0;left:0;right:0;background:#101b19c9;color:#fff;font:600 9px system-ui;text-align:center;padding:2px}
+.play-view #live-camera-dock,.room-panel:fullscreen #live-camera-dock{top:max(140px,calc(env(safe-area-inset-top) + 125px));bottom:auto}
