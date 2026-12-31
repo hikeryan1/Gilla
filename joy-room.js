@@ -1,6 +1,6 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist} from './joy-room-core.js?v=3';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist} from './joy-room-core.js?v=4';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -65,17 +65,18 @@ export async function createJoyRoom(){
  }
  const up=V(0,1,0),forward=V(0,0,-1);
  function connect(mesh,a,b){const vec=b.clone().sub(a);mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.scale.set(1,Math.max(.001,vec.length()),1);mesh.quaternion.setFromUnitVectors(up,vec.normalize());}
- function showArm(side,pose,grip,contact,dt){
+ function showArm(side,pose,grip,contact,extension,dt){
   const r=rigs[side],sign=side==='left'?-1:1;
   r.contact.visible=!!contact;
   const shoulderLocal={x:sign*.31,y:1.13,z:.06};
-  // Wrist follows the camera-space target; a trigger changes locomotion, not
-  // the arm's position. Never teleport a high hand to the virtual floor.
+  // The same camera-space direction drives the natural and extended poses.
+  // Only the held trigger extends its corresponding arm.
   const target=visualWrist(pose,{aspect:camera.aspect,pitch:view.pitch,fov:camera.fov});
   const desired=handWorld(state.pos,target,view.yaw);
   desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));
   // Solve the actual two-bone geometry in body space, with a continuous elbow bend.
-  const end=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
+  const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
+  const end=extendedWrist(shoulderLocal,measured,r.ik.lengths.upper+r.ik.lengths.lower,extension);
   const solved=solveStableArm(r.ik,shoulderLocal,end,{x:sign*.6,y:-.8,z:.15},dt||1/60,sign);
   const world=p=>{const w=handWorld(state.pos,p,view.yaw);return V(w.x,w.y,w.z);};
   const shoulder=world(solved.shoulder),elbow=world(solved.elbow),wrist=world(solved.wrist);
@@ -127,17 +128,17 @@ export async function createJoyRoom(){
  window.addEventListener('pagehide',()=>stopLook());document.addEventListener('visibilitychange',()=>{wasHidden=document.hidden;if(!document.hidden){rebase();lastTick=0;}});
  function resize(){const w=Math.max(1,container.clientWidth),h=Math.max(1,container.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
  const observer=new ResizeObserver(resize);observer.observe(container);resize();refreshLook();
- const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c||'free');e.classList.toggle('active',!!c);};
+ const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'ready':c||'free');e.classList.toggle('active',!!c);};
  function update(input){
   const t=input.at,dt=lastTick?Math.min(.055,Math.max(0,(t-lastTick)/1000)):0;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
   const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09;
   const result=roomStep(state,{...input,yaw:view.yaw,dt,allow:!turning&&!pending&&!wasHidden&&input.cameraOn,sensitivity:Number($('gain').value)});
   camera.position.set(state.pos.x,state.pos.y+ROOM.eye,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
-  for(const k of ['left','right'])showArm(k,state.visualHands[k],!!state.hands[k]&&input.trigger?.[k],result.contacts[k],dt);
+  for(const k of ['left','right'])showArm(k,state.visualHands[k],!!(input.trigger?.[k]&&input.trigger?.available?.[k]),result.contacts[k],result.extended[k],dt);
   renderer.render(scene,camera);
   if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m';
    contactLabel('left',result.contacts.left);contactLabel('right',result.contacts.right);
-   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.contacts.left||result.contacts.right?'Surface contact':!input.cameraOn?'Start camera below':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Searching for controllers…':'Hold a trigger and make a short push';
+   $('room-status').textContent=turning?'Turning · movement paused':state.climbing?'Climb contact':result.hopping?'Hopping · '+result.hopCount:result.contacts.left||result.contacts.right?'Arm extended · push down':!input.cameraOn?'Start camera below':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Searching for controllers…':'Hold ZL or ZR · short downward push';
   }
  }
  return {update};
