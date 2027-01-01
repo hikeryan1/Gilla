@@ -1,9 +1,9 @@
-import {createJoyRoom} from './joy-room.js?v=27';
+import {createJoyRoom} from './joy-room.js?v=28';
 import {readGamepads} from './controller-test-core.js';
-import {CONTROLS,readPadControls,learnBinding} from './joy-pad-core.js?v=2';
+import {CONTROLS,readPadControls,learnBinding} from './joy-pad-core.js?v=3';
 const $=id=>document.getElementById(id),storeKey='gilla-pad-v2';
 let saved={};
-try{const current=localStorage.getItem(storeKey),item=JSON.parse(current||localStorage.getItem('gilla-pad-v1')||'{}');if(item&&typeof item==='object'&&!Array.isArray(item))saved=item;if(!current){delete saved.grabRight;localStorage.setItem(storeKey,JSON.stringify(saved));}}catch{}
+try{const current=localStorage.getItem(storeKey),item=JSON.parse(current||localStorage.getItem('gilla-pad-v1')||'{}');if(item&&typeof item==='object'&&!Array.isArray(item))saved=item;if(!current)delete saved.grabRight;delete saved.selectLeft;delete saved.selectRight;localStorage.setItem(storeKey,JSON.stringify(saved));}catch{}
 const save=()=>{try{localStorage.setItem(storeKey,JSON.stringify(saved));}catch{}};
 const poll=()=>{try{return readGamepads(navigator.getGamepads?.()||[]);}catch{return []}};
 let devices=poll(),previous=devices,baseline=devices,mapping=null,queue=[],waitUntil=0,waitingNeutral=false,lastUI=-1000,frame=0,room=null;
@@ -53,8 +53,8 @@ function tick(t){
   }
  }
  const pad=readPadControls(devices,saved);
- const controls=mapping?{trigger:empty(),shoulders:empty(),grabButtons:empty(),selectButtons:empty(),sticks:{left:neutral(),right:neutral()}}:pad;
- if(room)room.update({at:t,devices,trigger:controls.trigger,shoulders:controls.shoulders,grabButtons:controls.grabButtons,selectButtons:controls.selectButtons,sticks:controls.sticks,inputPaused:!!mapping,cameraOn:false,horizontalFlip:false,samples:[],tracks:{},neutral:{}});
+ const controls=mapping?{trigger:empty(),shoulders:empty(),grabButtons:empty(),sticks:{left:neutral(),right:neutral()}}:pad;
+ if(room)room.update({at:t,devices,trigger:controls.trigger,shoulders:controls.shoulders,grabButtons:controls.grabButtons,sticks:controls.sticks,inputPaused:!!mapping,cameraOn:false,horizontalFlip:false,samples:[],tracks:{},neutral:{}});
  if(t-lastUI>=100){refresh(pad);lastUI=t;}
  previous=devices;frame=requestAnimationFrame(tick);
 }

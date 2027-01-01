@@ -6,15 +6,14 @@ import {createRoomState,roomStep} from '../joy-room-core.js';
 const paired='Joy-Con (L/R) Extended Gamepad';
 const pad=(id=paired,{index=0,mapping='',press=[],axes=[0,0,0,0]}={})=>readGamepads([{id,index,mapping,buttons:Array.from({length:17},(_,i)=>({pressed:press.includes(i),value:Number(press.includes(i))})),axes}]);
 const control=name=>CONTROLS.find(c=>c.name===name);
-test('recognized paired Joy-Cons map all twelve inputs; left pickup is UP, not down',()=>{
+test('recognized paired Joy-Cons map all ten inputs; left pickup is UP, not down',()=>{
  const devices=pad(paired,{press:[6,7,12,2,4,5,14,3],axes:[.8,-.9,-.4,.2]});
- const p=readPadControls(devices);assert.equal(Object.keys(p.bindings).length,12);
+ const p=readPadControls(devices);assert.equal(Object.keys(p.bindings).length,10);
  assert.equal(p.trigger.left,true);assert.equal(p.trigger.right,true);assert.equal(p.grabButtons.left,true);assert.equal(p.grabButtons.right,true);
  assert.equal(p.shoulders.left,true);assert.equal(p.shoulders.right,true);
  assert.deepEqual(p.sticks.left,{x:.8,y:.9,available:true});assert.deepEqual(p.sticks.right,{x:-.4,y:-.2,available:true});
  assert.equal(readPadControls(pad(paired,{press:[13]})).grabButtons.left,false);
- assert.equal(p.selectButtons.left,true);assert.equal(p.selectButtons.right,true);
- const onlyY=readPadControls(pad(paired,{press:[3]}));assert.equal(onlyY.grabButtons.right,false);assert.equal(onlyY.selectButtons.right,true);
+ const onlyY=readPadControls(pad(paired,{press:[3]}));assert.equal(onlyY.grabButtons.right,false);assert.equal(onlyY.selectButtons,undefined);
 });
 test('raw unknown layouts do not silently assume standard axes or buttons',()=>{
  const p=readPadControls(pad('Joy-Con (R) Gamepad',{press:[3]}));
@@ -48,8 +47,8 @@ test('camera-free ZR preparation and ZL push move through virtual floor contact'
  assert.ok(state.hopCount>=1);assert.ok(state.travel>.3);
 });
 
-test('explicit right X mapping switches the paired Y default to the other face slot',()=>{
+test('explicit physical X mapping overrides the paired default',()=>{
  const d=pad(paired,{press:[3]});
  const saved={grabRight:{kind:'button',index:3,id:paired,key:d[0].key}};
- const p=readPadControls(d,saved);assert.equal(p.grabButtons.right,true);assert.equal(p.selectButtons.right,false);assert.equal(p.bindings.selectRight.index,2);
+ const p=readPadControls(d,saved);assert.equal(p.grabButtons.right,true);assert.equal(p.selectButtons,undefined);assert.equal(p.bindings.grabRight.index,3);
 });

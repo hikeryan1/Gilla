@@ -8,7 +8,6 @@ export const CONTROLS=[
  button('push','left',6,'ZL · Push'),button('prepare','right',7,'ZR · Prepare'),
  button('climbLeft','left',4,'L · Climb'),button('climbRight','right',5,'R · Climb'),
  button('grabLeft','left',12,'↑ · Toggle grip'),button('grabRight','right',3,'X · Toggle grip'),
- button('selectLeft','left',14,'← · Select module'),button('selectRight','right',2,'Y · Select module'),
  axis('leftX','left',0,1,'Left stick →'),axis('leftY','left',1,-1,'Left stick ↑'),
  axis('rightX','right',2,1,'Right stick →'),axis('rightY','right',3,-1,'Right stick ↑')
 ];
@@ -26,15 +25,9 @@ export function defaultBindings(devices,saved={}){
  const out={};
  for(const c of CONTROLS){
   if(matchingDevice(devices,saved[c.name])&&saved[c.name].kind===c.kind){out[c.name]=saved[c.name];continue;}
-  const candidate=d=>{
-   if(c.name==='grabRight'||c.name==='selectRight'){
-    // The paired iPad layout reported by the player has Y on slot 3.
-    // Respect explicit mappings, and use the other face slot if one is learned.
-    const other=c.name==='grabRight'?'selectRight':'grabRight',known=saved[other];
-    const index=matchingDevice([d],known)&&[2,3].includes(known.index)?(known.index===2?3:2):applePair(d)?(c.name==='grabRight'?2:3):c.index;
-    return {...c,index};
-   }return c;
-  };
+  // Player reported that the paired iPad mapping put Y on slot 3.
+  // Explicit physical X mapping still takes precedence.
+  const candidate=d=>c.name==='grabRight'&&applePair(d)?{...c,index:2}:c;
   const d=devices.find(x=>paired(x)&&has(x,candidate(x)))??devices.find(x=>x.mapping==='standard'&&individual(x,c.side)&&has(x,candidate(x)));
   if(d){const b=candidate(d);out[c.name]={kind:c.kind,index:b.index,id:d.id,key:d.key,sign:c.direction??1,center:0};}
  }
@@ -54,7 +47,7 @@ export function readPadControls(devices,saved={}){
  }
  const pair=(left,right)=>({left:!!values[left],right:!!values[right],available:{left:available[left],right:available[right]}});
  const stick=side=>({x:values[side+'X'],y:values[side+'Y'],available:available[side+'X']&&available[side+'Y']});
- return {bindings,values,available,trigger:pair('push','prepare'),shoulders:pair('climbLeft','climbRight'),grabButtons:pair('grabLeft','grabRight'),selectButtons:pair('selectLeft','selectRight'),sticks:{left:stick('left'),right:stick('right')}};
+ return {bindings,values,available,trigger:pair('push','prepare'),shoulders:pair('climbLeft','climbRight'),grabButtons:pair('grabLeft','grabRight'),sticks:{left:stick('left'),right:stick('right')}};
 }
 // Learn only a deliberately moved axis, ignoring axes already used by
 // another logical input. The sign and center are calibrated from this move.

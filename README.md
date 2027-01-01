@@ -1,13 +1,14 @@
-# v27 — modular mechanical workshop
+# v28 — Gilla: The Unknown Halls
 
-Four stationary, clearly artificial green mechanical ape displays stand in the yellow room. Each contains a base, upper chassis, sensor pod and two detachable tool cartridges. Solid enamel housings, metal connections, indicator lights and rigid geometry distinguish these from living models. All interactions are blood-free and virtual.
+The main game is an original non-graphic escape round in a procedural 9-by-9 yellow-room labyrinth. All attack and mannequin-disassembly mechanics have been removed.
 
-- Tap **X** (right) or **↑** (left) once to close the corresponding grip; tap again to open. Grips operate independently on props and display modules.
-- Aim at a nearby module and tap **Y** (right) or **←** (left) to select it. The corresponding trigger releases an ordinary tool or sensor connector. Select the base and upper chassis with different hands and press both triggers together to disconnect the main connector.
-- A selected or held display module reserves the triggers, so locomotion and climbing are disabled until it is released. Both triggers must return to neutral before locomotion resumes.
-- Detached modules follow the hand, retain capped throw velocity on release, collide with the room and reassemble five seconds after the most recent disconnect. Attached accessories remain connected to a detached chassis.
-- Controller setup includes a physical Map X button. The paired extended-gamepad default swaps slots 2 and 3 based on the player's report; custom mappings can override it. The old right-grip assignment is cleared once on migration, other learned inputs are retained.
-- The room keeps the v26 arm sensitivity, orientation, momentum and climbing. On-screen module test controls and keyboard F/G and T/H support basic testing. Stay seated and use virtual controls; no real-world movements are needed.
+- Survive **120 active seconds**, starting with the Start round button. Five friendly green ape bots spread out, regroup and flee the pursuing shadow creature.
+- Standard doorways connect the entire maze. Additional gold-edged narrow passages admit the player and bots but are physically too small for the pursuer. Maze walls, floor contacts and virtual hands are collision-constrained.
+- The pursuer uses line of sight, noise awareness, recent target memory and graph-based navigation. It can sprint at 6.15 virtual metres/second, search corners and pursue different targets.
+- Each capture briefly stops you, gives you a short escape window, and adds a visible purple lock band to an intact hand. The first two captures reduce movement speed; the third ends the round. No dismemberment or injury depiction.
+- Use the established camera-free Joy-Con ZR preparation, ZL repeated push, independent arm sticks and iPad orientation. Touch and keyboard controls remain available.
+- For this first maze round, wall-climbing and object pickups are disabled so the pursuer's navigation and shortcut boundaries remain predictable. The [practice room](practice-room.html) preserves wall climbing and toggle-grip movable objects, without the mannequin or attack system.
+- The game pauses during mapping, avatar inspection or backgrounding. Restart starts a fresh round. Play seated with the display visible; all movement is virtual.
 
 # v26 — controller feel update
 
