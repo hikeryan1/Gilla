@@ -1,6 +1,8 @@
+import {buildArmShell} from './halls-arm-shell.js?v=39';
+import {colorHunterMesh} from './halls-hunter-color.js?v=39';
 // Imported user-provided skinned actors. No locomotion/root translation is
 // authored here: the movement core remains authoritative.
-const ACTOR_URLS={player:new URL('./assets/models/player.glb.gz?v=38',import.meta.url),monster:new URL('./assets/models/monster.glb.gz?v=38',import.meta.url)};
+const ACTOR_URLS={player:new URL('./assets/models/player.glb.gz?v=39',import.meta.url),monster:new URL('./assets/models/monster.glb.gz?v=39',import.meta.url)};
 export async function loadHallsActor(kind){
  const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
  const response=await fetch(ACTOR_URLS[kind]);if(!response.ok)throw Error('Model download '+response.status);
@@ -20,17 +22,19 @@ function animationBank(T,gltf){
   mixer.update(Math.min(.06,Math.max(0,dt||0)));
  }};
 }
-// Keep only triangles influenced by arm and shoulder bones for first person.
-// This prevents eyes/head and the inside of the torso occluding the camera.
+// A plane-cut closed shell retains the model's actual fur, hands and arm
+// geometry, without exposing jagged weight-filtered torso polygons.
 export function armOnlyGeometry(T,mesh){
- const g=mesh.geometry,idx=g.index,skin=g.attributes.skinIndex,weight=g.attributes.skinWeight;
- if(!idx||!skin||!weight)throw Error('Player body is not indexed/skinned');
- const valid=new Set(mesh.skeleton.bones.map((b,i)=>/^(shoulder|upperarm|forearm|hand)_[LR]$/.test(b.name)?i:-1).filter(i=>i>=0));
- const count=g.attributes.position.count,arm=new Float32Array(count),indices=[];
- for(let i=0;i<count;i++)for(let j=0;j<4;j++)if(valid.has(skin.array[i*4+j]))arm[i]+=weight.array[i*4+j];
- for(let i=0;i<idx.count;i+=3){const a=idx.getX(i),b=idx.getX(i+1),c=idx.getX(i+2);if((arm[a]+arm[b]+arm[c])/3>=.57&&Math.min(arm[a],arm[b],arm[c])>=.23)indices.push(a,b,c);}
- if(indices.length<100)throw Error('No arm triangles found');
- const result=g.clone();result.setIndex(indices);result.clearGroups();return result;
+ const g=mesh.geometry,a=g.attributes;
+ if(!g.index||!a.skinIndex||!a.skinWeight||!a.uv||!a.normal)throw Error('Player body is not indexed/skinned');
+ const shell=buildArmShell({positions:a.position.array,normals:a.normal.array,uvs:a.uv.array,joints:a.skinIndex.array,weights:a.skinWeight.array,indices:g.index.array,boneNames:mesh.skeleton.bones.map(b=>b.name)});
+ const result=new T.BufferGeometry();
+ result.setAttribute('position',new T.Float32BufferAttribute(shell.positions,3));
+ result.setAttribute('normal',new T.Float32BufferAttribute(shell.normals,3));
+ result.setAttribute('uv',new T.Float32BufferAttribute(shell.uvs,2));
+ result.setAttribute('skinIndex',new T.Uint16BufferAttribute(shell.joints,4));
+ result.setAttribute('skinWeight',new T.Float32BufferAttribute(shell.weights,4));
+ result.setIndex(shell.indices);result.computeBoundingSphere();return result;
 }
 export function createRiggedPlayer(T,gltf){
  const group=new T.Group(),model=gltf.scene;group.name='Player imported rig';group.add(model);
@@ -38,6 +42,7 @@ export function createRiggedPlayer(T,gltf){
  const body=model.getObjectByName('body_mesh'),eyes=model.getObjectByName('eyes_mesh');
  if(!body?.isSkinnedMesh)throw Error('Missing body rig');
  const full=body.geometry,arms=armOnlyGeometry(T,body),bank=animationBank(T,gltf),chains={};
+ const fullMaterial=body.material,armMaterial=fullMaterial.clone();armMaterial.side=T.FrontSide;
  for(const [side,s] of [['left','L'],['right','R']]){
   const upper=model.getObjectByName('upperarm_'+s),lower=model.getObjectByName('forearm_'+s),hand=model.getObjectByName('hand_'+s);
   if(!upper||!lower||!hand)throw Error('Missing '+side+' arm joints');
@@ -69,7 +74,7 @@ export function createRiggedPlayer(T,gltf){
   }
  }
  function update({dt=0,speed=0,inspecting=false,preview='Idle',poses={}}={}){
-  if(firstPerson===inspecting||firstPerson===null){firstPerson=!inspecting;body.geometry=firstPerson?arms:full;model.position.y=inspecting?0:-.245;if(eyes)eyes.visible=!firstPerson;}
+  if(firstPerson===inspecting||firstPerson===null){firstPerson=!inspecting;body.geometry=firstPerson?arms:full;body.material=firstPerson?armMaterial:fullMaterial;model.position.y=inspecting?0:-.245;if(eyes)eyes.visible=!firstPerson;}
   // Full-body clips remain unmodified in the inspection view; action IK
   // replaces only the six relevant arm joints in first person.
   const name=inspecting?preview:speed>4.1?'Run':speed>.35?'Walk':'Idle';
@@ -81,7 +86,7 @@ export function createRiggedPlayer(T,gltf){
 export function createRiggedHunter(T,gltf){
  const group=new T.Group(),model=gltf.scene;group.name='Grinner imported rig';group.add(model);
  model.rotation.y=Math.PI+.12368;model.scale.setScalar(1.23);model.position.y=-.035;
- const bank=animationBank(T,gltf);model.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=false;}});
+ const bank=animationBank(T,gltf);model.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=false;colorHunterMesh(T,o);}});
  return {group,animations:bank.names,update(h,dt){group.position.set(h.pos.x,h.world.nav.base,h.pos.z);group.rotation.y=h.yaw;
   const name=h.speed<.14?'Idle':h.speed>3.6?'Run':'Walk';bank.play(name,dt,name==='Run'?Math.min(1.4,Math.max(.78,h.speed/5)):name==='Walk'?Math.min(1.7,Math.max(.75,h.speed/1.85)):1);
  }};

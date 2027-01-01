@@ -342,3 +342,9 @@ The supplied skinned player GLB now replaces the procedural first-person arms wh
 A Grinner uses the supplied skinned mesh and Idle, Walk and Run clips with a neutral matte material. It patrols the furnished halls, detects nearby/visible movement, follows the last known location, navigates around walls and furniture using A* and uses the two physical stairways. Capture freezes play and displays a retry overlay; no graphic attack animation is used. Disable Monster to explore. Reset position also resets the hunter. When a model cannot load, the existing procedural player remains available and the hunter does not become an invisible obstacle.
 
 The binary GLBs are compressed for browsers with gzip DecompressionStream; both use the pinned existing Three.js release. Models load independently while the map starts. No changes to the V36 movement controls, map, audio or flicker settings. See assets/models/CREDITS.md for supplied model attribution and edits.
+
+### v39 — Closed first-person shoulders and Grinner colors
+
+The player keeps the exact imported arms and fingers, but first-person geometry is now sliced at each upper arm, reweighted away from the torso, and sealed with a rounded shoulder cap. Front-face-only lighting prevents rendering interior backfaces. The full original mesh is still used in Inspect avatar. Existing solved wrist targets, controls, and physics are unchanged.
+
+Grinner's original mesh and locomotion clips now use a new warm russet-brown fur palette, pale intact facial mask, dark hand/face accents and a subtle procedural surface grain, replacing V38's neutral material. The AI, map and capture behavior are unchanged.
