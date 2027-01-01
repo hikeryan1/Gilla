@@ -111,6 +111,16 @@ export function createWideFloor(level,seed=19254){
   for(const b of buckets[cellOf(p)]){const dx=p.x-clamp(p.x,b.minX,b.maxX),dz=p.z-clamp(p.z,b.minZ,b.maxZ);if(dx*dx+dz*dz<(r+.0005)**2)return false;}return true;
  }
  function clear(p,r=RADIUS){return solidClear(p,r)&&!STAIRS.some(s=>contains(s,p,r));}
+ // Hunter-only airborne clearance. Furniture has conservative visual height
+ // bounds; walls, pillars, stair openings and doorway lintels stay solid.
+ const furnitureTop={chair:1.05,desk:1.35,table:.95,sofa:1.12,cabinet:1.80,shelf:2.25,bench:.75,cart:.95,boxes:.9,plant:1.38,counter:1.25};
+ function airClear(p,r=RADIUS,y=0,actorHeight=2.25){
+  if(p.x<-HALF+r||p.x>HALF-r||p.z<-HALF+r||p.z>HALF-r||y<0||y+actorHeight>HEIGHT-.05||STAIRS.some(s=>contains(s,p,r)))return false;
+  const touches=b=>{const dx=p.x-clamp(p.x,b.minX,b.maxX),dz=p.z-clamp(p.z,b.minZ,b.maxZ);return dx*dx+dz*dz<(r+.0005)**2;};
+  for(const b of buckets[cellOf(p)])if(touches(b)&&(b.kind!=='furniture'||y<(furnitureTop[b.shape]??2.25)*(b.scale??1)+.10))return false;
+  for(const b of lintels)if(y+actorHeight>b.y-b.h/2-.045&&touches({minX:b.x-b.w/2,maxX:b.x+b.w/2,minZ:b.z-b.d/2,maxZ:b.z+b.d/2}))return false;
+  return true;
+ }
  function line(a,b,r=.025,allowShaft=false){const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.09));for(let i=0;i<=n;i++){let t=i/n;if(!(allowShaft?solidClear:clear)({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},r))return false;}return true;}
  function clipHand(a,b,allowShaft=false){const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.05)),p={...a,y:clamp(b.y,.045,HEIGHT-.07)};for(let i=1;i<=n;i++){let t=i/n,q={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};if(!(allowShaft?solidClear:clear)(q,.075))break;p.x=q.x;p.z=q.z;}return p;}
  function resolve(old,wanted,r=RADIUS,allowShaft=false){const pass=allowShaft?solidClear:clear;let p=copy(old),dx=wanted.x-old.x,dz=wanted.z-old.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.08));for(let i=0;i<n;i++){if(pass({x:p.x+dx/n,z:p.z},r))p.x+=dx/n;if(pass({x:p.x,z:p.z+dz/n},r))p.z+=dz/n;}p.y=wanted.y??p.y;return p;}
@@ -126,7 +136,7 @@ export function createWideFloor(level,seed=19254){
    }
   }return best;
  }
- return {level,bounds:{...bounds},side:SIDE,cell:CELL,count:SIDE*SIDE,height:HEIGHT,center,cellOf,walls,lintels,fixtures,rooms,furniture,solidClear,clear,resolve,clipHand,line,grip,holes:STAIRS};
+ return {level,bounds:{...bounds},side:SIDE,cell:CELL,count:SIDE*SIDE,height:HEIGHT,center,cellOf,walls,lintels,fixtures,rooms,furniture,solidClear,clear,airClear,resolve,clipHand,line,grip,holes:STAIRS};
 }
 export function createWideHalls(){
  const floors=[createWideFloor(0),createWideFloor(1)],nav={level:0,stair:null,base:0},spawn={x:-30.5,y:0,z:19.5},spawnYaw=0;
@@ -158,6 +168,6 @@ export function createWideHalls(){
  }
  function clipHand(a,b){const p=floors[nav.level].clipHand(a,b,!!nav.stair);if(nav.stair)p.x=clamp(p.x,nav.stair.minX+.09,nav.stair.maxX-.09);return p;}
  function surfaceAt(p){const s=nav.stair;if(s&&p.x>=s.minX-.1&&p.x<=s.maxX+.1)return clamp(progress(s,p),0,1)*RISE;return nav.level*RISE;}
- const environment={resolve,resolveHand:clipHand,surface:()=> 'floor',wallContact:()=>null,maxClimb:bounds.maxClimb,climbBounds:bounds,climbTarget:(...a)=>nav.stair?null:floors[nav.level].grip(...a)};
+ const environment={resolve,resolveHand:clipHand,surface:()=> 'floor',wallContact:()=>null,maxClimb:bounds.maxClimb,jumpHeight:2.15,airCatch:true,climbBounds:bounds,climbTarget:(...a)=>nav.stair?null:floors[nav.level].grip(...a)};
  return {floors,nav,spawn,spawnYaw:0,bounds,stairs:STAIRS,reset,resolve,clipHand,surfaceAt,environment,activeFloor:()=>floors[nav.level]};
 }

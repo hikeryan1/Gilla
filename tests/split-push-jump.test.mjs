@@ -50,7 +50,7 @@ test('jump does not fire on connection or while mapping, Space fallback jumps, a
  const world=createWideHalls(),state=createRoomState();Object.assign(state.pos,world.spawn);
  const m=run({environment:world.environment,state});m.step(5,{jumpAvailable:false});m.step(80,{jump:true});assert.equal(state.pos.y,0);
  m.step(5,{enabled:false,jump:true});m.step(60,{jump:true});assert.equal(state.pos.y,0);
- m.step(1,{assist:true});assert(state.jump.active);m.step(100);assert.equal(state.pos.y,0);assert(world.floors[0].clear(state.pos));
+ m.step(1,{assist:true});assert(state.jump.active);m.step(200);assert.equal(state.pos.y,0);assert(world.floors[0].clear(state.pos));
 });
 test('Apple paired physical B is slot 1, standard B is slot 0; raw layouts can map B',()=>{
  const pad=(id,mapping,press=[])=>readGamepads([{id,index:0,mapping,axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({pressed:press.includes(i),value:Number(press.includes(i))}))}]);
@@ -90,4 +90,21 @@ test('non-overlapping alternate taps do not gain a chord bonus; holding both doe
  let chord=false;for(let i=0;i<120;i++){m.step(1);chord||=!!m.state.buttonPush.active?.chord;}
  assert(!chord);assert.equal(m.state.hopCount,2);
  const held=run();held.step(8);held.step(300,{left:true,right:true});assert.equal(held.state.hopCount,1);
+});
+test('Yellow Halls B jumps over twice as high, without repeated or midair jumps',()=>{
+ const world=createWideHalls(),m=run({environment:world.environment});Object.assign(m.state.pos,world.spawn);m.step(5);let apex=0;
+ for(let i=0;i<280;i++){m.step(1,{jump:i===0||i>=30});apex=Math.max(apex,m.state.pos.y);}
+ assert(apex>2.06&&apex<=2.16);assert.equal(m.state.pos.y,0);assert.equal(m.state.hopCount,0);assert.equal(m.state.travel,0);
+});
+test('held shoulder catches the wall during high jump then holds and releases',()=>{
+ const world=createWideHalls(),s=createRoomState();Object.assign(s.pos,{x:-27,y:0,z:-57.2});const m=run({environment:world.environment,state:s});m.step(5);
+ const grip={buttons:{left:true,right:false,available:{left:true,right:true}},enabled:true,mode:'auto'};
+ m.step(1,{jump:true});m.step(32);assert(s.jump.active&&s.pos.y>1.4);m.step(50,{climbControl:grip});
+ assert(s.anchors.left?.type==='wall');assert(s.climbing);assert(s.pos.y>2.1);const height=s.pos.y;m.step(150,{climbControl:grip});assert(Math.abs(s.pos.y-height)<.01);
+ m.step(240,{climbControl:{...grip,buttons:{...grip.buttons,left:false}}});assert.equal(s.pos.y,0);
+});
+test('B has launch priority on a simultaneous shoulder press, then held grip catches',()=>{
+ const w=createWideHalls(),s=createRoomState();Object.assign(s.pos,{x:-27,y:0,z:-57.2});const m=run({environment:w.environment,state:s});m.step(5);
+ const grip={buttons:{left:true,right:false,available:{left:true,right:true}},enabled:true,mode:'auto'};
+ m.step(1,{jump:true,climbControl:grip});assert(s.jump.active&&s.pos.y>0);m.step(65,{climbControl:grip});assert(s.climbing&&s.anchors.left);
 });

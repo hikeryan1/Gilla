@@ -352,3 +352,9 @@ Grinner's original mesh and locomotion clips now use a new warm russet-brown fur
 ### v40 — Source-textured Grinner
 
 Replaces the V39 invented vertex-color material with the supplied Grinner's actual UV-mapped albedo layout, retaining its source gray-blue fur, face shading and texture detail. Red-painted areas and hands receive non-graphic fur coloring and the eye markings follow the supplied eye-joint positions. The source triangle geometry, UVs, skin bind matrices, Idle/Walk/Run data and AI remain unchanged; the new albedo is embedded and compressed for fast loading. Player arms and controls remain as in V39.
+
+### v41 — Agile Grinner pursuit and airborne wall grips
+
+The hunter now patrols at 3.15 m/s, searches at 6.1 m/s and chases at up to 9.25 m/s, using a brief 10.2 m/s predictive interception pace when the player's observed movement supports it. Acceleration, faster turn response, continuous waypoint traversal, longer memory and actual shortest-path stair/doorway routing improve pursuit across corners. The hunter can execute validated leaps and vaults over low furniture; walls, lintels and stair shafts remain solid. It climbs toward an elevated player using a usable wall approach, moves vertically up to 3.12 m and releases/drops when the target leaves. Its existing Run animation and procedural arm reach are layered during wall climbing; no new supplied climb/jump clips were present.
+
+The Yellow Halls player's B jump now rises approximately 2.15 m (previously 0.76 m). Hold L or R while airborne to catch a reachable wall, including when the initial press was too far away. Holding a grip keeps the avatar supported, and alternating L/R still climbs. B takes priority over a simultaneous new shoulder press to begin the jump. ZL/ZR push strength, rhythm, player model, Grinner texture and all map geometry are unchanged. These are virtual controls; no real jumping or climbing is required.

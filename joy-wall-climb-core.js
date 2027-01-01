@@ -34,7 +34,7 @@ export function createWallClimb(){
 }
 function reset(c,prev,mode){const pulls=c.pulls;Object.assign(c,createWallClimb(),{previous:prev,mode,pulls});}
 const reachable=(pos,side,yaw,anchor,reach)=>anchor&&distance(shoulder(pos,side,yaw),anchor.point)<reach-.006&&(side==='left'?-1:1)*local(pos,anchor.point,yaw).x>.075;
-export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},visualWrists={},mode='auto',enabled=true,dt=0,targetFor=null}){
+export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},visualWrists={},mode='auto',enabled=true,dt=0,targetFor=null,airCatch=false}){
  const now=Object.fromEntries(SIDES.map(k=>[k,!!(buttons[k]&&buttons.available?.[k])]));
  const connected=SIDES.some(k=>buttons.available?.[k]);
  if(!enabled||!connected||c.mode!==null&&c.mode!==mode){reset(c,now,mode);return {active:false,phase:'idle',rise:0,pulls:c.pulls};}
@@ -45,6 +45,9 @@ export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},
  if(c.phase==='hold'&&!c.anchors.left&&!c.anchors.right){reset(c,now,mode);return {active:false,phase:'idle',rise:0,pulls:c.pulls};}
  // The opposite hand can be queued once while the current pull finishes.
  for(const k of rising)if(k!==c.lastSide)c.queued=k;
+ // A held grip can acquire a wall during flight, even if the initial
+ // button edge occurred too far from the surface.
+ if(airCatch&&(c.phase==='idle'||c.phase==='hold'&&!c.anchors.left&&!c.anchors.right)&&!c.queued){const held=SIDES.find(k=>now[k]);if(held)c.queued=held;}
  const begin=()=>{
   const k=c.queued;if(!k)return;
   c.queued=null;
@@ -75,6 +78,7 @@ export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},
   }
  }
  if(c.phase==='reach'){
+  if(airCatch&&!c.anchors.left&&!c.anchors.right){const target=targetFor?targetFor(pos,c.side,yaw,reach):wallGripTarget(pos,c.side,yaw,bounds,reach);if(target)c.target=target;}
   c.time+=dt;
   if(c.time>=CLIMB.reachTime){
    if(!reachable(pos,c.side,yaw,c.target,reach)){reset(c,now,mode);return {active:false,phase:'idle',rise:0,pulls:c.pulls};}

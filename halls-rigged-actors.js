@@ -86,7 +86,31 @@ export function createRiggedHunter(T,gltf){
  const group=new T.Group(),model=gltf.scene;group.name='Grinner imported rig';group.add(model);
  model.rotation.y=Math.PI+.12368;model.scale.setScalar(1.23);model.position.y=-.035;
  const bank=animationBank(T,gltf);model.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=false;if(!o.material?.map)throw Error("Missing supplied Grinner albedo");o.material.map.anisotropy=4;}});
- return {group,animations:bank.names,update(h,dt){group.position.set(h.pos.x,h.world.nav.base,h.pos.z);group.rotation.y=h.yaw;
-  const name=h.speed<.14?'Idle':h.speed>3.6?'Run':'Walk';bank.play(name,dt,name==='Run'?Math.min(1.4,Math.max(.78,h.speed/5)):name==='Walk'?Math.min(1.7,Math.max(.75,h.speed/1.85)):1);
+ model.updateMatrixWorld(true);
+ const arms=['L','R'].map(side=>({side,upper:model.getObjectByName('upperarm_'+side),lower:model.getObjectByName('lowerarm_'+side),hand:model.getObjectByName('hand_'+side)})).filter(c=>c.upper&&c.lower&&c.hand);
+ function setRot(bone,q){bone.quaternion.copy(bone.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q));bone.updateWorldMatrix(false,true);}
+ function aim(bone,child,goal){const start=bone.getWorldPosition(new T.Vector3()),current=child.getWorldPosition(new T.Vector3()).sub(start),desired=goal.clone().sub(start);if(current.lengthSq()<1e-8||desired.lengthSq()<1e-8)return;const q=new T.Quaternion().setFromUnitVectors(current.normalize(),desired.normalize());setRot(bone,q.multiply(bone.getWorldQuaternion(new T.Quaternion())));}
+ // Retarget the supplied long-arm skeleton to the wall on alternate reaches.
+ // The original Walk/Run mixer still drives all other joints.
+ function wallPose(c,h){
+  const side=c.side==='L'?-1:1,phase=(h.elapsed*3.4+(side<0?0:.5))%1;
+  const sh=c.upper.getWorldPosition(new T.Vector3()),el=c.lower.getWorldPosition(new T.Vector3()),hand=c.hand.getWorldPosition(new T.Vector3());
+  const l1=sh.distanceTo(el),l2=el.distanceTo(hand),reach=l1+l2-.025;
+  if(l1<.05||l2<.05)return;
+  const normal=h.wall.normal,surface=h.wall.surface,axis=h.wall.axis;
+  const planted=phase<.55,raise=planted?.45-(phase/.55)*.56:-.11+(.56*(phase-.55)/.45);
+  const target=group.localToWorld(new T.Vector3(side*.41,1.48+raise,-.66));target[axis]=surface+normal[axis]*.065;
+  if(!planted)target[axis]+=normal[axis]*.23*Math.sin(Math.PI*(phase-.55)/.45);
+  const delta=target.clone().sub(sh),dist=Math.min(reach,Math.max(.08,delta.length())),dir=delta.normalize(),end=sh.clone().addScaledVector(dir,dist);
+  const along=(l1*l1-l2*l2+dist*dist)/(2*dist),rad=Math.sqrt(Math.max(.0001,l1*l1-along*along));
+  const pole=new T.Vector3(side,-.65,.3).transformDirection(group.matrixWorld);pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+  const elbow=sh.clone().addScaledVector(dir,along).addScaledVector(pole,rad);
+  aim(c.upper,c.lower,elbow);aim(c.lower,c.hand,end);
+ }
+ return {group,animations:bank.names,update(h,dt){group.position.set(h.pos.x,h.world.nav.base+(h.pos.y||0),h.pos.z);group.rotation.y=h.yaw;
+  const climbing=h.motion==='climb',jumping=h.motion==='jump'||h.motion==='fall';
+  const name=climbing?'Run':jumping?'Run':h.speed<.14?'Idle':h.speed>3.6?'Run':'Walk';
+  const rate=climbing?1.22:jumping?.9:name==='Run'?Math.min(2.1,Math.max(.85,h.speed/5.25)):name==='Walk'?Math.min(1.8,Math.max(.75,h.speed/1.85)):1;
+  bank.play(name,dt,rate);group.updateMatrixWorld(true);if(climbing&&h.wall)for(const c of arms)wallPose(c,h);
  }};
 }
