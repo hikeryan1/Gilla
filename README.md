@@ -1,3 +1,16 @@
+# Sector Zero — Facility Preview (v29)
+
+The Gilla repository now opens an original first-person underground research complex. This is an environment-only build: there are no monsters, missions, combat, timers or VR/camera tracking.
+
+- Explore a 44 × 36 m floor plan with eight distinct rooms and connected service corridors (80 floor cells, 14 open bulkhead doorways).
+- Security consoles, laboratory instruments, empty glass containment chambers, medical beds, utility pipes, shelving and power equipment are constructed from original procedural geometry. Textures and signs are generated locally; there are no purchased assets.
+- Left stick moves, right stick looks, ZL sprints, L toggles the flashlight, and B crouches. Existing stick mappings are imported where possible; remap individual Joy-Con inputs in Controls if needed. Keyboard and touch are also supported.
+- Choose performance, balanced or high render quality, adjustable look sensitivity, reduced camera motion and optional non-musical machinery ambience. No camera or headset is required.
+- The previous [Gilla escape build](gilla-escape.html), [practice room](practice-room.html) and controller tester remain accessible. The original implementation is retained.
+- Run `node --test tests/*.test.mjs` for the movement, collision, accessibility and regression tests.
+
+---
+
 # v28 — Gilla: The Unknown Halls
 
 The main game is an original non-graphic escape round in a procedural 9-by-9 yellow-room labyrinth. All attack and mannequin-disassembly mechanics have been removed.
