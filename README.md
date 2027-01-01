@@ -368,3 +368,9 @@ B immediately cancels pending palm pushes, current propulsion, horizontal moment
 ### v43 — Radius-based stalking and chase
 
 Grinner walks toward your current position at 2.35 m/s from outside its 14 m detection radius, following collision-safe corridors and stairs. Within the radius on the same floor or shared stair it enters the existing sprint/shortcut pursuit at up to 9.25–10.2 m/s. Leaving the radius immediately caps ground movement at walking speed, clears chase prediction, stops new leap attempts, and releases active wall climbs; a leap already in flight completes its collision-validated arc. No persistent fast search or running across distant floors. Existing models, animations, controls, and map remain unchanged.
+
+### v44 — Forward jump and perception-based Grinner
+
+B still interrupts queued palm pushes and active wall grips, but it now replaces old horizontal momentum with a 6.8 m/s launch in the current horizontal view direction. A typical unobstructed floor-to-floor jump travels about 4.72 m and rises about 2.15 m; collision can shorten the distance. Holding B does not repeat a jump, and L/R can still catch virtual walls during flight.
+
+Grinner's 14 m detection radius is now a sight range rather than an automatic player-position feed. It uses a 150-degree field of view, short close-range awareness, eye-height ray checks against walls, tall furniture and lintels, and the existing same-floor/stair visibility constraints. It runs only on a confirmed sighting. When sight is lost, it walks toward the last confirmed location, checks up to four nearby directions, and pauses to scan each area before returning to a slower patrol. A strong footstep outside the sight radius can prompt one approximate 5 m-region investigation within up to 24 m, not continuous exact tracking. Reacquiring sight interrupts any search. The existing motion clips, chase speed, validated vaults, climbing and map are retained.

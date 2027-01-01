@@ -374,7 +374,8 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
    if(wasGripping)for(const k of SIDES)if(held[k])j.gripBlocked[k]=true;
    clearButtonPush(b);const pulls=s.wallClimb.pulls;Object.assign(s.wallClimb,createWallClimb(),{pulls});s.climbing=false;climbStatus=null;
    s.anchors={left:null,right:null};s.contacts={left:null,right:null};s.recentGrip={left:null,right:null};
-   s.motion.source=null;s.motion.sides=[];s.motion.cooldown=0;s.velocity.x=s.velocity.z=0;
+   s.motion.source=null;s.motion.sides=[];s.motion.cooldown=0;
+   const launch=rotateLocal(v(0,0,-(environment.jumpForwardSpeed??0)),yaw);s.velocity.x=launch.x;s.velocity.z=launch.z;
    j.peak=Math.min(environment.maxClimb??ROOM.maxClimb,s.pos.y+(environment.jumpHeight??.76));
   }else j.peak=null;
   j.active=true;s.velocity.y=Math.sqrt(2*MOTION.gravity*(interrupt?Math.max(0,j.peak-s.pos.y):(environment?.jumpHeight??.76)));

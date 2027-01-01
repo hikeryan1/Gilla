@@ -122,6 +122,14 @@ export function createWideFloor(level,seed=19254){
   return true;
  }
  function line(a,b,r=.025,allowShaft=false){const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.09));for(let i=0;i<=n;i++){let t=i/n;if(!(allowShaft?solidClear:clear)({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},r))return false;}return true;}
+ // Eye-to-eye ray. Use the existing height-aware clearance so a low
+ // bench does not make a standing player invisible, but walls do.
+ function sight(a,b,allowShaft=false){
+  if(allowShaft)return line(a,b,.025,true);
+  const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.18));
+  for(let i=0;i<=n;i++){const t=i/n,p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};const y=clamp(a.y+(b.y-a.y)*t,.05,HEIGHT-.12);if(!airClear(p,.025,y,.035))return false;}
+  return true;
+ }
  function clipHand(a,b,allowShaft=false){const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.05)),p={...a,y:clamp(b.y,.045,HEIGHT-.07)};for(let i=1;i<=n;i++){let t=i/n,q={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};if(!(allowShaft?solidClear:clear)(q,.075))break;p.x=q.x;p.z=q.z;}return p;}
  function resolve(old,wanted,r=RADIUS,allowShaft=false){const pass=allowShaft?solidClear:clear;let p=copy(old),dx=wanted.x-old.x,dz=wanted.z-old.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.08));for(let i=0;i<n;i++){if(pass({x:p.x+dx/n,z:p.z},r))p.x+=dx/n;if(pass({x:p.x,z:p.z+dz/n},r))p.z+=dz/n;}p.y=wanted.y??p.y;return p;}
  function grip(pos,side,yaw,reach=1.445){
@@ -136,7 +144,7 @@ export function createWideFloor(level,seed=19254){
    }
   }return best;
  }
- return {level,bounds:{...bounds},side:SIDE,cell:CELL,count:SIDE*SIDE,height:HEIGHT,center,cellOf,walls,lintels,fixtures,rooms,furniture,solidClear,clear,airClear,resolve,clipHand,line,grip,holes:STAIRS};
+ return {level,bounds:{...bounds},side:SIDE,cell:CELL,count:SIDE*SIDE,height:HEIGHT,center,cellOf,walls,lintels,fixtures,rooms,furniture,solidClear,clear,airClear,resolve,clipHand,line,sight,grip,holes:STAIRS};
 }
 export function createWideHalls(){
  const floors=[createWideFloor(0),createWideFloor(1)],nav={level:0,stair:null,base:0},spawn={x:-30.5,y:0,z:19.5},spawnYaw=0;
@@ -168,6 +176,6 @@ export function createWideHalls(){
  }
  function clipHand(a,b){const p=floors[nav.level].clipHand(a,b,!!nav.stair);if(nav.stair)p.x=clamp(p.x,nav.stair.minX+.09,nav.stair.maxX-.09);return p;}
  function surfaceAt(p){const s=nav.stair;if(s&&p.x>=s.minX-.1&&p.x<=s.maxX+.1)return clamp(progress(s,p),0,1)*RISE;return nav.level*RISE;}
- const environment={resolve,resolveHand:clipHand,surface:()=> 'floor',wallContact:()=>null,maxClimb:bounds.maxClimb,jumpHeight:2.15,airCatch:true,interruptJump:true,pushProfile:{scale:1.45,singleCap:11.8,chordCap:16.5,forceSingle:8,forceChord:16,airDrag:.55,groundDrag:8.4,hopScale:1.16,assistScale:1.35},climbBounds:bounds,climbTarget:(...a)=>nav.stair?null:floors[nav.level].grip(...a)};
+ const environment={resolve,resolveHand:clipHand,surface:()=> 'floor',wallContact:()=>null,maxClimb:bounds.maxClimb,jumpHeight:2.15,jumpForwardSpeed:6.8,airCatch:true,interruptJump:true,pushProfile:{scale:1.45,singleCap:11.8,chordCap:16.5,forceSingle:8,forceChord:16,airDrag:.55,groundDrag:8.4,hopScale:1.16,assistScale:1.35},climbBounds:bounds,climbTarget:(...a)=>nav.stair?null:floors[nav.level].grip(...a)};
  return {floors,nav,spawn,spawnYaw:0,bounds,stairs:STAIRS,reset,resolve,clipHand,surfaceAt,environment,activeFloor:()=>floors[nav.level]};
 }

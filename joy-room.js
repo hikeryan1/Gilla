@@ -1,6 +1,6 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=20';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=21';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=9';
@@ -16,13 +16,13 @@ import {createGripToggle,resetGripToggle,stepGripToggle} from './joy-grip-toggle
 import {createMaze} from './escape-maze-core.js?v=1';
 import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escapeSpeedFactor} from './escape-round-core.js?v=1';
 import {createMazeView} from './escape-maze-view.js?v=1';
-import {createWideHalls} from './wide-halls-core.js?v=4';
+import {createWideHalls} from './wide-halls-core.js?v=5';
 import {createWideHallsView} from './wide-halls-view.js?v=3';
 import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
 import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
-import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=43';
+import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=44';
 import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=41';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);

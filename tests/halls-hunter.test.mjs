@@ -50,37 +50,50 @@ test('hunter climbs to elevated wall player, remains outside wall and drops when
  for(let i=0;i<120;i++)stepHunter(h,{dt:1/60,player:p(-27,-54,0)});assert(h.pos.y<.01||h.motion==='jump');
 });
 
-test('V43 distant player is followed at walking speed, not sprinted toward or randomly patrolled',()=>{
- const h=createHunter(),player=p(25,-26),start=distance(h.pos,player);
- for(let i=0;i<600;i++){
-  stepHunter(h,{dt:1/60,player});
-  assert.equal(h.mode,'stalk');assert.equal(h.strategy,'stalk');
-  assert(h.speed<=HUNTER.stalk+.001);assert.equal(h.jumpCount,0);assert.equal(h.climbCount,0);
-  assert(h.world.floors[h.world.nav.level].clear(h.pos,.48));
- }
- assert(distance(h.pos,player)<start-10);
+
+test('V44 a hidden player within the radius is not detected through walls',()=>{
+ const h=createHunter(),f=h.world.floors[0];
+ const player=h.grids[0].cells.find(q=>f.clear(q,.48)&&distance(h.pos,q)>4&&distance(h.pos,q)<12&&!f.sight({...h.pos,y:1.75},{...q,y:1.36}));
+ assert(player,'should have a nearby occluded hall');h.yaw=Math.atan2(-(player.x-h.pos.x),-(player.z-h.pos.z));
+ stepHunter(h,{dt:1/60,player,playerSpeed:0});
+ assert.equal(h.mode,'patrol');assert.equal(h.lastSeen,null);assert.equal(h.investigation,null);
 });
-test('V43 running only starts within radius and immediately returns to walk when player escapes',()=>{
- const h=createHunter(),near=p(-19,0),far=p(25,0);
- for(let i=0;i<40;i++)stepHunter(h,{dt:1/60,player:near});
- assert.equal(h.mode,'chase');assert(h.speed>8);
- for(let i=0;i<120;i++){
-  stepHunter(h,{dt:1/60,player:far,playerSpeed:15});
-  assert.equal(h.mode,'stalk');assert(h.speed<=HUNTER.stalk+.001);assert.equal(h.strategy,'stalk');
- }
- assert.equal(h.lastSeen.x,far.x);assert(distance(h.pos,far)<distance(h.spawn,far));
- const reenter=p(h.pos.x+8,h.pos.z);
- stepHunter(h,{dt:1/60,player:reenter});assert.equal(h.mode,'chase');
+test('V44 a quiet player behind the hunter is not noticed until the hunter actually looks',()=>{
+ const h=createHunter({spawn:p(-30.5,0)}),player=p(-20,0);h.yaw=Math.PI/2;
+ stepHunter(h,{dt:1/60,player,playerSpeed:0});assert.equal(h.mode,'patrol');assert.equal(h.lastSeen,null);
+ h.yaw=-Math.PI/2;stepHunter(h,{dt:1/60,player,playerSpeed:0});assert.equal(h.mode,'chase');assert.equal(h.lastSeen.x,player.x);
 });
-test('V43 follows a player upstairs at a walk, no running through floors or on a distant stair',()=>{
- const h=createHunter(),player=p(25,27);
- let stairs=false,up=false;
- for(let i=0;i<4500&&!up;i++){
-  stepHunter(h,{dt:1/60,player,playerLevel:1,playerBase:RISE});
-  assert(h.speed<=HUNTER.stalk+.001||h.mode==='chase');
-  if(h.world.nav.stair){stairs=true;assert(h.speed<=HUNTER.stalk+.001||h.mode==='chase');}
-  if(h.world.nav.level===0&&!h.world.nav.stair)assert.equal(h.mode,'stalk');
-  up=h.world.nav.level===1&&!h.world.nav.stair;
+test('V44 losing sight freezes the known position, searches passages, scans and eventually returns to patrol',()=>{
+ const h=createHunter(),seen=p(-20,0),hidden=p(25,27);
+ for(let i=0;i<30;i++)stepHunter(h,{dt:1/60,player:seen});
+ assert.equal(h.mode,'chase');const remembered={...h.lastSeen};
+ stepHunter(h,{dt:1/60,player:hidden});
+ assert.equal(h.mode,'investigate');assert.deepEqual(h.lastSeen,remembered);assert.equal(h.investigation.target.x,remembered.x);assert(h.speed<=HUNTER.investigate+.001);
+ let searching=false,scanning=false,patrol=false;const points=new Set();
+ for(let i=0;i<2600;i++){
+  stepHunter(h,{dt:1/60,player:hidden,playerSpeed:0});
+  if(h.mode==='investigate'||h.mode==='search')assert.deepEqual(h.lastSeen,remembered);
+  if(h.mode==='search'){searching=true;assert(h.searchPlan.points.length>=2);points.add(h.searchPlan.index);scanning||=h.strategy==='look-around';}
+  assert.notEqual(h.mode,'chase');
+  assert(h.world.floors[h.world.nav.level].clear(h.pos,.48)||h.world.nav.stair);
+  if(searching&&h.mode==='patrol'){patrol=true;break;}
  }
- assert(stairs&&up);
+ assert(searching&&scanning&&patrol);assert(points.size>=2);assert.equal(h.lastSeen,null);
+});
+test('V44 noise outside the sight radius prompts a walking investigation of a region, not exact tracking',()=>{
+ const h=createHunter(),player=p(-13.2,.2);assert(distance(h.pos,player)>HUNTER.detectionRadius);
+ stepHunter(h,{dt:1/60,player,playerSpeed:0});assert.equal(h.mode,'patrol');
+ stepHunter(h,{dt:1/60,player,playerSpeed:12});
+ assert.equal(h.mode,'investigate');assert.equal(h.investigation.reason,'sound');assert.equal(h.lastSeen,null);
+ const target={...h.investigation.target};assert(distance(target,player)>0&&distance(target,player)<5);
+ for(let i=0;i<60;i++){stepHunter(h,{dt:1/60,player:p(20,25),playerSpeed:0});assert.deepEqual(h.investigation.target,target);assert(h.speed<=HUNTER.investigate+.001);}
+});
+test('V44 seeing the player again interrupts search, and a different floor never provides exact position',()=>{
+ const h=createHunter(),seen=p(-20,0);
+ for(let i=0;i<20;i++)stepHunter(h,{dt:1/60,player:seen});
+ stepHunter(h,{dt:1/60,player:p(25,27),playerLevel:1,playerBase:RISE});
+ assert.equal(h.mode,'investigate');assert.equal(h.lastSeen.level,0);
+ const f=h.world.floors[0],visible=h.grids[0].cells.find(q=>f.clear(q,.48)&&distance(h.pos,q)>5&&distance(h.pos,q)<10&&f.sight({...h.pos,y:1.75},{...q,y:1.36}));
+ assert(visible);h.yaw=Math.atan2(-(visible.x-h.pos.x),-(visible.z-h.pos.z));
+ stepHunter(h,{dt:1/60,player:visible});assert.equal(h.mode,'chase');assert.equal(h.investigation,null);assert.deepEqual(h.lastSeen,{...visible,level:0});
 });

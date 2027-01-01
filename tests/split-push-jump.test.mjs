@@ -7,10 +7,10 @@ import {readGamepads} from '../controller-test-core.js';
 const env={resolve:(_,p)=>p,resolveHand:(_,p)=>p,surface:()=> 'floor'};
 const run=({mode='split',environment=env,state=createRoomState(),rate=120}={})=>{
  let t=0;const poses=new Set(),contacts=new Set();
- const step=(n,{left=false,right=false,available={left:true,right:true},jump=false,jumpAvailable=true,enabled=true,assist=false,climbControl=null}={})=>{
+ const step=(n,{left=false,right=false,available={left:true,right:true},jump=false,jumpAvailable=true,enabled=true,assist=false,climbControl=null,yaw=0}={})=>{
   for(let i=0;i<n;i++){
    t+=1/rate;const trigger={left,right,available};
-   const r=roomStep(state,{at:t*1000,dt:1/rate,cameraOn:false,trigger,environment,sensitivity:1.65,buttonControl:{mode,profile:'rhythm',trigger,enabled},jumpControl:{pressed:jump,available:jumpAvailable,enabled,assist},climbControl});
+   const r=roomStep(state,{at:t*1000,dt:1/rate,yaw,cameraOn:false,trigger,environment,sensitivity:1.65,buttonControl:{mode,profile:'rhythm',trigger,enabled},jumpControl:{pressed:jump,available:jumpAvailable,enabled,assist},climbControl});
    for(const k of ['left','right']){if(r.poses[k])poses.add(k);if(r.contacts[k]==='floor')contacts.add(k);}
   }return state;
  };
@@ -94,7 +94,7 @@ test('non-overlapping alternate taps do not gain a chord bonus; holding both doe
 test('Yellow Halls B jumps over twice as high, without repeated or midair jumps',()=>{
  const world=createWideHalls(),m=run({environment:world.environment});Object.assign(m.state.pos,world.spawn);m.step(5);let apex=0;
  for(let i=0;i<280;i++){m.step(1,{jump:i===0||i>=30});apex=Math.max(apex,m.state.pos.y);}
- assert(apex>2.06&&apex<=2.16);assert.equal(m.state.pos.y,0);assert.equal(m.state.hopCount,0);assert.equal(m.state.travel,0);
+ assert(apex>2.06&&apex<=2.16);assert.equal(m.state.pos.y,0);assert.equal(m.state.hopCount,0);assert(m.state.travel>4.5&&m.state.travel<5);
 });
 test('held shoulder catches the wall during high jump then holds and releases',()=>{
  const world=createWideHalls(),s=createRoomState();Object.assign(s.pos,{x:-27,y:0,z:-57.2});const m=run({environment:world.environment,state:s});m.step(5);
@@ -129,15 +129,15 @@ test('V42 B interrupts queued and active pushes immediately and never replays a 
  m.step(2,{left:true,right:true});assert.equal(state.buttonPush.phase,'down');assert.equal(state.hopCount,0);
  m.step(1,{jump:true,left:true,right:true});
  assert(state.jump.active&&state.pos.y>0);assert.equal(state.buttonPush.phase,'idle');assert.equal(state.buttonPush.queue,null);assert.equal(state.buttonPush.active,null);assert.equal(state.anchors.left,null);assert.equal(state.anchors.right,null);
- m.step(240,{left:true,right:true});assert.equal(state.hopCount,0);assert.equal(state.pos.y,0);assert.equal(state.travel,0);
+ m.step(240,{left:true,right:true});assert.equal(state.hopCount,0);assert.equal(state.pos.y,0);assert(state.travel>4.5&&state.travel<5);
  m.step(2);m.step(2,{left:true});m.step(100);assert.equal(state.hopCount,1);
 });
-test('V42 B during propulsion hop immediately brakes all horizontal momentum and jumps from current height',()=>{
+test('V44 B during propulsion replaces old momentum with a forward jump from current height',()=>{
  const world=createWideHalls(),state=createRoomState();Object.assign(state.pos,{x:-27,y:0,z:27});
  const m=run({environment:world.environment,state});m.step(8);m.step(2,{right:true});
  for(let i=0;i<60&&state.pos.y<.04;i++)m.step(1);
  const before={...state.pos};assert(state.pos.y>=.04);assert(Math.hypot(state.velocity.x,state.velocity.z)>3);
- m.step(1,{left:true,jump:true});assert(state.jump.active&&state.pos.y>before.y);assert.equal(state.pos.z,before.z);assert.equal(Math.hypot(state.velocity.x,state.velocity.z),0);assert.equal(state.buttonPush.queue,null);
+ m.step(1,{left:true,jump:true});assert(state.jump.active&&state.pos.y>before.y);assert(state.pos.z<before.z);assert.equal(state.velocity.x,0);assert(state.velocity.z<-6.6&&state.velocity.z>-6.81);assert.equal(state.buttonPush.queue,null);
  let apex=state.pos.y;for(let i=0;i<220;i++){m.step(1,{left:true,jump:i===20});apex=Math.max(apex,state.pos.y);}
  assert(apex>before.y+2.05&&apex<=before.y+2.16);assert.equal(state.pos.y,0);assert.equal(state.hopCount,1);
 });
@@ -150,4 +150,15 @@ test('V42 B releases an existing wall grip, blocks held shoulder until deliberat
  m.step(15,{climbControl:grip});assert(state.jump.active&&!state.climbing);assert(!state.anchors.left);
  m.step(2,{climbControl:{...grip,buttons:{...grip.buttons,left:false}}});m.step(120,{climbControl:grip});
  assert(state.climbing&&state.anchors.left);
+});
+
+test('V44 forward jump uses facing direction and solid walls stop horizontal travel',()=>{
+ const world=createWideHalls(),state=createRoomState();Object.assign(state.pos,{x:-27,y:0,z:27});
+ const m=run({environment:world.environment,state});m.step(8);
+ const before={...state.pos};
+ m.step(1,{jump:true,yaw:Math.PI/2});assert(state.pos.x<before.x&&Math.abs(state.pos.z-before.z)<.001);
+ m.step(220,{yaw:Math.PI/2});assert(state.pos.x<before.x-4.5&&state.pos.x>before.x-5);assert.equal(state.pos.y,0);
+ const w=createWideHalls(),s=createRoomState();Object.assign(s.pos,{x:-27,y:0,z:-57.2});const n=run({state:s,environment:w.environment});n.step(8);n.step(1,{jump:true});
+ for(let i=0;i<200;i++){n.step(1);assert(w.floors[0].clear(s.pos));}
+ assert(s.travel<1);assert.equal(s.pos.y,0);
 });
