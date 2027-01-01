@@ -108,3 +108,46 @@ test('B has launch priority on a simultaneous shoulder press, then held grip cat
  const grip={buttons:{left:true,right:false,available:{left:true,right:true}},enabled:true,mode:'auto'};
  m.step(1,{jump:true,climbControl:grip});assert(s.jump.active&&s.pos.y>0);m.step(65,{climbControl:grip});assert(s.climbing&&s.anchors.left);
 });
+
+test('V42 Yellow Halls pushes travel much farther and faster, still one launch per press',()=>{
+ for(const chord of [false,true]){
+  const sample=boosted=>{
+   const world=createWideHalls(),state=createRoomState();Object.assign(state.pos,{x:-27,y:0,z:27});
+   const m=run({environment:{...world.environment,pushProfile:boosted?world.environment.pushProfile:null},state});
+   m.step(8);let fastest=0;
+   for(let i=0;i<300;i++){m.step(1,{left:i<2,right:chord&&i<2});fastest=Math.max(fastest,Math.hypot(state.velocity.x,state.velocity.z));}
+   assert.equal(state.hopCount,1);assert.equal(state.pos.y,0);assert.equal(Math.hypot(state.velocity.x,state.velocity.z),0);assert(world.floors[0].clear(state.pos));
+   return {distance:state.travel,fastest};
+  };
+  const old=sample(false),next=sample(true);
+  assert(next.distance>old.distance*1.5);assert(next.fastest>old.fastest*1.4);
+ }
+});
+test('V42 B interrupts queued and active pushes immediately and never replays a held trigger',()=>{
+ const world=createWideHalls(),state=createRoomState();Object.assign(state.pos,{x:-27,y:0,z:27});
+ const m=run({environment:world.environment,state});m.step(8);
+ m.step(2,{left:true,right:true});assert.equal(state.buttonPush.phase,'down');assert.equal(state.hopCount,0);
+ m.step(1,{jump:true,left:true,right:true});
+ assert(state.jump.active&&state.pos.y>0);assert.equal(state.buttonPush.phase,'idle');assert.equal(state.buttonPush.queue,null);assert.equal(state.buttonPush.active,null);assert.equal(state.anchors.left,null);assert.equal(state.anchors.right,null);
+ m.step(240,{left:true,right:true});assert.equal(state.hopCount,0);assert.equal(state.pos.y,0);assert.equal(state.travel,0);
+ m.step(2);m.step(2,{left:true});m.step(100);assert.equal(state.hopCount,1);
+});
+test('V42 B during propulsion hop immediately brakes all horizontal momentum and jumps from current height',()=>{
+ const world=createWideHalls(),state=createRoomState();Object.assign(state.pos,{x:-27,y:0,z:27});
+ const m=run({environment:world.environment,state});m.step(8);m.step(2,{right:true});
+ for(let i=0;i<60&&state.pos.y<.04;i++)m.step(1);
+ const before={...state.pos};assert(state.pos.y>=.04);assert(Math.hypot(state.velocity.x,state.velocity.z)>3);
+ m.step(1,{left:true,jump:true});assert(state.jump.active&&state.pos.y>before.y);assert.equal(state.pos.z,before.z);assert.equal(Math.hypot(state.velocity.x,state.velocity.z),0);assert.equal(state.buttonPush.queue,null);
+ let apex=state.pos.y;for(let i=0;i<220;i++){m.step(1,{left:true,jump:i===20});apex=Math.max(apex,state.pos.y);}
+ assert(apex>before.y+2.05&&apex<=before.y+2.16);assert.equal(state.pos.y,0);assert.equal(state.hopCount,1);
+});
+test('V42 B releases an existing wall grip, blocks held shoulder until deliberately repressed',()=>{
+ const world=createWideHalls(),state=createRoomState();Object.assign(state.pos,{x:-27,y:0,z:-57.2});
+ const m=run({environment:world.environment,state});m.step(8);
+ const grip={buttons:{left:true,right:false,available:{left:true,right:true}},enabled:true,mode:'auto'};
+ m.step(60,{climbControl:grip});assert(state.climbing&&state.anchors.left);const before=state.pos.y;
+ m.step(1,{jump:true,climbControl:grip});assert(state.jump.active&&state.pos.y>before);assert(!state.climbing);assert.equal(state.anchors.left,null);assert.equal(state.wallClimb.phase,'idle');
+ m.step(15,{climbControl:grip});assert(state.jump.active&&!state.climbing);assert(!state.anchors.left);
+ m.step(2,{climbControl:{...grip,buttons:{...grip.buttons,left:false}}});m.step(120,{climbControl:grip});
+ assert(state.climbing&&state.anchors.left);
+});

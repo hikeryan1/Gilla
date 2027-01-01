@@ -1,9 +1,9 @@
-import {createJoyRoom} from './joy-room.js?v=41';
+import {createJoyRoom} from './joy-room.js?v=42';
 import {readGamepads} from './controller-test-core.js';
-import {CONTROLS,readPadControls,learnBinding} from './joy-pad-core.js?v=4';
+import {CONTROLS,readPadControls,learnBinding} from './joy-pad-core.js?v=5';
 const $=id=>document.getElementById(id),storeKey='gilla-pad-v2';
 const split=document.body.dataset.world==='backrooms';
-const activeControls=CONTROLS.filter(c=>split?!['grabLeft','grabRight'].includes(c.name):c.name!=='jump').map(c=>split&&c.name==='push'?{...c,label:'ZL · Left push'}:split&&c.name==='prepare'?{...c,label:'ZR · Right push'}:c);
+const activeControls=CONTROLS.filter(c=>split?!['grabLeft','grabRight'].includes(c.name):!['jump','restart'].includes(c.name)).map(c=>split&&c.name==='push'?{...c,label:'ZL · Left push'}:split&&c.name==='prepare'?{...c,label:'ZR · Right push'}:c);
 let saved={};
 try{const current=localStorage.getItem(storeKey),item=JSON.parse(current||localStorage.getItem('gilla-pad-v1')||'{}');if(item&&typeof item==='object'&&!Array.isArray(item))saved=item;if(!current)delete saved.grabRight;delete saved.selectLeft;delete saved.selectRight;localStorage.setItem(storeKey,JSON.stringify(saved));}catch{}
 const save=()=>{try{localStorage.setItem(storeKey,JSON.stringify(saved));}catch{}};
@@ -15,7 +15,7 @@ const rows={};
 for(const c of activeControls){
  const row=document.createElement('div');row.className='pad-binding';
  const label=document.createElement('span'),name=document.createElement('strong'),status=document.createElement('small'),button=document.createElement('button');
- name.textContent=c.label;status.textContent='Waiting';label.append(name,status);button.textContent=c.name==='grabRight'?'Map X':c.name==='jump'?'Map B':'Map';button.className='secondary';button.type='button';button.onclick=()=>begin([c]);row.append(label,button);$('pad-bindings').append(row);rows[c.name]={row,status,button};
+ name.textContent=c.label;status.textContent='Waiting';label.append(name,status);button.textContent=c.name==='grabRight'?'Map X':c.name==='jump'?'Map B':c.name==='restart'?'Map A':'Map';button.className='secondary';button.type='button';button.onclick=()=>begin([c]);row.append(label,button);$('pad-bindings').append(row);rows[c.name]={row,status,button};
 }
 const message=t=>{$('pad-message').textContent=t};
 function begin(list){
@@ -37,7 +37,7 @@ function refresh(pad){
  $('pad-ready').textContent=count===activeControls.length?'All controls ready':count+' / '+activeControls.length+' controls ready · map missing inputs if needed';
  for(const c of activeControls){const {status,row,button}=rows[c.name],b=pad.bindings[c.name],value=pad.values[c.name];
   status.textContent=b?(c.kind==='axis'?'Axis '+b.index+' · '+value.toFixed(2):'Button '+b.index+(value?' · pressed':'')):'Not mapped';
-  row.dataset.active=String(c.kind==='axis'?Math.abs(value)>.16:!!value);button.textContent=mapping?.name===c.name?'Mapping…':c.name==='grabRight'?'Map X':c.name==='jump'?'Map B':'Map';button.disabled=!!mapping;
+  row.dataset.active=String(c.kind==='axis'?Math.abs(value)>.16:!!value);button.textContent=mapping?.name===c.name?'Mapping…':c.name==='grabRight'?'Map X':c.name==='jump'?'Map B':c.name==='restart'?'Map A':'Map';button.disabled=!!mapping;
  }
  $('pad-map-all').disabled=!!mapping;$('pad-clear').disabled=!!mapping;
 }
@@ -55,8 +55,8 @@ function tick(t){
   }
  }
  const pad=readPadControls(devices,saved);
- const controls=mapping?{trigger:empty(),shoulders:empty(),grabButtons:empty(),jumpButton:{pressed:false,available:false},sticks:{left:neutral(),right:neutral()}}:pad;
- if(room)room.update({at:t,devices,trigger:controls.trigger,shoulders:controls.shoulders,grabButtons:controls.grabButtons,jumpButton:controls.jumpButton,sticks:controls.sticks,inputPaused:!!mapping,cameraOn:false,horizontalFlip:false,samples:[],tracks:{},neutral:{}});
+ const controls=mapping?{trigger:empty(),shoulders:empty(),grabButtons:empty(),jumpButton:{pressed:false,available:false},restartButton:{pressed:false,available:false},sticks:{left:neutral(),right:neutral()}}:pad;
+ if(room)room.update({at:t,devices,trigger:controls.trigger,shoulders:controls.shoulders,grabButtons:controls.grabButtons,jumpButton:controls.jumpButton,restartButton:controls.restartButton,sticks:controls.sticks,inputPaused:!!mapping,cameraOn:false,horizontalFlip:false,samples:[],tracks:{},neutral:{}});
  if(t-lastUI>=100){refresh(pad);lastUI=t;}
  previous=devices;frame=requestAnimationFrame(tick);
 }

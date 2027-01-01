@@ -8,7 +8,7 @@ export const CONTROLS=[
  button('push','left',6,'ZL · Push'),button('prepare','right',7,'ZR · Prepare'),
  button('climbLeft','left',4,'L · Climb'),button('climbRight','right',5,'R · Climb'),
  button('grabLeft','left',12,'↑ · Toggle grip'),button('grabRight','right',3,'X · Toggle grip'),
- button('jump','right',0,'B · Jump'),
+ button('jump','right',0,'B · Jump'),button('restart','right',1,'A · Play again'),
  axis('leftX','left',0,1,'Left stick →'),axis('leftY','left',1,-1,'Left stick ↑'),
  axis('rightX','right',2,1,'Right stick →'),axis('rightY','right',3,-1,'Right stick ↑')
 ];
@@ -28,7 +28,7 @@ export function defaultBindings(devices,saved={}){
   if(matchingDevice(devices,saved[c.name])&&saved[c.name].kind===c.kind){out[c.name]=saved[c.name];continue;}
   // Player reported that the paired iPad mapping put Y on slot 3.
   // Explicit physical X mapping still takes precedence.
-  const candidate=d=>applePair(d)&&c.name==='grabRight'?{...c,index:2}:applePair(d)&&c.name==='jump'?{...c,index:1}:c;
+  const candidate=d=>applePair(d)&&c.name==='grabRight'?{...c,index:2}:applePair(d)&&c.name==='jump'?{...c,index:1}:applePair(d)&&c.name==='restart'?{...c,index:0}:c;
   const d=devices.find(x=>paired(x)&&has(x,candidate(x)))??devices.find(x=>x.mapping==='standard'&&individual(x,c.side)&&has(x,candidate(x)));
   if(d){const b=candidate(d);out[c.name]={kind:c.kind,index:b.index,id:d.id,key:d.key,sign:c.direction??1,center:0};}
  }
@@ -48,7 +48,7 @@ export function readPadControls(devices,saved={}){
  }
  const pair=(left,right)=>({left:!!values[left],right:!!values[right],available:{left:available[left],right:available[right]}});
  const stick=side=>({x:values[side+'X'],y:values[side+'Y'],available:available[side+'X']&&available[side+'Y']});
- return {bindings,values,available,trigger:pair('push','prepare'),shoulders:pair('climbLeft','climbRight'),grabButtons:pair('grabLeft','grabRight'),jumpButton:{pressed:!!values.jump,available:available.jump},sticks:{left:stick('left'),right:stick('right')}};
+ return {bindings,values,available,trigger:pair('push','prepare'),shoulders:pair('climbLeft','climbRight'),grabButtons:pair('grabLeft','grabRight'),jumpButton:{pressed:!!values.jump,available:available.jump},restartButton:{pressed:!!values.restart,available:available.restart},sticks:{left:stick('left'),right:stick('right')}};
 }
 // Learn only a deliberately moved axis, ignoring axes already used by
 // another logical input. The sign and center are calibrated from this move.
@@ -84,4 +84,13 @@ export function stickVector(stick,deadzone=.15){
  if(n<=deadzone)return {x:0,y:0,magnitude:0};
  const m=clamp((n-deadzone)/(1-deadzone),0,1);
  return {x:x/n*m,y:y/n*m,magnitude:m};
+}
+
+// Only a fresh, connected A press after capture can restart the game.
+export function createRestartLatch(){return {ready:false,previous:false};}
+export function stepRestartLatch(state,input,{caught=false,paused=false}={}){
+ const ready=!!input?.available&&!paused,pressed=ready&&!!input?.pressed;
+ const edge=ready&&state.ready&&pressed&&!state.previous;
+ state.ready=ready;state.previous=pressed;
+ return caught&&edge;
 }

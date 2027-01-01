@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CONTROLS,defaultBindings,readPadControls,learnBinding,stickVector} from '../joy-pad-core.js';
+import {CONTROLS,defaultBindings,readPadControls,learnBinding,stickVector,createRestartLatch,stepRestartLatch} from '../joy-pad-core.js';
 import {readGamepads} from '../controller-test-core.js';
 import {createRoomState,roomStep} from '../joy-room-core.js';
 const paired='Joy-Con (L/R) Extended Gamepad';
 const pad=(id=paired,{index=0,mapping='',press=[],axes=[0,0,0,0]}={})=>readGamepads([{id,index,mapping,buttons:Array.from({length:17},(_,i)=>({pressed:press.includes(i),value:Number(press.includes(i))})),axes}]);
 const control=name=>CONTROLS.find(c=>c.name===name);
-test('recognized paired Joy-Cons map all eleven inputs; left pickup is UP, not down',()=>{
+test('recognized paired Joy-Cons map all twelve inputs; left pickup is UP, not down',()=>{
  const devices=pad(paired,{press:[6,7,12,2,4,5,14,3],axes:[.8,-.9,-.4,.2]});
- const p=readPadControls(devices);assert.equal(Object.keys(p.bindings).length,11);
+ const p=readPadControls(devices);assert.equal(Object.keys(p.bindings).length,12);
  assert.equal(p.trigger.left,true);assert.equal(p.trigger.right,true);assert.equal(p.grabButtons.left,true);assert.equal(p.grabButtons.right,true);
  assert.equal(p.shoulders.left,true);assert.equal(p.shoulders.right,true);
  assert.deepEqual(p.sticks.left,{x:.8,y:.9,available:true});assert.deepEqual(p.sticks.right,{x:-.4,y:-.2,available:true});
@@ -51,4 +51,30 @@ test('explicit physical X mapping overrides the paired default',()=>{
  const d=pad(paired,{press:[3]});
  const saved={grabRight:{kind:'button',index:3,id:paired,key:d[0].key}};
  const p=readPadControls(d,saved);assert.equal(p.grabButtons.right,true);assert.equal(p.selectButtons,undefined);assert.equal(p.bindings.grabRight.index,3);
+});
+
+test('physical A maps independently of B on Apple paired and standard pads; raw A is learnable',()=>{
+ assert(readPadControls(pad(paired,{press:[0]})).restartButton.pressed);
+ assert(!readPadControls(pad(paired,{press:[1]})).restartButton.pressed);
+ assert(readPadControls(pad('Standard Gamepad',{mapping:'standard',press:[1]})).restartButton.pressed);
+ assert(!readPadControls(pad('Standard Gamepad',{mapping:'standard',press:[0]})).restartButton.pressed);
+ const id='Joy-Con (R) Gamepad',base=pad(id),pressed=pad(id,{press:[9]});
+ const binding=learnBinding(control('restart'),base,base,pressed);assert.equal(binding.index,9);
+ assert(readPadControls(pressed,{restart:binding}).restartButton.pressed);
+});
+test('A restarts only on a fresh press after capture, never on held or mapping/reconnect input',()=>{
+ const l=createRestartLatch(),press={available:true,pressed:true},release={available:true,pressed:false};
+ assert(!stepRestartLatch(l,release));
+ assert(!stepRestartLatch(l,press));
+ assert(!stepRestartLatch(l,press,{caught:true}));
+ assert(!stepRestartLatch(l,release,{caught:true}));
+ assert(stepRestartLatch(l,press,{caught:true}));
+ assert(!stepRestartLatch(l,press,{caught:true}));
+ assert(!stepRestartLatch(l,{available:false,pressed:false},{caught:true}));
+ assert(!stepRestartLatch(l,press,{caught:true}));
+ assert(!stepRestartLatch(l,release,{caught:true}));
+ assert(!stepRestartLatch(l,press,{caught:true,paused:true}));
+ assert(!stepRestartLatch(l,press,{caught:true}));
+ assert(!stepRestartLatch(l,release,{caught:true}));
+ assert(stepRestartLatch(l,press,{caught:true}));
 });

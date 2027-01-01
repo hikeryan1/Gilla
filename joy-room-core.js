@@ -37,7 +37,7 @@ export function createRoomState(){return {
  pos:v(0,0,3.5),velocity:v(),hands:{left:null,right:null},
  liveWrists:{left:null,right:null},visualHands:{left:restHand('left'),right:restHand('right')},visualMemory:{left:createVisualMemory(),right:createVisualMemory()},horizontalFlip:false,lastVisible:{left:-Infinity,right:-Infinity},
  buttonPush:createButtonPush(),wallClimb:createWallClimb(),contacts:{left:null,right:null},recentGrip:{left:null,right:null},extension:{left:0,right:0},travel:0,climbing:false,
- hop:null,hopCount:0,jump:{active:false,buttonReady:false,previous:false,assistPrevious:false,buffer:0},motion:{source:null,sides:[],cooldown:0,assistPlant:null,assistTime:0,assistSide:'right'},anchors:{left:null,right:null}
+ hop:null,hopCount:0,jump:{active:false,buttonReady:false,previous:false,assistPrevious:false,buffer:0,peak:null,gripBlocked:{left:false,right:false}},motion:{source:null,sides:[],cooldown:0,assistPlant:null,assistTime:0,assistSide:'right'},anchors:{left:null,right:null}
 };}
 export function resetRoom(s){Object.assign(s,createRoomState());}
 export function startAtClimbingWall(s){resetRoom(s);s.pos.z=ROOM.minZ+.93;}
@@ -125,9 +125,9 @@ function horizontalImpulse(stroke,yaw,gain){
  const amount=start?clamp(.34+length*19+speed*1.08,.32,4.9):clamp(length*14+speed*.31,0,2.0);
  return rotateLocal(v(x/length*amount*gain,0,z/length*amount*gain),yaw);
 }
-function addPush(s,force,vertical,source,sides,at,count=true){
+function addPush(s,force,vertical,source,sides,at,count=true,profile=null){
  const velocity=s.velocity;velocity.x+=force.x;velocity.z+=force.z;
- const speed=Math.hypot(velocity.x,velocity.z),chord=source==='button'&&s.buttonPush?.mode==='split'&&s.buttonPush.active?.chord&&sides.length===2,cap=chord?12:source==='button'&&s.buttonPush?.mode==='dual'&&s.buttonPush?.profile!=='rhythm'?13:MOTION.maxSpeed;
+ const speed=Math.hypot(velocity.x,velocity.z),chord=source==='button'&&s.buttonPush?.mode==='split'&&s.buttonPush.active?.chord&&sides.length===2,cap=profile?(chord?profile.chordCap:profile.singleCap):chord?12:source==='button'&&s.buttonPush?.mode==='dual'&&s.buttonPush?.profile!=='rhythm'?13:MOTION.maxSpeed;
  if(speed>cap){velocity.x*=cap/speed;velocity.z*=cap/speed;}
  if(vertical>0){
   // The arm has a finite reach: do not stack height into uncontrolled jumps.
@@ -151,14 +151,15 @@ function integrate(s,dt,environment,climbing){
  const old={...s.pos},q=s.velocity;
  if(!dt)return;
  const rhythm=s.motion.source==='button'&&s.buttonPush.profile==='rhythm';
- const airborne=!climbing&&(s.pos.y>.0001||q.y>0),drag=airborne?(rhythm?.72:MOTION.airDrag):(rhythm?9.5:MOTION.groundDrag);
+ const profile=rhythm?environment?.pushProfile:null;
+ const airborne=!climbing&&(s.pos.y>.0001||q.y>0),drag=airborne?(rhythm?(profile?.airDrag??.72):MOTION.airDrag):(rhythm?(profile?.groundDrag??9.5):MOTION.groundDrag);
  const decay=Math.exp(-drag*dt),travel=(1-decay)/drag;
  s.pos.x+=q.x*travel;s.pos.z+=q.z*travel;q.x*=decay;q.z*=decay;
  if(!climbing){
   if(airborne){
    s.pos.y+=q.y*dt-.5*MOTION.gravity*dt*dt;q.y-=MOTION.gravity*dt;
    if(s.pos.y<=0){s.pos.y=0;q.y=0;s.jump.active=false;q.x*=rhythm?.84:.40;q.z*=rhythm?.84:.40;s.hop=null;}
-   else{const cap=s.jump.active?(environment?.jumpHeight??.80):MOTION.maxHeight;if(s.pos.y>=cap&&old.y<=cap){s.pos.y=cap;q.y=Math.min(0,q.y);}}
+   else{const cap=s.jump.active?(s.jump.peak??environment?.jumpHeight??.80):MOTION.maxHeight;if(s.pos.y>=cap&&old.y<=cap){s.pos.y=cap;q.y=Math.min(0,q.y);}}
   }else{s.pos.y=0;q.y=0;s.hop=null;s.jump.active=false;}
  }else{s.hop=null;q.y=0;s.jump.active=false;}
  if(!airborne&&!climbing&&Math.hypot(q.x,q.z)<.13){q.x=0;q.z=0;}
@@ -215,10 +216,11 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
     // Ease toward a cadence-limited forward velocity rather than stacking
     // another huge impulse on top of every press. Carry momentum through
     // landing, but never launch an uncommanded hop.
-    const cadence=clamp((active.power-1)/.72,0,1),single=clamp((3.75+cadence*3.55)*(split?1.12:1)*gain/1.65,1.4,8.2);
-    const boost=split&&active.chord&&valid.length===2,target=boost?Math.min(11.4,single*1.8):single,blend=boost?.96:.88,limit=boost?11:5.5;
+    const profile=split?environment?.pushProfile:null;
+    const cadence=clamp((active.power-1)/.72,0,1),single=clamp((3.75+cadence*3.55)*(split?1.12:1)*gain/1.65*(profile?.scale??1),1.4,profile?.singleCap??8.2);
+    const boost=split&&active.chord&&valid.length===2,target=boost?Math.min(profile?.chordCap??11.4,single*1.8):single,blend=boost?.96:.88,limit=boost?(profile?.forceChord??11):(profile?.forceSingle??5.5);
     const force=v(clamp((dir.x*target-s.velocity.x)*blend,-limit,limit),0,clamp((dir.z*target-s.velocity.z)*blend,-limit,limit));
-    addPush(s,force,boost?1.95+cadence*.25:1.39+cadence*.20,'button',valid,at);
+    addPush(s,force,(boost?1.95+cadence*.25:1.39+cadence*.20)*(profile?.hopScale??1),'button',valid,at,true,profile);
    }else{
     const strength=3.40*gain*(valid.length===2?1.17:1)*active.power;
     addPush(s,v(dir.x*strength,0,dir.z*strength),1.56+gain*.15+(active.power-1)*.24,'button',valid,at);
@@ -342,42 +344,57 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
  if(!assistAllowed&&s.motion.source==='assist'){s.velocity.x=s.velocity.z=0;s.motion.source=null;s.motion.assistPlant=null;}
  // When B and a shoulder grip are pressed together on the ground, launch
  // first. The continuing held grip is eligible to catch on the next frame.
- const launchBeforeGrip=!!environment?.airCatch&&!s.climbing&&!s.jump.active&&s.pos.y<.055&&s.velocity.y<=.15&&!!jumpControl?.enabled&&((s.jump.buttonReady&&jumpControl.available&&jumpControl.pressed&&!s.jump.previous)||(jumpControl.assist&&!s.jump.assistPrevious));
- if(!launchBeforeGrip&&climbControl&&(!environment||environment.climbTarget))climbStatus=stepWallClimb(s.wallClimb,{...climbControl,pos:s.pos,yaw,bounds:environment?.climbBounds??ROOM,targetFor:environment?.climbTarget??null,reach:MOTION.armReach,hands:s.hands,visualWrists:s.liveWrists,airCatch:!!environment?.airCatch&&(s.jump.active||s.pos.y>.06||s.velocity.y>.15),dt});
- // B is a separate, edge-triggered virtual jump. A held or newly
+  // B is a separate, edge-triggered virtual jump. A held or newly
  // reconnected controller cannot continuously jump. Keyboard/touch shares
  // the same grounded check and is independent of controller availability.
  const j=s.jump,wasButtonReady=j.buttonReady,button=!!(jumpControl?.available&&jumpControl.pressed),virtual=!!jumpControl?.assist;
  const jumpEdge=!!jumpControl?.enabled&&((j.buttonReady&&button&&!j.previous)||(virtual&&!j.assistPrevious));
+ const interrupt=!!environment?.interruptJump&&jumpEdge&&!j.active;
+ const held=climbControl?.buttons??{},wasGripping=s.climbing||s.wallClimb.phase!=='idle';
+ for(const k of SIDES)if(!held[k])j.gripBlocked[k]=false;
+ const launchBeforeGrip=interrupt||!!environment?.airCatch&&!s.climbing&&!j.active&&s.pos.y<.055&&s.velocity.y<=.15&&jumpEdge;
+ if(!launchBeforeGrip&&climbControl&&(!environment||environment.climbTarget)){
+  const buttons={...held,left:!!held.left&&!j.gripBlocked.left,right:!!held.right&&!j.gripBlocked.right};
+  climbStatus=stepWallClimb(s.wallClimb,{...climbControl,buttons,pos:s.pos,yaw,bounds:environment?.climbBounds??ROOM,targetFor:environment?.climbTarget??null,reach:MOTION.armReach,hands:s.hands,visualWrists:s.liveWrists,airCatch:!!environment?.airCatch&&(j.active||s.pos.y>.06||s.velocity.y>.15),dt});
+ }
  j.buttonReady=!!(jumpControl?.enabled&&jumpControl.available);j.previous=button;j.assistPrevious=virtual;
  // Let a B tap during a small propulsion hop wait briefly for landing.
  // A tap during an explicit jump cannot arm another jump.
  if(!jumpControl?.enabled||wasButtonReady&&!jumpControl?.available&&!virtual||climbStatus?.active||s.climbing||j.active)j.buffer=0;
  else if(jumpEdge)j.buffer=.26;
  else j.buffer=Math.max(0,j.buffer-dt);
- const jumpNow=j.buffer>0&&!climbStatus?.active&&!s.climbing&&!j.active&&s.pos.y<.055&&s.velocity.y<=.15;
+ const jumpNow=interrupt||j.buffer>0&&!climbStatus?.active&&!s.climbing&&!j.active&&s.pos.y<.055&&s.velocity.y<=.15;
  if(jumpNow){
   j.buffer=0;
   // Cancel contact animations rather than propelling from an airborne palm.
   const b=s.buttonPush;b.queue=null;b.queuePower=1;b.queueChord=false;b.active=null;b.phase='idle';b.time=0;b.anchors={left:null,right:null};b.poses={left:null,right:null};
-  s.motion.assistPlant=null;s.motion.assistTime=0;j.active=true;s.velocity.y=Math.sqrt(2*MOTION.gravity*(environment?.jumpHeight??.76));
+  s.motion.assistPlant=null;s.motion.assistTime=0;
+  if(interrupt){
+   // Jump takes priority over every active locomotion action, including grips.
+   if(wasGripping)for(const k of SIDES)if(held[k])j.gripBlocked[k]=true;
+   clearButtonPush(b);const pulls=s.wallClimb.pulls;Object.assign(s.wallClimb,createWallClimb(),{pulls});s.climbing=false;climbStatus=null;
+   s.anchors={left:null,right:null};s.contacts={left:null,right:null};s.recentGrip={left:null,right:null};
+   s.motion.source=null;s.motion.sides=[];s.motion.cooldown=0;s.velocity.x=s.velocity.z=0;
+   j.peak=Math.min(environment.maxClimb??ROOM.maxClimb,s.pos.y+(environment.jumpHeight??.76));
+  }else j.peak=null;
+  j.active=true;s.velocity.y=Math.sqrt(2*MOTION.gravity*(interrupt?Math.max(0,j.peak-s.pos.y):(environment?.jumpHeight??.76)));
   s.hop={assist:false,elapsed:0,duration:.74};
  }
- if(climbStatus?.active){
+ if(climbStatus?.active||environment?.interruptJump&&j.active){
   // Cancel any queued floor stroke while a virtual wall grip is active.
   if(buttonControl)buttonStatus=updateButtonPush(s,{...buttonControl,enabled:false},dt,yaw,environment,gain,at);
  }else if(buttonControl)buttonStatus=updateButtonPush(s,buttonControl,dt,yaw,environment,gain,at);
  const marked=environment?environment.surface?.(s,restHand('left'),yaw)==='wall':practiceWall(s,restHand('left'),yaw)?.climb;
- const assistClimb=!!(assistAllowed&&assist?.climb&&marked);
+ const assistClimb=!!(!interrupt&&assistAllowed&&assist?.climb&&marked);
  const airborneReach=!!environment?.airCatch&&!!climbStatus?.active&&(s.jump.active||s.pos.y>.06||s.velocity.y>.15)&&!s.wallClimb.anchors.left&&!s.wallClimb.anchors.right;
- const climbing=!!climbStatus?.active&&!airborneReach||assistClimb||wallMoves.length>0||SIDES.some(k=>s.contacts[k]?.phase==='plant'&&s.contacts[k]?.anchor?.climb);s.climbing=climbing;
+ const climbing=!!climbStatus?.active&&!airborneReach||assistClimb||!interrupt&&(wallMoves.length>0||SIDES.some(k=>s.contacts[k]?.phase==='plant'&&s.contacts[k]?.anchor?.climb));s.climbing=climbing;
  if(climbing){
   const before={...s.pos};
   s.velocity.x=s.velocity.z=s.velocity.y=0;
   s.pos.y+=climbStatus?.active?climbStatus.rise:assistClimb?dt*1.45:clamp(wallMoves.reduce((n,w)=>n+w.y,0)/Math.max(1,wallMoves.length),0,.27);
   s.pos.x+=wallMoves.length?clamp(wallMoves.reduce((n,w)=>n+w.x,0)/wallMoves.length,-.17,.17):0;
   resolvePlayer(s,before,environment);
- }else if(strokes.length||wallPushes.length){
+ }else if(!(environment?.interruptJump&&j.active)&&(strokes.length||wallPushes.length)){
   const newStrokes=strokes.filter(x=>x.start),forces=strokes.map(x=>horizontalImpulse(x,yaw,gain));
   // Two hands combine forces, but do not double the impulse or count twice.
   const scale=forces.length>1?.60:1;
@@ -394,7 +411,8 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
   const hand=rotateLocal(v(0,.085,-.65),assist.yaw-yaw);hand.x+=next==='left'?-.28:.28;
   s.motion.assistPlant=floorAnchor(s,next,hand,yaw,environment);
   s.motion.assistTime=.19;s.motion.cooldown=.19;
-  addPush(s,v(dir.x*3.40*strength,0,dir.z*3.40*strength),1.73+strength*.13,'assist',[],at);
+  const profile=environment?.pushProfile,scale=profile?.assistScale??1;
+  addPush(s,v(dir.x*3.40*strength*scale,0,dir.z*3.40*strength*scale),1.73+strength*.13,'assist',[],at,true,profile);
  }
  // Time integration runs once per bounded physics substep; fresh camera
  // timestamps above ensure the same observation never applies twice.

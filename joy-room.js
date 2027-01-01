@@ -1,6 +1,6 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=19';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=20';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=9';
@@ -10,12 +10,13 @@ import {fusedArmGoal,freshMarker,preciseMarker} from './joy-arm-pose-core.js?v=2
 import {createLiveArm,stepLiveArm,solveLiveArm,constrainLiveWrist} from './joy-live-arm-core.js?v=1';
 import {createSandboxView} from './joy-sandbox-view.js?v=4';
 import {frameTiming,motionTimeline} from './relay-frame-core.js?v=3';
+import {createRestartLatch,stepRestartLatch} from './joy-pad-core.js?v=5';
 import {createPadArm,stepPadArm,DEFAULT_ARM_RESPONSE} from './joy-pad-arm-core.js?v=2';
 import {createGripToggle,resetGripToggle,stepGripToggle} from './joy-grip-toggle.js?v=1';
 import {createMaze} from './escape-maze-core.js?v=1';
 import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escapeSpeedFactor} from './escape-round-core.js?v=1';
 import {createMazeView} from './escape-maze-view.js?v=1';
-import {createWideHalls} from './wide-halls-core.js?v=3';
+import {createWideHalls} from './wide-halls-core.js?v=4';
 import {createWideHallsView} from './wide-halls-view.js?v=3';
 import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
@@ -154,7 +155,7 @@ export async function createJoyRoom(){
   if(controllerMode)state.liveWrists[side]={...solved.wrist};
   const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
- const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,lastCameraOn=false,wasHidden=false,cameraReady=0,orientationMessage='Orientation off';
+ const restartLatch=createRestartLatch();const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,lastCameraOn=false,wasHidden=false,cameraReady=0,orientationMessage='Orientation off';
  const label=$('orient-status'),levelOption=$('level-look');
  function refreshLook(){
   $('orient').textContent=pending?'Cancel motion request':look.enabled?'Disable orientation':'Enable orientation';
@@ -241,6 +242,7 @@ export async function createJoyRoom(){
  loading.hidden=true;
  const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'planted':c==='wall'?'wall grip':c||'free');e.classList.toggle('active',c==='floor'||c==='wall'||!!c&&/holding|shadow-locked|grip closed/.test(c));};
  function update(input){
+  if(backroomsMode&&stepRestartLatch(restartLatch,input.restartButton,{caught:!!hunter?.caught&&hunterToggle?.checked!==false,paused:input.inputPaused||inspecting||wasHidden||pending})){clearPractice();$('room-reset').click();}
   const t=input.at,timing=frameTiming(t,lastTick||NaN),dt=timing.dt;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
   const priorYaw=view.yaw,priorPitch=view.pitch;
   const assist=runtime?runtime.readAssist(input,dt):readPracticeAssist(dt),playing=!inspecting&&!input.inputPaused&&!(hunter?.caught&&hunterToggle?.checked!==false)&&(runtime?runtime.canPlay():true);

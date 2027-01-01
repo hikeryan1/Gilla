@@ -168,6 +168,6 @@ export function createWideHalls(){
  }
  function clipHand(a,b){const p=floors[nav.level].clipHand(a,b,!!nav.stair);if(nav.stair)p.x=clamp(p.x,nav.stair.minX+.09,nav.stair.maxX-.09);return p;}
  function surfaceAt(p){const s=nav.stair;if(s&&p.x>=s.minX-.1&&p.x<=s.maxX+.1)return clamp(progress(s,p),0,1)*RISE;return nav.level*RISE;}
- const environment={resolve,resolveHand:clipHand,surface:()=> 'floor',wallContact:()=>null,maxClimb:bounds.maxClimb,jumpHeight:2.15,airCatch:true,climbBounds:bounds,climbTarget:(...a)=>nav.stair?null:floors[nav.level].grip(...a)};
+ const environment={resolve,resolveHand:clipHand,surface:()=> 'floor',wallContact:()=>null,maxClimb:bounds.maxClimb,jumpHeight:2.15,airCatch:true,interruptJump:true,pushProfile:{scale:1.45,singleCap:11.8,chordCap:16.5,forceSingle:8,forceChord:16,airDrag:.55,groundDrag:8.4,hopScale:1.16,assistScale:1.35},climbBounds:bounds,climbTarget:(...a)=>nav.stair?null:floors[nav.level].grip(...a)};
  return {floors,nav,spawn,spawnYaw:0,bounds,stairs:STAIRS,reset,resolve,clipHand,surfaceAt,environment,activeFloor:()=>floors[nav.level]};
 }
