@@ -1,0 +1,88 @@
+// Imported user-provided skinned actors. No locomotion/root translation is
+// authored here: the movement core remains authoritative.
+const ACTOR_URLS={player:new URL('./assets/models/player.glb.gz?v=38',import.meta.url),monster:new URL('./assets/models/monster.glb.gz?v=38',import.meta.url)};
+export async function loadHallsActor(kind){
+ const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
+ const response=await fetch(ACTOR_URLS[kind]);if(!response.ok)throw Error('Model download '+response.status);
+ let bytes=await response.arrayBuffer();
+ // Some static hosts may transparently decompress .gz; inspect magic first.
+ if(new Uint8Array(bytes)[0]===31){
+  if(!globalThis.DecompressionStream)throw Error('This browser cannot decompress model assets');
+  bytes=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ }
+ return new GLTFLoader().parseAsync(bytes,'');
+}
+function animationBank(T,gltf){
+ const mixer=new T.AnimationMixer(gltf.scene),actions=new Map(gltf.animations.map(c=>[c.name,mixer.clipAction(c)]));let current=null;
+ return {names:[...actions.keys()],play(name,dt,rate=1){
+  const next=actions.get(name)??actions.get('Idle');if(!next)return;
+  if(next!==current){if(current)current.fadeOut(.18);next.reset().setEffectiveWeight(1).setEffectiveTimeScale(rate).fadeIn(current?.isRunning()? .18 : .01).play();current=next;}else current.setEffectiveTimeScale(rate);
+  mixer.update(Math.min(.06,Math.max(0,dt||0)));
+ }};
+}
+// Keep only triangles influenced by arm and shoulder bones for first person.
+// This prevents eyes/head and the inside of the torso occluding the camera.
+export function armOnlyGeometry(T,mesh){
+ const g=mesh.geometry,idx=g.index,skin=g.attributes.skinIndex,weight=g.attributes.skinWeight;
+ if(!idx||!skin||!weight)throw Error('Player body is not indexed/skinned');
+ const valid=new Set(mesh.skeleton.bones.map((b,i)=>/^(shoulder|upperarm|forearm|hand)_[LR]$/.test(b.name)?i:-1).filter(i=>i>=0));
+ const count=g.attributes.position.count,arm=new Float32Array(count),indices=[];
+ for(let i=0;i<count;i++)for(let j=0;j<4;j++)if(valid.has(skin.array[i*4+j]))arm[i]+=weight.array[i*4+j];
+ for(let i=0;i<idx.count;i+=3){const a=idx.getX(i),b=idx.getX(i+1),c=idx.getX(i+2);if((arm[a]+arm[b]+arm[c])/3>=.57&&Math.min(arm[a],arm[b],arm[c])>=.23)indices.push(a,b,c);}
+ if(indices.length<100)throw Error('No arm triangles found');
+ const result=g.clone();result.setIndex(indices);result.clearGroups();return result;
+}
+export function createRiggedPlayer(T,gltf){
+ const group=new T.Group(),model=gltf.scene;group.name='Player imported rig';group.add(model);
+ model.rotation.y=Math.PI;model.scale.setScalar(1.92);model.position.y=-.245;
+ const body=model.getObjectByName('body_mesh'),eyes=model.getObjectByName('eyes_mesh');
+ if(!body?.isSkinnedMesh)throw Error('Missing body rig');
+ const full=body.geometry,arms=armOnlyGeometry(T,body),bank=animationBank(T,gltf),chains={};
+ for(const [side,s] of [['left','L'],['right','R']]){
+  const upper=model.getObjectByName('upperarm_'+s),lower=model.getObjectByName('forearm_'+s),hand=model.getObjectByName('hand_'+s);
+  if(!upper||!lower||!hand)throw Error('Missing '+side+' arm joints');
+  chains[side]={upper,lower,hand,restHand:hand.quaternion.clone(),palm:new T.Vector3(s==='L'?-.817:.822,.558,.132).normalize()};
+ }
+ model.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}});
+ let firstPerson=null;
+ const v=p=>new T.Vector3(p.x,p.y,p.z);
+ const toWorld=p=>group.localToWorld(v(p));
+ function setPos(bone,pos){bone.position.copy(bone.parent.worldToLocal(pos.clone()));bone.updateWorldMatrix(false,true);}
+ function setRot(bone,q){const parent=bone.parent.getWorldQuaternion(new T.Quaternion());bone.quaternion.copy(parent.invert().multiply(q));bone.updateWorldMatrix(false,true);}
+ function aim(bone,child,end){
+  const start=bone.getWorldPosition(new T.Vector3()),current=child.getWorldPosition(new T.Vector3()).sub(start),desired=end.clone().sub(start);
+  if(current.lengthSq()<1e-8||desired.lengthSq()<1e-8)return;
+  const rotation=new T.Quaternion().setFromUnitVectors(current.normalize(),desired.normalize());
+  setRot(bone,rotation.multiply(bone.getWorldQuaternion(new T.Quaternion())));
+  setPos(child,end);
+ }
+ function drive(side,pose){
+  if(!pose?.solved)return;const c=chains[side],s=pose.solved;
+  const shoulder=toWorld(s.shoulder),elbow=toWorld(s.elbow),wrist=toWorld(s.wrist);
+  setPos(c.upper,shoulder);aim(c.upper,c.lower,elbow);aim(c.lower,c.hand,wrist);
+  // The original mesh has integrated fingers; preserve the supplied hand
+  // shape and rotate the whole palm without inventing individual finger bones.
+  c.hand.quaternion.copy(c.restHand);c.hand.updateWorldMatrix(false,true);
+  if(pose.normal){const q=c.hand.getWorldQuaternion(new T.Quaternion()),normal=v(pose.normal).transformDirection(group.matrixWorld),current=c.palm.clone().applyQuaternion(q);
+   if(current.dot(normal)<0)current.negate();const align=new T.Quaternion().setFromUnitVectors(current,normal);
+   setRot(c.hand,align.multiply(q));
+  }
+ }
+ function update({dt=0,speed=0,inspecting=false,preview='Idle',poses={}}={}){
+  if(firstPerson===inspecting||firstPerson===null){firstPerson=!inspecting;body.geometry=firstPerson?arms:full;model.position.y=inspecting?0:-.245;if(eyes)eyes.visible=!firstPerson;}
+  // Full-body clips remain unmodified in the inspection view; action IK
+  // replaces only the six relevant arm joints in first person.
+  const name=inspecting?preview:speed>4.1?'Run':speed>.35?'Walk':'Idle';
+  bank.play(name,dt,inspecting?1:name==='Run'?Math.min(1.65,Math.max(.72,speed/5)):name==='Walk'?Math.min(1.4,Math.max(.65,speed/2.7)):1);
+  group.updateMatrixWorld(true);if(!inspecting)for(const side of ['left','right'])drive(side,poses[side]);
+ }
+ return {group,model,body,eyes,chains,update,animations:bank.names};
+}
+export function createRiggedHunter(T,gltf){
+ const group=new T.Group(),model=gltf.scene;group.name='Grinner imported rig';group.add(model);
+ model.rotation.y=Math.PI+.12368;model.scale.setScalar(1.23);model.position.y=-.035;
+ const bank=animationBank(T,gltf);model.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=false;}});
+ return {group,animations:bank.names,update(h,dt){group.position.set(h.pos.x,h.world.nav.base,h.pos.z);group.rotation.y=h.yaw;
+  const name=h.speed<.14?'Idle':h.speed>3.6?'Run':'Walk';bank.play(name,dt,name==='Run'?Math.min(1.4,Math.max(.78,h.speed/5)):name==='Walk'?Math.min(1.7,Math.max(.75,h.speed/1.85)):1);
+ }};
+}

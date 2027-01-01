@@ -334,3 +334,11 @@ Both floors now have stronger baked fluorescent light pools, darker wallpaper ed
 Enable sound starts an optional original Web Audio room tone: quiet ventilation, electrical hum and occasional soft mechanical creaks with distance-dependent mixing. It is silent until enabled, muted while paused or hidden, and may be muted at any time. No music, creature audio, AI enemies or new objectives are added.
 
 The main Backrooms no longer instantiates its movable pickup props, and the pickup controls are removed from the main page. Furnished rooms and their solid collisions remain; the archived small practice room still has its original objects. The existing orientation/recenter controls are retained.
+
+### v38 — Imported player and roaming Grinner
+
+The supplied skinned player GLB now replaces the procedural first-person arms when loaded. Its original Idle, Walk and Run clips drive the animation mixer, while the existing controller-driven two-joint arm solution retargets each shoulder, elbow and wrist without changing movement physics. Only arm-influenced triangles render during gameplay (so the model's head does not obscure the camera). Inspect avatar shows the full original mesh and lets you preview all seven supplied clips, including the Look Around and Talk variants; the talk clips are silent.
+
+A Grinner uses the supplied skinned mesh and Idle, Walk and Run clips with a neutral matte material. It patrols the furnished halls, detects nearby/visible movement, follows the last known location, navigates around walls and furniture using A* and uses the two physical stairways. Capture freezes play and displays a retry overlay; no graphic attack animation is used. Disable Monster to explore. Reset position also resets the hunter. When a model cannot load, the existing procedural player remains available and the hunter does not become an invisible obstacle.
+
+The binary GLBs are compressed for browsers with gzip DecompressionStream; both use the pinned existing Three.js release. Models load independently while the map starts. No changes to the V36 movement controls, map, audio or flicker settings. See assets/models/CREDITS.md for supplied model attribution and edits.

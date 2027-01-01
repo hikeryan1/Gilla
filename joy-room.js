@@ -21,6 +21,8 @@ import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
 import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
+import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=38';
+import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=38';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -35,7 +37,10 @@ export async function createJoyRoom(){
  let sandbox=relayMode||escapeMode||backroomsMode?null:createSandbox();const gripToggle=controllerMode&&!backroomsMode?createGripToggle():null;let propView=null;
  const maze=escapeMode?createMaze():null,round=maze?createEscapeRound(maze):null;
  const backrooms=backroomsMode?createWideHalls():null;
- let hallsView=null;
+ let hallsView=null,hunter=null,hunterView=null,riggedPlayer=null;
+ const hunterToggle=$('hunter-enabled'),actorStatus=$('actor-status'),modelPreview=$('animation-preview'),caughtOverlay=$('hunter-caught');
+ let playerAsset='loading',hunterAsset='loading';
+ const actorStatusUpdate=()=>{if(actorStatus)actorStatus.textContent='Player: '+playerAsset+' · Monster: '+hunterAsset;};
  const hallsAudio=backroomsMode&&$('halls-sound')?createHallsAudio($('halls-sound')):null;
  const flickerOption=$('halls-flicker');if(flickerOption)flickerOption.checked=!matchMedia('(prefers-reduced-motion: reduce)').matches;
  let mazeView=null;const escapeAudio=escapeMode&&$('escape-sound')?createEscapeAudio($('escape-sound')):null;
@@ -82,11 +87,30 @@ export async function createJoyRoom(){
  const rimLight=new THREE.DirectionalLight('#8dcb96',1.2);rimLight.position.set(3,2,3);inspectScene.add(rimLight);
  const displayFloor=new THREE.Mesh(new THREE.CircleGeometry(2,48),new THREE.MeshStandardMaterial({color:'#344c39',roughness:1}));displayFloor.rotation.x=-Math.PI/2;displayFloor.position.y=.01;inspectScene.add(displayFloor);
  let inspecting=false,practiceTimes=[],practiceQuality=1,practiceQualityAt=0;
+ if(backroomsMode){
+  actorStatusUpdate();
+  loadHallsActor('player').then(gltf=>{
+   riggedPlayer=createRiggedPlayer(THREE,gltf);
+   (inspecting?inspectScene:scene).add(riggedPlayer.group);avatar.group.visible=false;
+   playerAsset='loaded';actorStatusUpdate();
+   if(modelPreview){modelPreview.replaceChildren(...riggedPlayer.animations.map(name=>{const o=document.createElement('option');o.value=name;o.textContent=name.replaceAll('_',' ');return o;}));modelPreview.value='Idle';modelPreview.disabled=false;}
+  }).catch(error=>{console.warn('Player rig unavailable; using existing avatar',error);playerAsset='fallback';actorStatusUpdate();});
+  loadHallsActor('monster').then(gltf=>{
+   hunterView=createRiggedHunter(THREE,gltf);hunter=createHunter();scene.add(hunterView.group);
+   hunterView.group.visible=hunterToggle?.checked!==false;hunterView.update(hunter,0);
+   hunterAsset='loaded';actorStatusUpdate();
+  }).catch(error=>{console.warn('Monster unavailable; exploration stays playable',error);hunterAsset='unavailable';actorStatusUpdate();if(hunterToggle)hunterToggle.disabled=true;});
+  if(hunterToggle)hunterToggle.onchange=()=>{if(hunter){resetHunter(hunter);hunterView.group.visible=hunterToggle.checked;hunterView.update(hunter,0);}if(caughtOverlay)caughtOverlay.hidden=true;};
+  if($('hunter-retry'))$('hunter-retry').onclick=()=>$('room-reset').click();
+ }
+
  function setInspect(value){
   inspecting=!!value;container.classList.toggle('avatar-inspect',inspecting);
   $('avatar-view').textContent=inspecting?'Return to first person':'Inspect avatar';$('avatar-view').setAttribute('aria-pressed',String(inspecting));
   $('avatar-close').hidden=!inspecting;runtime?.setInspect(inspecting);
   (inspecting?inspectScene:scene).add(avatar.group);
+  if(riggedPlayer)(inspecting?inspectScene:scene).add(riggedPlayer.group);
+  if($('animation-select'))$('animation-select').hidden=!inspecting;
   inspectCamera.aspect=camera.aspect;inspectCamera.updateProjectionMatrix();
  }
  $('avatar-view').onclick=()=>setInspect(!inspecting);$('avatar-close').onclick=()=>setInspect(false);
@@ -126,6 +150,7 @@ export async function createJoyRoom(){
   const normal=anchor&&!inspecting?rotateLocal(anchor.normal,-view.yaw):null;
   const roll=!controllerMode&&poseMode!=='rest'&&!previewPose?state.visualMemory[side]?.last?.roll:undefined;
   r.update(solved,grip&&(!actionPose||anchor?.type==='wall'||controllerMode&&!anchor),dt||1/60,!!normal,normal,actionPose?undefined:(animation?.roll??roll),animation);
+  r.lastPose={solved,normal};
   if(controllerMode)state.liveWrists[side]={...solved.wrist};
   const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
@@ -167,7 +192,7 @@ export async function createJoyRoom(){
   $('escape-overlay').hidden=true;turnUntil=performance.now()+200;mazeView.update(round);
  }
  if($('escape-start'))$('escape-start').onclick=startRun;
- $('room-reset').onclick=()=>{if(round){startRun();return;}if(runtime)runtime.reset();else{resetRoom(state);if(backrooms){backrooms.reset();Object.assign(state.pos,backrooms.spawn);}else if(sandbox)resetSandbox(sandbox);if(gripToggle)resetGripToggle(gripToggle);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
+ $('room-reset').onclick=()=>{if(round){startRun();return;}if(runtime)runtime.reset();else{resetRoom(state);if(backrooms){backrooms.reset();Object.assign(state.pos,backrooms.spawn);if(hunter){resetHunter(hunter);hunterView.update(hunter,0);}if(caughtOverlay)caughtOverlay.hidden=true;}else if(sandbox)resetSandbox(sandbox);if(gripToggle)resetGripToggle(gripToggle);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
  if(levelOption)levelOption.onchange=()=>{if(look.enabled){look.level=levelOption.checked;if(look.level)view.pitch=0;recenterDeviceLook(look,view);orientationMessage=look.level?'Level calibrated · tilt to look':'Orientation active';refreshLook();}};
  if($('climb-start'))$('climb-start').onclick=()=>{if(gripToggle)resetGripToggle(gripToggle);startAtClimbingWall(state);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);turnUntil=performance.now()+200;};
  if($('expand-view'))attachGameFullscreen({panel:container.closest('.room-panel'),button:$('expand-view'),onResize:resize});
@@ -218,7 +243,7 @@ export async function createJoyRoom(){
  function update(input){
   const t=input.at,timing=frameTiming(t,lastTick||NaN),dt=timing.dt;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
   const priorYaw=view.yaw,priorPitch=view.pitch;
-  const assist=runtime?runtime.readAssist(input,dt):readPracticeAssist(dt),playing=!inspecting&&!input.inputPaused&&(runtime?runtime.canPlay():true);
+  const assist=runtime?runtime.readAssist(input,dt):readPracticeAssist(dt),playing=!inspecting&&!input.inputPaused&&!(hunter?.caught&&hunterToggle?.checked!==false)&&(runtime?runtime.canPlay():true);
   const canMove=playing&&!pending&&!wasHidden&&(!round||canEscapeMove(round));
   const turning=t<turnUntil||Math.hypot(turn.yaw,turn.pitch)>.09||Math.hypot(view.yaw-priorYaw,view.pitch-priorPitch)>.055;
   let result;
@@ -252,6 +277,12 @@ export async function createJoyRoom(){
    if(round.captures!==before){state.velocity.x=state.velocity.z=0;clearButtonPush(state.buttonPush);state.anchors={left:null,right:null};resetGripToggle(gripToggle);}
    if(round.phase==='won'||round.phase==='lost'){state.velocity.x=state.velocity.z=0;$('escape-overlay').hidden=false;$('escape-title').textContent=round.phase==='won'?'You escaped':'Caught';$('escape-description').textContent=round.phase==='won'?'You stayed out of its reach for two minutes.':'Try another route and use narrow passages to break line of sight.';$('escape-start').textContent='Play again';}
    mazeView.update(round);container.classList.toggle('shadow-caught',round.phase==='running'&&round.elapsed<round.freezeUntil);escapeAudio?.update(round,state.pos,view.yaw,playing&&!wasHidden&&!pending);
+  }
+  if(hunter&&hunterToggle?.checked!==false){
+   const caughtBefore=hunter.caught;
+   for(const subdt of timing.steps)stepHunter(hunter,{dt:subdt,player:state.pos,playerLevel:backrooms.nav.level,playerBase:backrooms.nav.base,playerStair:backrooms.nav.stair,playerSpeed:result.speed,active:playing&&!pending&&!wasHidden});
+   if(!caughtBefore&&hunter.caught){state.velocity.x=state.velocity.z=0;clearButtonPush(state.buttonPush);state.anchors={left:null,right:null};clearPractice();if(caughtOverlay)caughtOverlay.hidden=false;}
+   hunterView.update(hunter,playing?dt:0);
   }
   lastTracks=input.cameraOn?input.tracks:null;
   if(runtime)runtime.afterStep(result,input,dt,t,timing.raw);
@@ -291,10 +322,12 @@ export async function createJoyRoom(){
    avatar.group.position.set(0,0,0);avatar.group.rotation.set(0,0,0);
    // Fit the whole model on both portrait and landscape screens.
    const distance=Math.max(2.9,2.8/Math.max(.62,inspectCamera.aspect));
-   inspectCamera.position.set(-distance*.28,1.47,-distance);inspectCamera.lookAt(0,.91,0);
+   inspectCamera.position.set(-distance*.28,1.47,-distance);inspectCamera.lookAt(0,.97,0);
+   if(riggedPlayer){riggedPlayer.group.position.set(0,0,0);riggedPlayer.group.rotation.set(0,0,0);riggedPlayer.update({dt,inspecting:true,preview:modelPreview?.value||'Idle'});}
    renderer.render(inspectScene,inspectCamera);
   }else{
    avatar.group.position.set(state.pos.x,state.pos.y+baseY,state.pos.z);avatar.group.rotation.set(0,view.yaw,0);
+   if(riggedPlayer){riggedPlayer.group.position.copy(avatar.group.position);riggedPlayer.group.rotation.copy(avatar.group.rotation);riggedPlayer.update({dt:playing?dt:0,speed:playing?result.speed:0,poses:{left:rigs.left.lastPose,right:rigs.right.lastPose}});}
    renderer.render(scene,camera);
   }
   if(t-lastUI>100){lastUI=t;if($('recenter-mini'))$('recenter-mini').hidden=!deviceLookActive(look);$('room-travel').textContent=(backrooms?(backrooms.nav.stair?'Stairs':'Floor '+(backrooms.nav.level+1))+' · ':'')+state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes'+((sandbox||backrooms)&&state.climbing?' · '+state.pos.y.toFixed(1)+' m up':'');
