@@ -1,6 +1,6 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=22';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=48';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=9';
@@ -18,13 +18,13 @@ import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escap
 import {createMazeView} from './escape-maze-view.js?v=1';
 import {createWideHalls} from './wide-halls-core.js?v=5';
 import {createWideHallsView} from './wide-halls-view.js?v=3';
-import {createImportedMap} from './imported-map-core.js?v=47';
-import {loadImportedMap} from './imported-map-view.js?v=47';
+import {createImportedMap} from './imported-map-core.js?v=48';
+import {loadImportedMap} from './imported-map-view.js?v=48';
 import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
 import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
-import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=47';
+import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=48';
 import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=41';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
@@ -85,7 +85,8 @@ export async function createJoyRoom(){
 
 
  }
- const avatar=createMonkeyAvatar(THREE,{detailed:backroomsMode&&controllerMode}),rigs=avatar.rigs;
+ const avatarScale=backrooms?.environment.bodyScale??1;
+ const avatar=createMonkeyAvatar(THREE,{detailed:backroomsMode&&controllerMode}),rigs=avatar.rigs;avatar.group.scale.setScalar(avatarScale);
  scene.add(avatar.group);
  const inspectScene=new THREE.Scene(),inspectCamera=new THREE.PerspectiveCamera(47,1,.045,60);
  inspectScene.background=new THREE.Color('#26392c');inspectCamera.layers.enable(1);
@@ -97,7 +98,7 @@ export async function createJoyRoom(){
  if(backroomsMode){
   actorStatusUpdate();
   loadHallsActor('player').then(gltf=>{
-   riggedPlayer=createRiggedPlayer(THREE,gltf);
+   riggedPlayer=createRiggedPlayer(THREE,gltf);riggedPlayer.group.scale.setScalar(avatarScale);
    (inspecting?inspectScene:scene).add(riggedPlayer.group);avatar.group.visible=false;
    playerAsset='loaded';actorStatusUpdate();
    if(modelPreview){modelPreview.replaceChildren(...riggedPlayer.animations.map(name=>{const o=document.createElement('option');o.value=name;o.textContent=name.replaceAll('_',' ');return o;}));modelPreview.value='Idle';modelPreview.disabled=false;}
@@ -143,12 +144,12 @@ export async function createJoyRoom(){
    animation=hallArmMotion({side,target:free,phase,progress,anchor:inspecting?null:anchor,clock:now/1000,velocity:state.velocity,action:!!actionPose,preview:inspecting,aim:padLive?.aim??0});
    free=animation.target;
   }
-  const desired=anchor&&!inspecting?{...anchor.point}:handWorld(state.pos,free,view.yaw);
-  if((backrooms?.nav.stair||backrooms?.imported)&&anchor?.type==='floor'&&!inspecting)desired.y+=backrooms.surfaceAt(anchor.point)-backrooms.nav.base;
+  const desired=anchor&&!inspecting?{...anchor.point}:handWorld(state.pos,{x:free.x*avatarScale,y:free.y*avatarScale,z:free.z*avatarScale},view.yaw);
+  if((backrooms?.nav.stair||backrooms?.imported)&&anchor?.type==='floor'&&!inspecting)desired.y+=(backrooms.handSurfaceAt?.(anchor.point)??backrooms.surfaceAt(anchor.point))-backrooms.nav.base;
   if(escapeMode&&!previewPose&&!anchor){Object.assign(desired,maze.clipHand(state.pos,desired));}
   else if(backroomsMode&&!previewPose&&!anchor){Object.assign(desired,backrooms.clipHand(state.pos,desired));}
   else if(!relayMode&&!previewPose&&!anchor){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
-  const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
+  const measured=rotateLocal({x:(desired.x-state.pos.x)/avatarScale,y:(desired.y-state.pos.y)/avatarScale,z:(desired.z-state.pos.z)/avatarScale},-view.yaw);
   const end=tracked&&!anchor?constrainLiveWrist(shoulderLocal,measured,r.ik.lengths):extendedWrist(shoulderLocal,{...measured,x:sideX(measured.x,side,anchor ? .10 : .14)},length,0);
   const fallbackHint=anchor?{x:sign*.40,y:-.72,z:-.27}:actionPose?{x:sign*.54,y:-.58,z:-.36}:{x:sign*.74,y:-.38,z:-.10};
   const elbowHint=!anchor&&!actionPose&&tracked?live.upper:fallbackHint;
@@ -159,7 +160,7 @@ export async function createJoyRoom(){
   r.update(solved,grip&&(!actionPose||anchor?.type==='wall'||controllerMode&&!anchor),dt||1/60,!!normal,normal,actionPose?undefined:(animation?.roll??roll),animation);
   r.lastPose={solved,normal};
   if(controllerMode)state.liveWrists[side]={...solved.wrist};
-  const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
+  const w=handWorld(state.pos,{x:solved.wrist.x*avatarScale,y:solved.wrist.y*avatarScale,z:solved.wrist.z*avatarScale},view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
  const restartLatch=createRestartLatch();const look=createDeviceLook();let pending=false,request=0,timeout=null,turnUntil=0,lastTick=0,lastUI=0,lastTracks=null,lastCameraOn=false,wasHidden=false,cameraReady=0,orientationMessage='Orientation off';
  const label=$('orient-status'),levelOption=$('level-look');
@@ -304,7 +305,7 @@ export async function createJoyRoom(){
   }
   const atmosphere=hallsView?.update(state.pos,t,flickerOption?.checked!==false,view.yaw);
   hallsAudio?.update({...atmosphere,active:playing&&!wasHidden&&!pending});
-  const baseY=backrooms?.nav.base??0;camera.position.set(state.pos.x,state.pos.y+baseY+ROOM.eye,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
+  const baseY=backrooms?.nav.base??0;camera.position.set(state.pos.x,state.pos.y+baseY+ROOM.eye*avatarScale,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
   for(const k of ['left','right']){
    let pose=state.visualHands[k],extension=result.extended[k],grip=!!(sandbox?.held[k]||state.anchors[k]?.type==='wall'||controllerMode&&grabs[k]);
    // A real or synthetic virtual plant supplies an exact world-space

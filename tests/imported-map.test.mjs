@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {createImportedMap,IMPORTED_MAP_INFO} from '../imported-map-core.js';
-import {trimBatchIndex,trimFurnitureMeshes} from '../imported-map-trim.js';
 import {createHunter,createHunterGrid,stepHunter,HUNTER} from '../halls-hunter-core.js';
 import {createRoomState,roomStep} from '../joy-room-core.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -16,14 +15,15 @@ test('supplied map chunks reconstruct a valid GLB with all original triangles an
  assert(j.images.every(x=>Number.isInteger(x.bufferView)));
  assert.deepEqual(IMPORTED_MAP_INFO.renderScale,[1.5,1.44/1.22,1.5]);
  assert(IMPORTED_MAP_INFO.dimensions[0]>89&&IMPORTED_MAP_INFO.dimensions[0]<90&&IMPORTED_MAP_INFO.dimensions[1]>79&&IMPORTED_MAP_INFO.dimensions[1]<80);
- assert.equal(IMPORTED_MAP_INFO.playerRadius,.24);
+ assert.equal(IMPORTED_MAP_INFO.playerRadius,.19);
+ assert.equal(IMPORTED_MAP_INFO.bodyScale,.8);
  const extent=[0,1,2].map(axis=>{let lo=Infinity,hi=-Infinity;for(const p of j.meshes[0].primitives){const a=j.accessors[p.attributes.POSITION];lo=Math.min(lo,a.min[axis]);hi=Math.max(hi,a.max[axis]);}return (hi-lo)*j.nodes[0].scale[axis]*IMPORTED_MAP_INFO.renderScale[axis];});
  assert(Math.abs(extent[0]-IMPORTED_MAP_INFO.dimensions[0])<.02);
  assert(Math.abs(extent[2]-IMPORTED_MAP_INFO.dimensions[1])<.02);
 });
 test('spawn and all ten imported patrol landmarks are connected and have actual wall clearance',()=>{
  const w=createImportedMap(),f=w.floors[0],grid=createHunterGrid(f);
- assert(f.clear(w.spawn,.48));assert(f.clear(w.hunterSpawn,.48));assert(dist(w.spawn,w.hunterSpawn)>20);
+ assert(f.clear(w.spawn,.48));assert(f.clear(w.hunterSpawn,.48));assert(Math.hypot(dist(w.spawn,w.hunterSpawn),f.elevation(w.spawn)-f.elevation(w.hunterSpawn))>20);
  const goals=[w.spawn,...w.patrol[0]];
  for(const a of goals)for(const b of goals){const path=grid.route(a,b);assert(path.length,'missing route '+JSON.stringify([a,b]));let p=a;for(const q of path){assert(f.line(p,q,.48));p=q;}}
 });
@@ -42,12 +42,12 @@ test('forward jump still launches and respects the supplied ceiling and floor',(
  const w=createImportedMap(),s=createRoomState();Object.assign(s.pos,w.spawn);
  const trigger={left:false,right:false,available:{left:true,right:true}},f=w.floors[0];let apex=0;
  for(let i=0;i<280;i++){roomStep(s,{at:i*1000/120,dt:1/120,cameraOn:false,trigger,environment:w.environment,sensitivity:1.65,buttonControl:{mode:'split',profile:'rhythm',trigger,enabled:true},jumpControl:{pressed:i===8,available:true,enabled:true}});
-  apex=Math.max(apex,s.pos.y);assert(f.clear(s.pos,IMPORTED_MAP_INFO.playerRadius));assert(s.pos.y+w.nav.base+1.42<=f.ceilingAt(s.pos)+.01);}
+  apex=Math.max(apex,s.pos.y);assert(f.clear(s.pos,IMPORTED_MAP_INFO.playerRadius));assert(s.pos.y+w.nav.base+1.50*IMPORTED_MAP_INFO.bodyScale<=f.ceilingAt(s.pos)+.01);}
  assert.equal(w.environment.jumpHeight,2.50);assert(apex>2.45&&apex<=2.51);assert(s.travel>.5);assert.equal(s.pos.y,0);
 });
 test('virtual wall grips can be acquired on supplied solid wall faces',()=>{
  const w=createImportedMap(),f=w.floors[0],grid=createHunterGrid(f);let near=null;
- for(const p of grid.cells){if(!f.clear(p,.48)||f.elevation(p)<-1)continue;for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])if(f.grip(p,'left',yaw)){near={p,yaw};break;}if(near)break;}
+ for(const p of grid.cells){if(!f.clear(p,.48)||f.elevation(p)<-1)continue;for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])if(w.environment.climbTarget(p,'left',yaw,1.445*IMPORTED_MAP_INFO.bodyScale)){near={p,yaw};break;}if(near)break;}
  assert(near);const s=createRoomState();Object.assign(s.pos,near.p);const trigger={left:false,right:false,available:{left:true,right:true}},buttons={left:true,right:false,available:{left:true,right:true}};
  for(let i=0;i<80;i++)roomStep(s,{at:i*1000/120,dt:1/120,yaw:near.yaw,environment:w.environment,trigger,cameraOn:false,buttonControl:{mode:'split',profile:'rhythm',trigger,enabled:true},climbControl:{mode:'auto',buttons,enabled:true}});
  assert(s.wallClimb.pulls>=1);assert(s.pos.y>.3);assert(f.clear(s.pos,IMPORTED_MAP_INFO.playerRadius));
@@ -63,30 +63,51 @@ test('expanded map player collision fits narrower routes without allowing wall p
  assert(f.clear(v,r));
 });
 
-test('furniture triangle filtering preserves structure and all ten texture images',()=>{
- const gz=Buffer.concat(Array.from({length:IMPORTED_MAP_INFO.parts},(_,i)=>fs.readFileSync(new URL('../assets/maps/backrooms.glb.gz.'+String(i).padStart(2,'0'),import.meta.url))));
- const b=gunzipSync(gz),jsonLength=b.readUInt32LE(12);
- const j=JSON.parse(b.subarray(20,20+jsonLength).toString()),trim=IMPORTED_MAP_INFO.furnitureTrim;
- let removed=0,retained=0;
- const meshes=j.meshes[0].primitives.map(p=>{
-  const name=j.materials[p.material].name,a=j.accessors[p.indices],v=j.bufferViews[a.bufferView],start=28+jsonLength+(v.byteOffset??0)+(a.byteOffset??0),Type=a.componentType===5125?Uint32Array:Uint16Array;
-  const original=new Type(b.buffer.slice(b.byteOffset+start,b.byteOffset+start+a.count*Type.BYTES_PER_ELEMENT));
-  const result=trimBatchIndex(original,trim[name]);removed+=original.length-result.length;retained+=result.length;
-  if(!trim[name])assert.equal(result,original);
-  return {isMesh:true,material:{name},geometry:{index:{array:original},setIndex(i){this.index=i},setDrawRange(start,count){this.drawRange={start,count}}},expected:result};
- });
- trimFurnitureMeshes({BufferAttribute:class{constructor(array){this.array=array}}},{traverse(fn){meshes.forEach(fn)}},trim);
- for(const m of meshes)assert.deepEqual(m.geometry.index.array,m.expected);
- assert.equal(removed/3,IMPORTED_MAP_INFO.removedTriangles);
- assert.equal(retained/3,161164);
- assert.equal(IMPORTED_MAP_INFO.removedFurniture,54);
- assert.equal(j.images.length,10);
-});
-test('removed furniture leaves traversable floor in hall, office, lower room and ramp',()=>{
+test('original classroom and hall furniture is restored and solid again',()=>{
  const w=createImportedMap(),f=w.activeFloor();
- assert(IMPORTED_MAP_INFO.freedFurnitureSamples.length>=7);
- for(const [x,z] of IMPORTED_MAP_INFO.freedFurnitureSamples)assert(f.clear({x,z},IMPORTED_MAP_INFO.playerRadius));
- const a={x:25.76,z:17.2,y:0},b={x:28.16,z:17.68,y:0};
- assert(f.line(a,b,IMPORTED_MAP_INFO.playerRadius));
- assert(dist(w.resolve(a,b),b)<.01);
+ assert.equal(IMPORTED_MAP_INFO.removedTriangles,0);assert.equal(IMPORTED_MAP_INFO.removedFurniture,0);
+ for(const [x,z] of [[25.76,17.2],[28.16,17.68],[23.84,17.36],[34.08,-24.24],[30.08,-24.24],[-24.8,-19.44],[-41.28,-14.0]])assert(!f.clear({x,z},IMPORTED_MAP_INFO.playerRadius),`missing furniture at ${x},${z}`);
+ const view=fs.readFileSync(new URL('../imported-map-view.js',import.meta.url),'utf8');
+ assert(!view.includes('trimFurnitureMeshes'));
+});
+test('new spawn is in the lower classroom, faces the rows of desks, and resets there',()=>{
+ const w=createImportedMap(),f=w.activeFloor();
+ assert.deepEqual(w.spawn,{x:-33.6,y:0,z:-19.6});
+ assert.equal(w.nav.base,-9.85);assert.equal(w.spawnYaw,-Math.PI/2);
+ assert(f.clear(w.spawn,.48));
+ const route=createHunterGrid(f).route(w.spawn,w.hunterSpawn);
+ assert(route.length>0);
+ let p={...w.spawn};
+ for(const q of route){p=w.environment.resolve(p,{...q,y:0});assert(dist(p,q)<.10);}
+ w.reset();assert.equal(w.nav.base,-9.85);
+});
+test('B jump clears a real 2.16 m ledge that blocks ground movement',()=>{
+ const a={x:-17.6,y:0,z:-38.8},b={x:-15.04,y:0,z:-38.8};
+ let w=createImportedMap(),q=w.resolve(a,b);assert(dist(q,b)>.5);
+ w=createImportedMap();const s=createRoomState();Object.assign(s.pos,a);
+ const trigger={left:false,right:false,available:{left:true,right:true}};let apex=0;
+ for(let i=0;i<280;i++){
+  roomStep(s,{at:i*1000/120,dt:1/120,yaw:-Math.PI/2,cameraOn:false,trigger,environment:w.environment,sensitivity:1.65,buttonControl:{mode:'split',profile:'rhythm',trigger,enabled:true},jumpControl:{pressed:i===8,available:true,enabled:true}});
+  apex=Math.max(apex,s.pos.y+w.nav.base);
+ }
+ assert(apex>2.45&&apex<2.51);assert(s.pos.x>b.x+.3);assert.equal(s.pos.y,0);
+});
+test('a ledge can support a stationary avatar without snapping down through it',()=>{
+ const w=createImportedMap(),a={x:-17.6,y:2.45,z:-38.8},b={x:-16.32,y:2.45,z:-38.8};
+ const across=w.resolve(a,b);assert(dist(across,b)<.02);
+ const land=w.resolve(across,{...across,y:2.05});
+ assert(land.landed);assert.equal(land.y,0);assert(Math.abs(w.nav.base-2.16)<.03);
+ const stay=w.resolve(land,land);assert(stay.landed);assert.equal(stay.y,0);assert(Math.abs(w.nav.base-2.16)<.03);
+});
+test('walking off a ledge preserves absolute height until gravity brings the avatar down',()=>{
+ const w=createImportedMap(),a={x:-17.6,y:2.45,z:-38.8},b={x:-16.32,y:2.45,z:-38.8};
+ const across=w.resolve(a,b),land=w.resolve(across,{...across,y:2.05});
+ const off=w.resolve(land,{x:-14.6,z:-38.8,y:0});assert(!off.landed);assert(Math.abs(off.y+w.nav.base-2.16)<.03);
+ const end=w.resolve(off,{...off,y:0});assert(end.landed);assert.equal(end.y,0);
+});
+test('smaller avatar still moves with ZL and ZR in the lower classroom',()=>{
+ const w=createImportedMap(),s=createRoomState();Object.assign(s.pos,w.spawn);
+ for(let i=0;i<280;i++){const trigger={left:i%30<5&&i>=10,right:i%30<5&&i>=70,available:{left:true,right:true}};
+ roomStep(s,{at:i*1000/120,dt:1/120,yaw:w.spawnYaw,cameraOn:false,trigger,environment:w.environment,sensitivity:1.65,buttonControl:{mode:'split',profile:'rhythm',trigger,enabled:true}});}
+ assert(s.hopCount>=2);assert(s.travel>2);
 });

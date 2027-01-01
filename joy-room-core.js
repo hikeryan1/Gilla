@@ -1,7 +1,7 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
 import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
 import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist,CHORD_WINDOW} from './joy-button-push-core.js?v=6';
-import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=5';
+import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=48';
 import {createVisualMemory,updateVisualMemory,handScreenX,sideX,bodyTrackedWrist,constrainTrackedWrist} from './joy-arm-visual-core.js?v=3';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:3.02};
 const SIDES=['left','right'];
@@ -48,16 +48,16 @@ export const MOTION={gravity:11.5,maxSpeed:8.4,maxHeight:.42,armReach:1.445,grou
 const dead=(value,threshold)=>Math.abs(value)<threshold?0:value-Math.sign(value)*threshold;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 function boundPosition(p){p.x=clamp(p.x,ROOM.minX+.32,ROOM.maxX-.32);p.z=clamp(p.z,ROOM.minZ+.32,ROOM.maxZ-.32);p.y=clamp(p.y,0,ROOM.maxClimb);return p;}
-const shoulder=(s,k,yaw)=>handWorld(s.pos,{x:k==='left'?-.31:.31,y:1.13,z:.06},yaw);
+const shoulder=(s,k,yaw,scale=1)=>handWorld(s.pos,{x:(k==='left'?-.31:.31)*scale,y:1.13*scale,z:.06*scale},yaw);
 function floorAnchor(s,k,hand,yaw,environment){
- const sh=shoulder(s,k,yaw),wanted=handWorld(s.pos,{...hand,x:sideX(hand.x,k)},yaw),dy=sh.y-.058;
- if(dy>=MOTION.armReach-.025)return null;
- const radius=Math.sqrt(Math.max(0,(MOTION.armReach-.045)**2-dy**2));
- const dx=wanted.x-sh.x,dz=wanted.z-sh.z,n=Math.hypot(dx,dz),reach=Math.min(radius,n,.79);
+ const scale=environment?.bodyScale??1,armReach=MOTION.armReach*scale,sh=shoulder(s,k,yaw,scale),wanted=handWorld(s.pos,{...hand,x:sideX(hand.x,k)*scale,y:hand.y*scale,z:hand.z*scale},yaw),dy=sh.y-.058;
+ if(dy>=armReach-.025)return null;
+ const radius=Math.sqrt(Math.max(0,(armReach-.045)**2-dy**2));
+ const dx=wanted.x-sh.x,dz=wanted.z-sh.z,n=Math.hypot(dx,dz),reach=Math.min(radius,n,.79*scale);
  let p={x:sh.x+dx/Math.max(.001,n)*reach,y:.058,z:sh.z+dz/Math.max(.001,n)*reach};
  if(environment?.resolveHand)p=environment.resolveHand(s.pos,p);
  else p={x:clamp(p.x,ROOM.minX+.085,ROOM.maxX-.085),y:p.y,z:clamp(p.z,ROOM.minZ+.085,ROOM.maxZ-.085)};
- if(distance(sh,p)>MOTION.armReach)return null;
+ if(distance(sh,p)>armReach)return null;
  return {point:p,normal:v(0,1,0),type:'floor'};
 }
 function practiceWall(s,hand,yaw){
@@ -78,8 +78,8 @@ function wallContact(s,hand,yaw,environment){return environment?environment.wall
 function newContact(hand,wall){return {type:wall?.type??'floor',wall,last:{...hand},start:{...hand},peak:hand.y,low:hand.y,frames:0,phase:'ready',anchor:null,activeAt:hand.t};}
 function resetStroke(c,hand){c.start={...hand};c.peak=hand.y;c.frames=0;c.low=hand.y;c.phase='ready';c.anchor=null;c.activeAt=hand.t;}
 function spend(c,hand){c.phase='spent';c.anchor=null;c.low=Math.min(c.low,hand.y);}
-function validAnchor(s,k,c,yaw){
- if(!c.anchor||distance(shoulder(s,k,yaw),c.anchor.point)>=MOTION.armReach)return false;
+function validAnchor(s,k,c,yaw,scale=1){
+ if(!c.anchor||distance(shoulder(s,k,yaw,scale),c.anchor.point)>=MOTION.armReach*scale)return false;
  const local=rotateLocal({x:c.anchor.point.x-s.pos.x,y:c.anchor.point.y-s.pos.y,z:c.anchor.point.z-s.pos.z},-yaw);
  return (k==='left'?-1:1)*local.x>=.10;
 }
@@ -142,10 +142,17 @@ function addPush(s,force,vertical,source,sides,at,count=true,profile=null){
 function resolvePlayer(s,old,environment){
  const wanted={...s.pos};
  const resolved=environment?environment.resolve(old,wanted):boundPosition({...wanted});
- s.pos.x=resolved.x;s.pos.z=resolved.z;s.pos.y=clamp(resolved.y,0,environment?(environment.maxClimb??2.1):ROOM.maxClimb);
- if(Math.abs(s.pos.x-wanted.x)>.00001)s.velocity.x=0;
- if(Math.abs(s.pos.z-wanted.z)>.00001)s.velocity.z=0;
- if((s.pos.y>=(environment?.maxClimb??ROOM.maxClimb)||s.pos.y<wanted.y-.00001)&&s.velocity.y>0)s.velocity.y=0;
+ s.pos.x=resolved.x;s.pos.z=resolved.z;s.pos.y=clamp(resolved.y,0,environment?.heightAware?Infinity:environment?(environment.maxClimb??2.1):ROOM.maxClimb);
+ // Keep the forward jump impulse while rising against a low ledge.
+ // Collision still blocks every substep until the feet clear its top.
+ const vaultRise=environment?.heightAware&&s.jump.active&&s.velocity.y>0&&!resolved.ceilingHit;
+ if(!vaultRise&&Math.abs(s.pos.x-wanted.x)>.00001)s.velocity.x=0;
+ if(!vaultRise&&Math.abs(s.pos.z-wanted.z)>.00001)s.velocity.z=0;
+ if(environment?.heightAware){
+  if(s.jump.active&&Number.isFinite(s.jump.peak))s.jump.peak-=resolved.baseShift??0;
+  if(resolved.ceilingHit&&s.velocity.y>0)s.velocity.y=0;
+  if(resolved.landed&&s.velocity.y<=0){s.velocity.y=0;s.jump.active=false;s.hop=null;}
+ }else if((s.pos.y>=(environment?.maxClimb??ROOM.maxClimb)||s.pos.y<wanted.y-.00001)&&s.velocity.y>0)s.velocity.y=0;
 }
 function integrate(s,dt,environment,climbing){
  const old={...s.pos},q=s.velocity;
@@ -168,11 +175,11 @@ function integrate(s,dt,environment,climbing){
 }
 // Kick off only after the virtual palm has reached a real floor location.
 // The floor point remains stationary in world space until the arm releases.
-function buttonLocal(s,anchor,yaw){
- return rotateLocal({x:anchor.point.x-s.pos.x,y:anchor.point.y-s.pos.y,z:anchor.point.z-s.pos.z},-yaw);
+function buttonLocal(s,anchor,yaw,scale=1){
+ return rotateLocal({x:(anchor.point.x-s.pos.x)/scale,y:(anchor.point.y-s.pos.y)/scale,z:(anchor.point.z-s.pos.z)/scale},-yaw);
 }
 function updateButtonPush(s,control,dt,yaw,environment,gain,at){
- const b=s.buttonPush,info=updateButtonIntent(b,control,dt),rhythm=control.profile==='rhythm',split=control.mode==='split';
+ const scale=environment?.bodyScale??1,b=s.buttonPush,info=updateButtonIntent(b,control,dt),rhythm=control.profile==='rhythm',split=control.mode==='split';
  const readyTarget=k=>rhythm?(control.readyTargets?.[k]??readyWrist(k)):readyWrist(k);
  const enabled=control.enabled&&info.connected;
  if(!enabled){
@@ -208,7 +215,7 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
  }
  b.time+=dt;
  if(b.phase==='down'&&b.time>=b.active.downTime){
-  const active=b.active,valid=active.sides.filter(k=>validAnchor(s,k,{anchor:active.targets[k]},yaw));
+  const active=b.active,valid=active.sides.filter(k=>validAnchor(s,k,{anchor:active.targets[k]},yaw,scale));
   if(valid.length&&(b.mode!=='dual'||valid.length===2)){
    b.anchors=Object.fromEntries(SIDES.map(k=>[k,valid.includes(k)?active.targets[k]:null]));
    const dir=rotateLocal(v(0,0,-1),active.yaw);
@@ -229,7 +236,7 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
   }else{b.phase='recover';b.time=0;}
  }
  if(b.phase==='plant'&&b.time>=b.active.plantTime){
-  for(const k of b.active.sides)b.active.from[k]=rhythm?(s.liveWrists[k]??buttonLocal(s,b.active.targets[k],yaw)):buttonLocal(s,b.active.targets[k],yaw);
+  for(const k of b.active.sides)b.active.from[k]=rhythm?(s.liveWrists[k]??buttonLocal(s,b.active.targets[k],yaw,scale)):buttonLocal(s,b.active.targets[k],yaw,scale);
   b.anchors={left:null,right:null};b.phase='recover';b.time=0;
  }
  if(b.phase==='recover'&&b.time>=b.active.recoverTime){b.active=null;b.phase='idle';b.time=0;}
@@ -237,12 +244,12 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
   const ready=readyTarget(k);b.poses[k]=!rhythm&&b.ready>.002?{target:ready,weight:b.ready}:null;
   if(!b.active?.sides.includes(k))continue;
   const anchor=b.active.targets[k];
-  if(b.phase==='down')b.poses[k]={target:mixWrist(b.active.start?.[k]??ready,buttonLocal(s,anchor,yaw),smoothstep(b.time/(b.phase==='down'?b.active.downTime:b.active.plantTime))),weight:1};
-  if(b.phase==='plant'&&!validAnchor(s,k,{anchor},yaw)){
-   b.anchors[k]=null;if(!rhythm||!b.active.from[k])b.active.from[k]=buttonLocal(s,anchor,yaw);
+  if(b.phase==='down')b.poses[k]={target:mixWrist(b.active.start?.[k]??ready,buttonLocal(s,anchor,yaw,scale),smoothstep(b.time/(b.phase==='down'?b.active.downTime:b.active.plantTime))),weight:1};
+  if(b.phase==='plant'&&!validAnchor(s,k,{anchor},yaw,scale)){
+   b.anchors[k]=null;if(!rhythm||!b.active.from[k])b.active.from[k]=buttonLocal(s,anchor,yaw,scale);
    b.poses[k]={target:mixWrist(b.active.from[k],ready,smoothstep(b.time/b.active.plantTime)),weight:1};
   }
-  if(b.phase==='recover')b.poses[k]={target:mixWrist(b.active.from[k]??buttonLocal(s,anchor,yaw),ready,smoothstep(b.time/b.active.recoverTime)),weight:1};
+  if(b.phase==='recover')b.poses[k]={target:mixWrist(b.active.from[k]??buttonLocal(s,anchor,yaw,scale),ready,smoothstep(b.time/b.active.recoverTime)),weight:1};
  }
  return {armed:info.armed,connected:info.connected,phase:b.phase,boost:split&&!!b.active?.chord&&b.active.sides.length===2};
 }
@@ -355,7 +362,7 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
  const launchBeforeGrip=interrupt||!!environment?.airCatch&&!s.climbing&&!j.active&&s.pos.y<.055&&s.velocity.y<=.15&&jumpEdge;
  if(!launchBeforeGrip&&climbControl&&(!environment||environment.climbTarget)){
   const buttons={...held,left:!!held.left&&!j.gripBlocked.left,right:!!held.right&&!j.gripBlocked.right};
-  climbStatus=stepWallClimb(s.wallClimb,{...climbControl,buttons,pos:s.pos,yaw,bounds:environment?.climbBounds??ROOM,targetFor:environment?.climbTarget??null,reach:MOTION.armReach,hands:s.hands,visualWrists:s.liveWrists,airCatch:!!environment?.airCatch&&(j.active||s.pos.y>.06||s.velocity.y>.15),dt});
+  climbStatus=stepWallClimb(s.wallClimb,{...climbControl,buttons,pos:s.pos,yaw,bounds:environment?.climbBounds??ROOM,targetFor:environment?.climbTarget??null,bodyScale:environment?.bodyScale??1,reach:MOTION.armReach*(environment?.bodyScale??1),hands:s.hands,visualWrists:s.liveWrists,airCatch:!!environment?.airCatch&&(j.active||s.pos.y>.06||s.velocity.y>.15),dt});
  }
  j.buttonReady=!!(jumpControl?.enabled&&jumpControl.available);j.previous=button;j.assistPrevious=virtual;
  // Let a B tap during a small propulsion hop wait briefly for landing.
@@ -420,11 +427,11 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
  integrate(s,dt,environment,climbing);
  for(const k of SIDES){
   const c=s.contacts[k];
-  if(c?.anchor&&!validAnchor(s,k,c,yaw))spend(c,s.hands[k]??c.last);
+  if(c?.anchor&&!validAnchor(s,k,c,yaw,environment?.bodyScale??1))spend(c,s.hands[k]??c.last);
   const a=c?.phase==='plant'||c?.phase==='recoil'?c.anchor:null;
-  const synthetic=s.motion.assistSide===k&&s.motion.assistTime>0&&s.motion.assistPlant&&validAnchor(s,k,{anchor:s.motion.assistPlant},yaw)?s.motion.assistPlant:null;
+  const synthetic=s.motion.assistSide===k&&s.motion.assistTime>0&&s.motion.assistPlant&&validAnchor(s,k,{anchor:s.motion.assistPlant},yaw,environment?.bodyScale??1)?s.motion.assistPlant:null;
   const buttonAnchor=s.buttonPush.anchors[k];
-  if(buttonAnchor&&!validAnchor(s,k,{anchor:buttonAnchor},yaw))s.buttonPush.anchors[k]=null;
+  if(buttonAnchor&&!validAnchor(s,k,{anchor:buttonAnchor},yaw,environment?.bodyScale??1))s.buttonPush.anchors[k]=null;
   s.anchors[k]=(climbStatus?.active?s.wallClimb.anchors[k]:null)??s.buttonPush.anchors[k]??a??synthetic??null;
  }
  if(s.motion.assistTime<=0)s.motion.assistPlant=null;
