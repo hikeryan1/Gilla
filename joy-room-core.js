@@ -1,7 +1,7 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
 import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
 import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist,CHORD_WINDOW} from './joy-button-push-core.js?v=6';
-import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=48';
+import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=49';
 import {createVisualMemory,updateVisualMemory,handScreenX,sideX,bodyTrackedWrist,constrainTrackedWrist} from './joy-arm-visual-core.js?v=3';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:3.02};
 const SIDES=['left','right'];

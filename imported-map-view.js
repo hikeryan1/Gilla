@@ -1,6 +1,7 @@
 // Uses the user's authorized GLB mesh, materials, UVs and baked vertex
 // lighting. Static batches are prepacked from the original mesh.
-import {IMPORTED_MAP_INFO} from './imported-map-core.js?v=48';
+import {IMPORTED_MAP_INFO} from './imported-map-core.js?v=49';
+import {resizeMapFeatures} from './imported-map-features.js?v=49';
 export async function loadImportedMap(T,scene,renderer,progress=()=>{}){
  const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
  const count=IMPORTED_MAP_INFO.parts;
@@ -15,6 +16,13 @@ export async function loadImportedMap(T,scene,renderer,progress=()=>{}){
  const gltf=await new GLTFLoader().parseAsync(bytes,'');
  const map=gltf.scene;
  map.scale.set(...IMPORTED_MAP_INFO.renderScale);
+ const worldUnits=IMPORTED_MAP_INFO.renderScale.map(s=>s*.001);
+ map.traverse(o=>{
+  if(!o.isMesh||!o.geometry?.attributes?.position)return;
+  const attr=o.geometry.attributes.position;
+  resizeMapFeatures(o.material.name,attr.array,worldUnits);
+  attr.needsUpdate=true;o.geometry.computeBoundingBox();o.geometry.computeBoundingSphere();
+ });
  // Preserve the original baked colors; local lights illuminate the actors.
  // Source surfaces are unlit and intentionally keep their original shading.
  map.traverse(o=>{if(!o.isMesh)return;const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats)if(m.map){m.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());m.map.needsUpdate=true;}o.castShadow=false;o.receiveShadow=false;});

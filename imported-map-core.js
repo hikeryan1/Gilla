@@ -1,7 +1,8 @@
 // Static collision and navigation for the authorized GLB map. The raster
 // comes from the supplied mesh; it preserves the floor heights of the ramp
 // and lower room without requiring costly per-frame triangle intersections.
-import {MAP_DATA as M} from './imported-map-data.js?v=48';
+import {MAP_DATA as M} from './imported-map-data.js?v=49';
+import {MAP_FEATURES} from './imported-map-features.js?v=49';
 const {nx,nz,cell,minX,minZ}=M,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=M.playerRadius??.30,BODY_SCALE=M.bodyScale??1,BODY_HEIGHT=1.50*BODY_SCALE;
 const point=(a)=>({x:a[0],y:0,z:a[1]}),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function decode(s){
@@ -10,6 +11,32 @@ function decode(s){
  if(j!==N)throw Error('Map collision size mismatch');return out;
 }
 const g=decode(M.ground),ceil=decode(M.ceiling),wallTop=decode(M.wallTop),wallBottom=decode(M.wallBottom),propTop=decode(M.propTop);
+// Replace the old ladder's rectangular footprint with the larger ladder's
+// true rail/rung spans. The hunter still routes around the solid footprint.
+const ladderSpans=new Map(MAP_FEATURES.ladderCells.map(([i,...heights])=>[i,heights]));
+for(let k=0;k<N;k++){
+ const x=minX+(k%nx+.5)*cell,z=minZ+(Math.floor(k/nx)+.5)*cell;
+ if(x>=27.16&&x<=29.04&&z>=11.98&&z<=13.38&&propTop[k]===258)propTop[k]=INVALID;
+}
+for(const [k,spans] of ladderSpans)propTop[k]=Math.max(propTop[k],...spans);
+// Widen both wooden stair flights toward the open classroom by the same
+// amount as the rendered geometry. Their existing wide landings stay put.
+const stairWest=MAP_FEATURES.stairs.anchorX+(-17.9925-MAP_FEATURES.stairs.anchorX)*MAP_FEATURES.stairs.widthScale;
+const flights=[[-29.724,-23.0385,-985,-492],[-20.211,-13.5255,-492,0]];
+for(let k=0;k<N;k++){
+ const x=minX+(k%nx+.5)*cell,z=minZ+(Math.floor(k/nx)+.5)*cell;
+ const flight=flights.find(([a,b])=>z>=a-cell*.5&&z<=b+cell*.5);
+ if(x<stairWest-cell*.5||x>MAP_FEATURES.stairs.anchorX+cell*.5||!flight)continue;
+ const [a,b,lo,hi]=flight,expected=lo+(hi-lo)*Math.max(0,Math.min(1,(z-a)/(b-a)));
+ const src=Math.floor(k/nx)*nx+Math.floor((-17.32-minX)/cell),sample=g[src];
+ if(g[k]!==INVALID&&wallTop[k]===INVALID&&propTop[k]===INVALID)g[k]=Math.abs(sample-expected)<32?sample:Math.round(expected);
+}
+function featureBlocks(k,feet,head){
+ const spans=ladderSpans.get(k);
+ if(!spans)return propTop[k]!==INVALID&&propTop[k]/100>feet+.025;
+ for(let i=0;i<spans.length;i+=2)if(spans[i+1]/100>feet+.025&&spans[i]/100<head-.025)return true;
+ return false;
+}
 // Exact squared Euclidean distance transform over the raster. Compute once,
 // not for each actor or frame.
 function distanceField(solid){
@@ -75,11 +102,20 @@ function grip(p,side,yaw,reach=1.445,scale=1,baseOverride=null){
  const sign=side==='left'?-1:1,c=Math.cos(yaw),s=Math.sin(yaw),base=baseOverride??elevation(p)??0,f={x:-s,z:-c},sh={x:p.x+(c*sign*.31+s*.06)*scale,y:p.y+1.13*scale,z:p.z+(-s*sign*.31+c*.06)*scale};
  let best=null,cost=Infinity;
  nearby(sh,reach,(k,q)=>{
-  if(wallTop[k]===INVALID)return;
+  const rung=ladderSpans.get(k);if(wallTop[k]===INVALID&&!rung)return;
   const normal=axisNormal(p,q),facing=-(f.x*normal.x+f.z*normal.z);if(facing<.25)return;
-  const anchor={x:q.x+normal.x*cell*.60,z:q.z+normal.z*cell*.60,y:clamp(sh.y+.60*scale,wallBottom[k]/100-base+.07,Math.min(wallTop[k]/100-base-.07,ceilingAt(p)-base-.12))};
+  let y=clamp(sh.y+.60*scale,wallBottom[k]/100-base+.07,Math.min(wallTop[k]/100-base-.07,ceilingAt(p)-base-.12));
+  if(rung){
+   const goal=base+sh.y+.60*scale;let bestY=null,bestD=Infinity;
+   for(let i=0;i<rung.length;i+=2){const yy=clamp(goal,rung[i]/100,rung[i+1]/100);if(Math.abs(yy-goal)<bestD){bestD=Math.abs(yy-goal);bestY=yy;}}
+   if(bestY===null)return;y=bestY-base;
+  }
+  const anchor={x:q.x+normal.x*cell*.60,z:q.z+normal.z*cell*.60,y};
   const localX=(anchor.x-p.x)*c-(anchor.z-p.z)*s,d=Math.hypot(anchor.x-sh.x,anchor.y-sh.y,anchor.z-sh.z);if(sign*localX<.095*scale||d>reach-.035||anchor.y<sh.y-.20)return;
-  const approach={x:anchor.x+normal.x*.17,z:anchor.z+normal.z*.17};if(!line(p,approach,.025))return;
+  const approach={x:anchor.x+normal.x*.17,z:anchor.z+normal.z*.17};if(rung){
+   const n=Math.max(1,Math.ceil(distance(p,approach)/.08));
+   for(let i=1;i<n;i++){const t=i/n,h={x:p.x+(approach.x-p.x)*t,z:p.z+(approach.z-p.z)*t};if(!bodyFits(h,base+p.y,.035,.12,.10))return;}
+  }else if(!line(p,approach,.025))return;
   const score=d+(1-facing)*.36;if(score<cost){cost=score;best={point:anchor,normal,type:'wall',climb:true};}
  });
  return best;
@@ -105,7 +141,7 @@ function bodyFits(p,feet,r,height=BODY_HEIGHT,groundSlack=.10){
   if(g[i]===INVALID||g[i]/100>feet+groundSlack)return false;
   if(ceil[i]!==INVALID&&head>ceil[i]/100-.035)return false;
   if(wallTop[i]!==INVALID&&wallTop[i]/100>feet+.025&&wallBottom[i]/100<head-.025)return false;
-  if(propTop[i]!==INVALID&&propTop[i]/100>feet+.025)return false;
+  if(featureBlocks(i,feet,head))return false;
   return true;
  });
 }
@@ -113,7 +149,8 @@ function supportBelow(p,feet,r){
  let support=elevation(p);
  if(support===null)return null;
  nearby(p,r,i=>{
-  for(const top of [wallTop[i],propTop[i]])if(top!==INVALID&&top/100<=feet+.045) support=Math.max(support,top/100);
+  const spans=ladderSpans.get(i),tops=spans?[wallTop[i],...spans.filter((_,j)=>j%2===1)]:[wallTop[i],propTop[i]];
+  for(const top of tops)if(top!==INVALID&&top/100<=feet+.045) support=Math.max(support,top/100);
  });
  return support;
 }
@@ -144,7 +181,7 @@ export function createImportedMap(){
    // A downward sweep lands on the top it actually reaches, never snaps
    // up through a tall object or a floor above the jump.
    if(descending&&support!==null&&support>fy&&support<=oldFeet+.045)fy=support;
-   if(!bodyFits(q,fy,r,BODY_HEIGHT,grounded?.45:.12))return null;
+   if(!bodyFits(q,fy,r,BODY_HEIGHT,grounded?.60:.12))return null;
    return fy;
   };
   const dx=wanted.x-old.x,dz=wanted.z-old.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.055));
