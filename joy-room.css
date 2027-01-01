@@ -26,3 +26,10 @@ body.play-view{overflow:hidden;overscroll-behavior:none}
 .practice-touch button:active{background:#b6cc84;color:#14221b}
 
 .practice-turn button{font-size:12px}.practice-turn button:nth-child(-n+2){font-size:19px}.practice-turn button:last-child{grid-column:auto}.room-controls select{max-width:55vw}.room-controls label input[type=checkbox]{vertical-align:middle;accent-color:var(--accent)}
+
+/* Compact controller-only setup. */
+.pad-bindings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.pad-binding{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;background:#17251e;border:1px solid #465b4b;border-radius:10px;min-width:0}
+.pad-binding span{font-size:13px;min-width:0;overflow-wrap:anywhere}.pad-binding button{flex-shrink:0;min-height:38px;padding:6px 10px;font-size:12px}.pad-binding[data-active="true"]{border-color:#b7d68d}.pad-binding small{display:block;color:#a6baa8;font-size:11px;margin-top:3px}
+#pad-ready{font-size:14px;color:#c9dfaa}#pad-cancel[hidden]{display:none}
+@media(max-width:610px){.pad-bindings{grid-template-columns:1fr}}

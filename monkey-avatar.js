@@ -4,8 +4,9 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const MONKEY_SHOULDER={x:.31,y:1.13,z:.06};
 export const FINGER_LENGTHS=[.128,.154,.146,.111];
 export function fingerShape(length,curl,splay=0,planted=false){
- const bend=planted?0:.15+clamp(curl,0,1)*.92,angles=[bend*.14,bend*.62,bend*1.16],weights=[.43,.34,.23],p=[{x:0,y:0,z:0}];
- for(let i=0;i<3;i++){const a=angles[i],last=p.at(-1),d=length*weights[i];p.push({x:last.x+splay*d,y:last.y-Math.sin(a)*d,z:last.z-Math.cos(a)*d});}
+ const c=planted?0:clamp(curl,0,1),angles=planted?[0,0,0]:[.015+.85*c,.035+1.65*c,.075+2.05*c],weights=[.43,.34,.23],p=[{x:0,y:0,z:0}];
+ const lateral=clamp(splay*(.90-.65*c),-.6,.6),axial=Math.sqrt(1-lateral*lateral);
+ for(let i=0;i<3;i++){const a=angles[i],last=p.at(-1),d=length*weights[i];p.push({x:last.x+lateral*d,y:last.y-Math.sin(a)*d*axial,z:last.z-Math.cos(a)*d*axial});}
  return p;
 }
 // Sample a smooth rounded corner between bones while retaining the endpoints.
@@ -128,7 +129,7 @@ export function createMonkeyAvatar(T){
    if(!surfaceNormal&&Number.isFinite(roll))targetQuat.multiply(twist.setFromAxisAngle(twistAxis,Math.max(-1.3,Math.min(1.3,roll))));
    if(initial||surfaceNormal){rotation.copy(targetQuat);initial=false;}else rotation.slerp(targetQuat,1-Math.exp(-Math.max(.001,dt)*25));
    hand.quaternion.copy(rotation);
-   const goal=planted?0:grip?.67:.12;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));
+   const goal=planted?0:grip?.78:.025;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));
    if(closed<0||Math.abs(curl-closed)>.003||planted!==wasPlanted){
     closed=curl;wasPlanted=planted;
     for(const f of fingers){

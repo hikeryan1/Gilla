@@ -1,3 +1,14 @@
+# Gilla — v25 controller-only sandbox
+
+The [main game](index.html), [yellow room](joy-room.html), and [phone entry](phone.html) now use controller buttons and independent thumbstick-driven virtual hand poses. No webcam, marker calibration, or camera permission is needed. The earlier camera build remains available in [camera-room.html](camera-room.html).
+
+- Each stick aims its own hand. A fixed-length two-bone rig, bounded reach and continuously oriented wrists prevent visual stretching and abrupt bending. Open fingers are nearly straight, grip gradually curls all three joints, and floor contact flattens palms.
+- ZR prepares both hands. Tap ZL for a contact-driven forward hop; faster taps build momentum. Alternate L and R near a virtual wall to climb.
+- Hold the left Joy-Con **up arrow** or right X to grip objects; release to drop them. Aim each hand with its stick.
+- Enable orientation to look around with the iPad; recenter to level view. Touch drag and keyboard remain available.
+- Recognized paired controllers use standard mappings; unknown raw devices can be mapped in Controller setup. Custom mappings persist locally. Use Inspect avatar to see both arms from outside. The Windows IMU relay and physical positioning are deferred; the browser does not infer actual hand positions from the sticks.
+- Play seated with the display visible. Movement, climbing and hand contact are virtual.
+
 # Gilla — The Relay Station (original campaign)
 
 The root page now opens an original first-person relay-station expedition. The previous controller practice room is still available at [joy-room.html](joy-room.html), and the motion diagnostic at [joy-motion.html](joy-motion.html).
