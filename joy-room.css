@@ -33,3 +33,7 @@ body.play-view{overflow:hidden;overscroll-behavior:none}
 .pad-binding span{font-size:13px;min-width:0;overflow-wrap:anywhere}.pad-binding button{flex-shrink:0;min-height:38px;padding:6px 10px;font-size:12px}.pad-binding[data-active="true"]{border-color:#b7d68d}.pad-binding small{display:block;color:#a6baa8;font-size:11px;margin-top:3px}
 #pad-ready{font-size:14px;color:#c9dfaa}#pad-cancel[hidden]{display:none}
 @media(max-width:610px){.pad-bindings{grid-template-columns:1fr}}
+
+/* The arm response slider is independently adjustable from push strength. */
+#arm-response{width:clamp(90px,24vw,180px);accent-color:var(--accent)}
+#arm-response-value{min-width:3.5ch;font-variant-numeric:tabular-nums}

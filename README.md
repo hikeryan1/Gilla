@@ -1,3 +1,9 @@
+# v26 — controller feel update
+
+Arm sensitivity defaults to 65%, with a larger deadzone, gentle curved stick response, and a per-second wrist speed limit. Adjust sensitivity independently of push strength. ZR extends the arms into a longer reach; the sticks still aim the hands independently. The “Aim extended hands” checkbox optionally locks the prepared hands straight forward. During floor contact, the virtual hands remain anchored until release.
+
+Rapid ZL taps while holding ZR now progressively build speed toward a bounded target velocity, retaining momentum through shallower hops instead of repeatedly stacking full impulses. Only a recent real press may be buffered, and releasing held preparation cancels an unused buffered push. A tapped preparation still supports a single later push. Camera-based and expedition controls retain the previous movement profile.
+
 # Gilla — v25 controller-only sandbox
 
 The [main game](index.html), [yellow room](joy-room.html), and [phone entry](phone.html) now use controller buttons and independent thumbstick-driven virtual hand poses. No webcam, marker calibration, or camera permission is needed. The earlier camera build remains available in [camera-room.html](camera-room.html).

@@ -1,16 +1,16 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=14';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=15';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=7';
-import {shoulderButtons,readyWrist,mixWrist} from './joy-button-push-core.js?v=3';
+import {shoulderButtons,readyWrist,mixWrist} from './joy-button-push-core.js?v=4';
 import {createSandbox,resetSandbox,stepSandbox,objectButtons} from './joy-sandbox-core.js?v=3';
 import {fusedArmGoal,freshMarker,preciseMarker} from './joy-arm-pose-core.js?v=2';
 import {createLiveArm,stepLiveArm,solveLiveArm,constrainLiveWrist} from './joy-live-arm-core.js?v=1';
 import {createSandboxView} from './joy-sandbox-view.js?v=2';
 import {frameTiming,motionTimeline} from './relay-frame-core.js?v=3';
-import {createPadArm,stepPadArm} from './joy-pad-arm-core.js?v=1';
+import {createPadArm,stepPadArm,DEFAULT_ARM_RESPONSE} from './joy-pad-arm-core.js?v=2';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -72,10 +72,10 @@ export async function createJoyRoom(){
  }
  $('avatar-view').onclick=()=>setInspect(!inspecting);$('avatar-close').onclick=()=>setInspect(false);
  for(const k of ['left','right']){rigs[k].ik=createStableArm({upper:.73,lower:.72});rigs[k].live=createLiveArm();rigs[k].pad=createPadArm();}
- function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest',actionPose=null,aiGoal=null,marker=null,markerTarget=null,now=0,cameraOn=false,stick=null){
+ function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest',actionPose=null,aiGoal=null,marker=null,markerTarget=null,now=0,cameraOn=false,padLive=null){
   const r=rigs[side],sign=side==='left'?-1:1,shoulderLocal={x:sign*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
   const rest=previewPose?{x:sign*1.02,y:.38,z:-.32}:{x:sign*.40,y:.8,z:-.66};
-  const live=controllerMode?stepPadArm(r.pad,{side,stick,shoulder:shoulderLocal,lengths:r.ik.lengths,dt}):stepLiveArm(r.live,{goal:aiGoal,marker,markerTarget,rest,shoulder:shoulderLocal,lengths:r.ik.lengths,now,dt,cameraOn:cameraOn&&!previewPose,side:sign});
+  const live=controllerMode?padLive:stepLiveArm(r.live,{goal:aiGoal,marker,markerTarget,rest,shoulder:shoulderLocal,lengths:r.ik.lengths,now,dt,cameraOn:cameraOn&&!previewPose,side:sign});
   const tracked=!previewPose&&live.tracked;
   const length=r.ik.lengths.upper+r.ik.lengths.lower;
   const free0=tracked?live.target:constrainFreeWrist(shoulderLocal,rest,side,length,actionPose?0:extension,true);
@@ -95,7 +95,7 @@ export async function createJoyRoom(){
   const solved=tracked&&!anchor?rawSolved:keepElbowOutside(rawSolved,side,r.ik.lengths.upper,r.ik.lengths.lower);
   const normal=anchor&&!inspecting?rotateLocal(anchor.normal,-view.yaw):null;
   const roll=!controllerMode&&poseMode!=='rest'&&!previewPose?state.visualMemory[side]?.last?.roll:undefined;
-  r.update(solved,grip&&(!actionPose||anchor?.type==='wall'),dt||1/60,!!normal,normal,actionPose?undefined:roll);
+  r.update(solved,grip&&(!actionPose||anchor?.type==='wall'||controllerMode&&!anchor),dt||1/60,!!normal,normal,actionPose?undefined:roll);
   if(controllerMode)state.liveWrists[side]={...solved.wrist};
   const w=handWorld(state.pos,solved.wrist,view.yaw);r.worldHand=V(w.x,w.y,w.z);
  }
@@ -136,6 +136,7 @@ export async function createJoyRoom(){
  if($('climb-start'))$('climb-start').onclick=()=>{startAtClimbingWall(state);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);turnUntil=performance.now()+200;};
  if($('expand-view'))attachGameFullscreen({panel:container.closest('.room-panel'),button:$('expand-view'),onResize:resize});
  $('gain').oninput=()=>{$('gain-value').textContent=Number($('gain').value).toFixed(2)+'×';};
+ if($('arm-response'))$('arm-response').oninput=()=>{$('arm-response-value').textContent=Math.round(Number($('arm-response').value)*100)+'%';};
  const rebase=()=>{if(look.enabled)invalidateDeviceLook(look,view);turnUntil=performance.now()+350;};
  window.addEventListener('orientationchange',rebase);window.screen?.orientation?.addEventListener?.('change',rebase);
  window.addEventListener('pagehide',()=>stopLook());document.addEventListener('visibilitychange',()=>{wasHidden=document.hidden;if(!document.hidden){rebase();lastTick=0;}});
@@ -188,7 +189,8 @@ export async function createJoyRoom(){
   cameraReady+=(Number(cameraControl&&ready&&playing&&!turning)-cameraReady)*(1-Math.exp(-dt*25));
   const shoulders=controllerMode?(input.shoulders??emptyButtons()):shoulderButtons(input.devices);
   const merge=(a,b)=>({left:!!(a.left||b?.left),right:!!(a.right||b?.right),available:{left:!!(a.available?.left||b?.available?.left),right:!!(a.available?.right||b?.available?.right)}});
-  const buttonControl={mode,trigger:input.trigger,shoulders,enabled:playing&&!pending&&!wasHidden};
+  const padLive=controllerMode?Object.fromEntries(['left','right'].map(k=>[k,stepPadArm(rigs[k].pad,{side:k,stick:input.sticks?.[k],shoulder:{x:(k==='left'?-1:1)*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z},lengths:rigs[k].ik.lengths,dt,prepared:state.buttonPush.ready,response:Number($('arm-response')?.value)||DEFAULT_ARM_RESPONSE,aimPrepared:$('aim-prepared')?.checked!==false})])):null;
+  const buttonControl={mode,trigger:input.trigger,shoulders,enabled:playing&&!pending&&!wasHidden,...(controllerMode?{profile:'rhythm',readyTargets:Object.fromEntries(['left','right'].map(k=>[k,padLive[k].target]))}:{})};
   const climbMode='auto';
   const climbControl=relayMode?null:{buttons:merge(shoulders,assist?.climbButtons),mode:climbMode,enabled:playing&&!pending&&!wasHidden};
   const grabs=merge(controllerMode?(input.grabButtons??emptyButtons()):objectButtons(input.devices,input.grabAssignments),assist?.grabButtons);
@@ -223,7 +225,7 @@ export async function createJoyRoom(){
    const tracked=input.cameraOn&&(!!rawHand||!!aiGoal||rigs[k].live.source!=='rest');
    const b=state.buttonPush,climbPose=state.climbing;
    const actionPose=inspecting?null:controllerMode?(result.poses[k]??null):trackedActionPose(result.poses[k]??cameraPose,result.buttonStatus?.phase,tracked,climbPose,b.active&&b.phase==='recover'?b.time/b.active.recoverTime:0);
-   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn&&!controllerMode,state.visualMemory[k]?.mode,actionPose,aiGoal,marker,rawHand?bodyTrackedWrist(rawHand):null,t,input.cameraOn,input.sticks?.[k]);
+   showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn&&!controllerMode,state.visualMemory[k]?.mode,actionPose,aiGoal,marker,rawHand?bodyTrackedWrist(rawHand):null,t,input.cameraOn,padLive?.[k]);
   }
   if(sandbox){
    stepSandbox(sandbox,{bounds:ROOM,dt,player:state.pos,yaw:view.yaw,hands:{left:rigs.left.worldHand,right:rigs.right.worldHand},buttons:grabs,anchors:state.anchors,enabled:playing&&!wasHidden});

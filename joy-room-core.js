@@ -1,6 +1,6 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
 import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
-import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist} from './joy-button-push-core.js?v=3';
+import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist} from './joy-button-push-core.js?v=4';
 import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=3';
 import {createVisualMemory,updateVisualMemory,handScreenX,sideX,bodyTrackedWrist,constrainTrackedWrist} from './joy-arm-visual-core.js?v=3';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:3.02};
@@ -127,7 +127,7 @@ function horizontalImpulse(stroke,yaw,gain){
 }
 function addPush(s,force,vertical,source,sides,at,count=true){
  const velocity=s.velocity;velocity.x+=force.x;velocity.z+=force.z;
- const speed=Math.hypot(velocity.x,velocity.z),cap=source==='button'&&s.buttonPush?.mode==='dual'?13:MOTION.maxSpeed;
+ const speed=Math.hypot(velocity.x,velocity.z),cap=source==='button'&&s.buttonPush?.mode==='dual'&&s.buttonPush?.profile!=='rhythm'?13:MOTION.maxSpeed;
  if(speed>cap){velocity.x*=cap/speed;velocity.z*=cap/speed;}
  if(vertical>0){
   // The arm has a finite reach: do not stack height into uncontrolled jumps.
@@ -150,13 +150,14 @@ function resolvePlayer(s,old,environment){
 function integrate(s,dt,environment,climbing){
  const old={...s.pos},q=s.velocity;
  if(!dt)return;
- const airborne=!climbing&&(s.pos.y>.0001||q.y>0),drag=airborne?MOTION.airDrag:MOTION.groundDrag;
+ const rhythm=s.motion.source==='button'&&s.buttonPush.profile==='rhythm';
+ const airborne=!climbing&&(s.pos.y>.0001||q.y>0),drag=airborne?(rhythm?.72:MOTION.airDrag):(rhythm?9.5:MOTION.groundDrag);
  const decay=Math.exp(-drag*dt),travel=(1-decay)/drag;
  s.pos.x+=q.x*travel;s.pos.z+=q.z*travel;q.x*=decay;q.z*=decay;
  if(!climbing){
   if(airborne){
    s.pos.y+=q.y*dt-.5*MOTION.gravity*dt*dt;q.y-=MOTION.gravity*dt;
-   if(s.pos.y<=0){s.pos.y=0;q.y=0;q.x*=.40;q.z*=.40;s.hop=null;}
+   if(s.pos.y<=0){s.pos.y=0;q.y=0;q.x*=rhythm?.84:.40;q.z*=rhythm?.84:.40;s.hop=null;}
    else if(s.pos.y>=MOTION.maxHeight&&old.y<=MOTION.maxHeight){s.pos.y=MOTION.maxHeight;q.y=Math.min(0,q.y);}
   }else{s.pos.y=0;q.y=0;s.hop=null;}
  }else{s.hop=null;q.y=0;}
@@ -170,21 +171,22 @@ function buttonLocal(s,anchor,yaw){
  return rotateLocal({x:anchor.point.x-s.pos.x,y:anchor.point.y-s.pos.y,z:anchor.point.z-s.pos.z},-yaw);
 }
 function updateButtonPush(s,control,dt,yaw,environment,gain,at){
- const b=s.buttonPush,info=updateButtonIntent(b,control,dt);
+ const b=s.buttonPush,info=updateButtonIntent(b,control,dt),rhythm=control.profile==='rhythm';
+ const readyTarget=k=>rhythm?(control.readyTargets?.[k]??readyWrist(k)):readyWrist(k);
  const enabled=control.enabled&&info.connected;
  if(!enabled){
   if(s.motion.source==='button'){s.velocity.x=s.velocity.z=0;s.motion.source=null;s.motion.sides=[];}
   return {armed:false,connected:info.connected,phase:'idle'};
  }
  b.ready+=(Number(info.armed||b.phase!=='idle'||!!b.queue)-b.ready)*(1-Math.exp(-dt*23));
- if(b.phase==='idle'&&b.queue&&b.ready>=.68){
+ if(b.phase==='idle'&&b.queue&&b.ready>=(rhythm?.54:.68)&&(!rhythm||s.pos.y<.10&&s.velocity.y<.45)){
   const sides=b.queue,power=b.queuePower||1;b.queue=null;b.queuePower=1;
   const targets={};
   for(const k of sides){
    const a=floorAnchor(s,k,{x:k==='left'?-.43:.43,y:.058,z:-.72},yaw,environment);
    if(a)targets[k]=a;
   }
-  if(Object.keys(targets).length&&(b.mode!=='dual'||Object.keys(targets).length===2)){b.active={sides:Object.keys(targets),targets,from:{},start:Object.fromEntries(sides.map(k=>[k,s.liveWrists[k]??(s.visualMemory[k].mode!=='rest'?constrainTrackedWrist({x:k==='left'?-.31:.31,y:1.13,z:.06},bodyTrackedWrist(s.visualHands[k]),MOTION.armReach):readyWrist(k))])),yaw,power,downTime:.105/Math.sqrt(power),plantTime:.105/Math.sqrt(power),recoverTime:.125/Math.sqrt(power)};b.phase='down';b.time=0;}
+  if(Object.keys(targets).length&&(b.mode!=='dual'||Object.keys(targets).length===2)){b.active={sides:Object.keys(targets),targets,from:{},start:Object.fromEntries(sides.map(k=>[k,s.liveWrists[k]??(s.visualMemory[k].mode!=='rest'?constrainTrackedWrist({x:k==='left'?-.31:.31,y:1.13,z:.06},bodyTrackedWrist(s.visualHands[k]),MOTION.armReach):readyWrist(k))])),yaw,power,downTime:rhythm?.085:.105/Math.sqrt(power),plantTime:rhythm?.075:.105/Math.sqrt(power),recoverTime:rhythm?.105:.125/Math.sqrt(power)};b.phase='down';b.time=0;}
   // If a deliberate press arrives near the top of a virtual bound,
   // retain it until a reachable floor contact is possible.
   else if(s.pos.y>.06){b.queue=sides;b.queuePower=power;}
@@ -194,25 +196,34 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
   const active=b.active,valid=active.sides.filter(k=>validAnchor(s,k,{anchor:active.targets[k]},yaw));
   if(valid.length&&(b.mode!=='dual'||valid.length===2)){
    b.anchors=Object.fromEntries(SIDES.map(k=>[k,valid.includes(k)?active.targets[k]:null]));
-   const strength=3.40*gain*(valid.length===2?1.17:1)*active.power;
    const dir=rotateLocal(v(0,0,-1),active.yaw);
-   addPush(s,v(dir.x*strength,0,dir.z*strength),1.56+gain*.15+(active.power-1)*.24,'button',valid,at);
+   if(rhythm){
+    // Ease toward a cadence-limited forward velocity rather than stacking
+    // another huge impulse on top of every press. Carry momentum through
+    // landing, but never launch an uncommanded hop.
+    const cadence=clamp((active.power-1)/.72,0,1),target=clamp((3.75+cadence*3.55)*gain/1.65,1.4,8.2);
+    const force=v(clamp((dir.x*target-s.velocity.x)*.88,-5.5,5.5),0,clamp((dir.z*target-s.velocity.z)*.88,-5.5,5.5));
+    addPush(s,force,1.39+cadence*.20,'button',valid,at);
+   }else{
+    const strength=3.40*gain*(valid.length===2?1.17:1)*active.power;
+    addPush(s,v(dir.x*strength,0,dir.z*strength),1.56+gain*.15+(active.power-1)*.24,'button',valid,at);
+   }
    b.phase='plant';b.time=0;
   }else{b.phase='recover';b.time=0;}
  }
  if(b.phase==='plant'&&b.time>=b.active.plantTime){
-  for(const k of b.active.sides)b.active.from[k]=buttonLocal(s,b.active.targets[k],yaw);
+  for(const k of b.active.sides)b.active.from[k]=rhythm?(s.liveWrists[k]??buttonLocal(s,b.active.targets[k],yaw)):buttonLocal(s,b.active.targets[k],yaw);
   b.anchors={left:null,right:null};b.phase='recover';b.time=0;
  }
  if(b.phase==='recover'&&b.time>=b.active.recoverTime){b.active=null;b.phase='idle';b.time=0;}
  for(const k of SIDES){
-  const ready=readyWrist(k);b.poses[k]=b.ready>.002?{target:ready,weight:b.ready}:null;
+  const ready=readyTarget(k);b.poses[k]=!rhythm&&b.ready>.002?{target:ready,weight:b.ready}:null;
   if(!b.active?.sides.includes(k))continue;
   const anchor=b.active.targets[k];
   if(b.phase==='down')b.poses[k]={target:mixWrist(b.active.start?.[k]??ready,buttonLocal(s,anchor,yaw),smoothstep(b.time/(b.phase==='down'?b.active.downTime:b.active.plantTime))),weight:1};
   if(b.phase==='plant'&&!validAnchor(s,k,{anchor},yaw)){
-   b.anchors[k]=null;b.active.from[k]=buttonLocal(s,anchor,yaw);
-   b.poses[k]={target:mixWrist(b.active.from[k],ready,smoothstep(b.time/(b.phase==='down'?b.active.downTime:b.active.plantTime))),weight:1};
+   b.anchors[k]=null;if(!rhythm||!b.active.from[k])b.active.from[k]=buttonLocal(s,anchor,yaw);
+   b.poses[k]={target:mixWrist(b.active.from[k],ready,smoothstep(b.time/b.active.plantTime)),weight:1};
   }
   if(b.phase==='recover')b.poses[k]={target:mixWrist(b.active.from[k]??buttonLocal(s,anchor,yaw),ready,smoothstep(b.time/b.active.recoverTime)),weight:1};
  }

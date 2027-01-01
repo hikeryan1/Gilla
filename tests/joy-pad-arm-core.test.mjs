@@ -28,10 +28,11 @@ test('fast stick changes maintain fixed segment lengths and never collapse the w
   }
  }
 });
-test('new input responds within a frame and does not change the other wrist',()=>{
+test('new input begins immediately without snapping or changing the other wrist',()=>{
  const left=createPadArm(),right=createPadArm(),step=(s,side,x,y)=>stepPadArm(s,{side,stick:stick(x,y),shoulder:sh(side),lengths:len,dt:1/60});
  const l=step(left,'left',0,0).target,r=step(right,'right',0,0).target;
- assert.ok(d(step(left,'left',0,1).target,l)>.45);
+ const first=step(left,'left',0,1).target;assert.ok(d(first,l)>.025&&d(first,l)<.09);
+ for(let i=0;i<15;i++)step(left,'left',0,1);assert.ok(d(left.target,l)>.65);
  assert.deepEqual(step(right,'right',0,0).target,r);
 });
 test('realistic fingers retain bone lengths at any grip and splay',()=>{
@@ -40,4 +41,24 @@ test('realistic fingers retain bone lengths at any grip and splay',()=>{
   assert.ok(Math.abs(p.slice(1).reduce((sum,v,i)=>sum+d(v,p[i]),0)-.15)<1e-10);
  }
  const open=fingerShape(.15,.035);assert.ok(open.at(-1).y>-.015);assert.ok(open.at(-1).z<-.145);
+});
+
+test('small stick deflections are much gentler than full reach',()=>{
+ const side='left',s=sh(side),rest=padArmTarget(side,stick(0,0),s,len);
+ const near=padArmTarget(side,stick(.3,.3),s,len),full=padArmTarget(side,stick(1,1),s,len);
+ assert.ok(d(near,rest)<.12);assert.ok(d(full,rest)>.5);
+});
+test('prepared extended hands keep independent aim and can optionally lock straight ahead',()=>{
+ const side='right',s=sh(side),opts={prepared:1};
+ const ready=padArmTarget(side,stick(0,0),s,len,opts);
+ const up=padArmTarget(side,stick(0,1),s,len,opts);
+ assert.ok(d(ready,s)>1.27);assert.ok(up.y>ready.y+.6);assert.ok(d(up,s)<=1.45);
+ assert.deepEqual(padArmTarget(side,stick(1,1),s,len,{prepared:1,aimPrepared:false}),ready);
+});
+test('the sensitivity slider changes how fast the hand follows without shrinking its reach',()=>{
+ const side='left',s=sh(side),a=createPadArm(),b=createPadArm(),run=(p,response,x,y)=>stepPadArm(p,{side,stick:stick(x,y),shoulder:s,lengths:len,dt:1/60,response}).target;
+ const rest=run(a,.4,0,0);run(b,1.2,0,0);
+ assert.ok(d(run(a,.4,0,1),rest)<d(run(b,1.2,0,1),rest)*.6);
+ for(let i=0;i<100;i++){run(a,.4,0,1);run(b,1.2,0,1);}
+ assert.ok(d(a.target,b.target)<.001);
 });
