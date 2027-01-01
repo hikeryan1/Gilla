@@ -304,3 +304,11 @@ Main entry now restores the original camera-free Joy-Con arm-powered movement on
 - Original ZR preparation / ZL push cadence, sensitivity, movement acceleration, grip mappings and local device-orientation view. The map supplies wall collision and interior climbing anchors; ceiling clearance caps climb height. Loose objects also collide with internal walls.
 - The new visual arm solver preserves segment lengths, selects a continuous natural elbow plane, eases off fixed contact anchors, and retains a relaxed hand pose. It does not replace the controller motion or momentum physics.
 - Use the existing fullscreen and avatar inspector. Optional touch inputs and an orientation recenter button work without a camera. This is a single-level free exploration map with no combat or mandatory tasks.
+
+### v34 — Wide Yellow Halls
+
+Replaces the dense single-floor layout with two original 116 × 116 m floors, each with three wide cross-corridors, large linked galleries, open office and lounge rooms, and 5–9 m passages. Two 4.6 m wide stairways connect the levels; move through them using the existing controls. The upper floor has actual stair openings and rails, not a teleport. The camera and procedural palms follow the stair surface, with visual treads over a smooth virtual climbing slope.
+
+333 solid furniture pieces (desks, chairs, couches, cabinets, carts, shelves, tables and more) are placed in room clusters, leaving the main corridors free. Furniture is stationary; twenty small sandbox props remain movable, ten initially per floor. Carried props can travel upstairs, and props released on stairs settle at a landing. The room appearance uses original wallpaper, carpet and ceiling materials. Existing Joy-Con movement, device look, wall climbing and arm animation are retained; no new objectives or combat.
+
+Automated tests check both floor layouts, connected rooms and landings, ascending and descending each staircase, furniture collision, and existing movement physics on stairs.

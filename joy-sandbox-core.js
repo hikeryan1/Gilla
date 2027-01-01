@@ -50,8 +50,8 @@ function choose(s,k,hand,player,yaw,environment){
  }
  return winner;
 }
-function wallMove(o,start,bounds,environment){
- if(environment){const p=environment.resolve(start,o.pos,o.r);if(Math.abs(p.x-o.pos.x)>.0001)o.velocity.x*=-.32;if(Math.abs(p.z-o.pos.z)>.0001)o.velocity.z*=-.32;o.pos.x=p.x;o.pos.z=p.z;}collideRoom(o,bounds);
+function wallMove(o,start,bounds,environment,held=false){
+ if(environment){const p=(held&&environment.resolveHeld?environment.resolveHeld:environment.resolve)(start,o.pos,o.r);if(Math.abs(p.x-o.pos.x)>.0001)o.velocity.x*=-.32;if(Math.abs(p.z-o.pos.z)>.0001)o.velocity.z*=-.32;o.pos.x=p.x;o.pos.z=p.z;}collideRoom(o,bounds);
 }
 function collideRoom(o,bounds){
  const p=o.pos,q=o.velocity,r=o.r;
@@ -80,7 +80,7 @@ export function stepSandbox(s,{dt=0,bounds,player,yaw=0,hands={},buttons={},anch
     const next={x:h.x-Math.sin(yaw)*.13,y:h.y+.015,z:h.z-Math.cos(yaw)*.13};
     const q=dtSafe>.001?v((next.x-o.pos.x)/dtSafe,(next.y-o.pos.y)/dtSafe,(next.z-o.pos.z)/dtSafe):v();
     const speed=Math.hypot(q.x,q.y,q.z),scale=Math.min(1,3.8/Math.max(.01,speed));
-    o.velocity={x:q.x*scale,y:q.y*scale,z:q.z*scale};const start=o.pos;o.pos=next;wallMove(o,start,bounds,environment);
+    o.velocity={x:q.x*scale,y:q.y*scale,z:q.z*scale};const start=o.pos;o.pos=next;wallMove(o,start,bounds,environment,true);
    }continue;
   }
   const n=Math.max(1,Math.ceil(dtSafe/.016)),step=dtSafe/n;

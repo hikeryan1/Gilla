@@ -28,10 +28,10 @@ function texture(T,kind,anisotropy){
  }
  const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=anisotropy;return t;
 }
-export function createBackroomsView(T,scene,maze,renderer){
- scene.background=new T.Color('#a4a16a');scene.fog=new T.FogExp2('#a4a16a',.019);
+export function createBackroomsView(T,scene,maze,renderer,{lighting=true,floorHoles=[],ceilingHoles=[]}={}){
+ if(lighting){scene.background=new T.Color('#a4a16a');scene.fog=new T.FogExp2('#a4a16a',.019);
  scene.add(new T.HemisphereLight('#fff5cb','#89815a',1.52));
- const light=new T.DirectionalLight('#fff1ce',.26);light.position.set(-2,9,3);scene.add(light);
+ const light=new T.DirectionalLight('#fff1ce',.26);light.position.set(-2,9,3);scene.add(light);}
  const anisotropy=Math.max(1,Math.min(8,renderer?.capabilities.getMaxAnisotropy()??4));
  const mat=(map,color=0xffffff)=>new T.MeshStandardMaterial({map,color,vertexColors:true,roughness:1,side:T.DoubleSide});
  const wallMat=mat(texture(T,'wall',anisotropy)),floorMat=mat(texture(T,'floor',anisotropy)),roofMat=mat(texture(T,'ceiling',anisotropy));
@@ -60,8 +60,18 @@ export function createBackroomsView(T,scene,maze,renderer){
   for(const kind of ['floor','ceiling']){
    const g=chunk(kind,c.x,c.z),y=kind==='floor'?0:H,n=kind==='floor'?[0,1,0]:[0,-1,0],step=cell/4;
    for(let j=0;j<4;j++)for(let k=0;k<4;k++){const x=x0+k*step,z=z0+j*step;
-    if(kind==='floor')quad(g,[x,y,z],[x,y,z+step],[x+step,y,z+step],[x+step,y,z],n,kind);
-    else quad(g,[x,y,z],[x+step,y,z],[x+step,y,z+step],[x,y,z+step],n,kind);}
+    const holes=kind==='floor'?floorHoles:ceilingHoles;
+    const xs=[x,x+step],zs=[z,z+step];
+    for(const h of holes){if(h.maxX<=x||h.minX>=x+step||h.maxZ<=z||h.minZ>=z+step)continue;
+     if(h.minX>x&&h.minX<x+step)xs.push(h.minX);if(h.maxX>x&&h.maxX<x+step)xs.push(h.maxX);
+     if(h.minZ>z&&h.minZ<z+step)zs.push(h.minZ);if(h.maxZ>z&&h.maxZ<z+step)zs.push(h.maxZ);
+    }xs.sort((a,b)=>a-b);zs.sort((a,b)=>a-b);
+    for(let a=0;a<xs.length-1;a++)for(let b=0;b<zs.length-1;b++){
+     const x1=xs[a],x2=xs[a+1],z1=zs[b],z2=zs[b+1],mx=(x1+x2)/2,mz=(z1+z2)/2;
+     if(holes.some(h=>mx>h.minX&&mx<h.maxX&&mz>h.minZ&&mz<h.maxZ))continue;
+     if(kind==='floor')quad(g,[x1,y,z1],[x1,y,z2],[x2,y,z2],[x2,y,z1],n,kind);
+     else quad(g,[x1,y,z1],[x2,y,z1],[x2,y,z2],[x1,y,z2],n,kind);
+    }}
   }
  }
  function block(w,y0,y1){
@@ -89,7 +99,7 @@ export function createBackroomsView(T,scene,maze,renderer){
  function instances(items,material){if(!items.length)return;const mesh=new T.InstancedMesh(box,material,items.length);
   items.forEach((f,i)=>{obj.position.set(f.x,f.y,f.z);obj.scale.set(f.w,f.h,f.d);obj.rotation.set(0,0,0);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);}
  for(let z=0;z<maze.side;z+=5)for(let x=0;x<maze.side;x+=5){
-  const fi=maze.fixtures.filter((f,i)=>i%maze.side>=x&&i%maze.side<x+5&&Math.floor(i/maze.side)>=z&&Math.floor(i/maze.side)<z+5);
+  const fi=maze.fixtures.filter((f,i)=>i%maze.side>=x&&i%maze.side<x+5&&Math.floor(i/maze.side)>=z&&Math.floor(i/maze.side)<z+5&&!ceilingHoles.some(h=>f.x>h.minX-.8&&f.x<h.maxX+.8&&f.z>h.minZ-.8&&f.z<h.maxZ+.8));
   const frame=fi.map(f=>({...f,y:H-.038,w:f.axis==='z'?.54:1.35,d:f.axis==='z'?1.35:.54,h:.076}));
   instances(frame,metal);instances(frame.filter(f=>!f.dim).map(f=>({...f,y:H-.085,w:f.w-.08,d:f.d-.08,h:.02})),bright);
   instances(frame.filter(f=>f.dim).map(f=>({...f,y:H-.085,w:f.w-.08,d:f.d-.08,h:.02})),dim);
