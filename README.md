@@ -312,3 +312,9 @@ Replaces the dense single-floor layout with two original 116 × 116 m floors, ea
 333 solid furniture pieces (desks, chairs, couches, cabinets, carts, shelves, tables and more) are placed in room clusters, leaving the main corridors free. Furniture is stationary; twenty small sandbox props remain movable, ten initially per floor. Carried props can travel upstairs, and props released on stairs settle at a landing. The room appearance uses original wallpaper, carpet and ceiling materials. Existing Joy-Con movement, device look, wall climbing and arm animation are retained; no new objectives or combat.
 
 Automated tests check both floor layouts, connected rooms and landings, ascending and descending each staircase, furniture collision, and existing movement physics on stairs.
+
+### v35 — Separate palm pushes and jump
+
+The main two-floor Yellow Halls now uses **ZL = left palm push, ZR = right palm push, B = jump**. Both triggers may be pressed together or alternated without a preparation gesture. Each explicit press starts the selected palm animation and contact-driven momentum; rapid deliberate taps feed a short bounded buffer, and an isolated push travels about 12% farther than v34 at the same strength. The inactive arm keeps its independent stick pose. No movement repeats simply because a trigger remains held. B jumps up to about 0.76 m, keeping horizontal momentum without doubling in midair; a B tap during a small movement hop is briefly buffered until landing. Space and the touch Jump button also jump. R/L wall climbing, X/up toggle grip, orientation and two-floor map are unchanged.
+
+Automatic B mapping uses the physical B slot 1 on the recognized Apple paired Joy-Con Extended Gamepad and button 0 on standard controllers; custom raw layouts can use Map B. Previously mapped ZL/ZR bindings are preserved. Legacy room entries retain their original dual preparation scheme.

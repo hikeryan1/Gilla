@@ -12,18 +12,33 @@ export function shoulderButtons(devices=[]){
  return result;
 }
 export function createButtonPush(){
- return {mode:null,profile:null,phase:'idle',time:0,ready:0,latch:0,prepSide:null,previous:{left:false,right:false,l:false,r:false},queue:null,queuePower:1,queueExpires:Infinity,cadence:0,didPushSincePrepare:false,clock:0,lastPushPress:-Infinity,active:null,poses:{left:null,right:null},anchors:{left:null,right:null}};
+ return {mode:null,profile:null,phase:'idle',time:0,ready:0,latch:0,prepSide:null,previous:{left:false,right:false,l:false,r:false},previousAvailable:{left:false,right:false},queue:null,queuePower:1,queueExpires:Infinity,cadence:0,didPushSincePrepare:false,clock:0,lastPushPress:-Infinity,active:null,poses:{left:null,right:null},anchors:{left:null,right:null}};
 }
 export function clearButtonPush(s){Object.assign(s,createButtonPush());}
 export function updateButtonIntent(s,{mode='buttons',profile=null,trigger={},shoulders={},enabled=true}={},dt=0){
  const zl=!!(trigger.left&&trigger.available?.left),zr=!!(trigger.right&&trigger.available?.right),l=!!(shoulders.left&&shoulders.available?.left),r=!!(shoulders.right&&shoulders.available?.right);
  const now={left:zl,right:zr,l,r};
- const connected=!!(trigger.available?.left||trigger.available?.right)&&((mode==='dual'||mode==='opposite')?!!(trigger.available?.left&&trigger.available?.right):!!(shoulders.available?.left||shoulders.available?.right));
- if(s.mode!==mode||s.profile!==profile){clearButtonPush(s);s.mode=mode;s.profile=profile;s.previous=now;return {armed:false,connected};}
- if(!enabled||!connected){clearButtonPush(s);s.mode=mode;s.profile=profile;s.previous=now;return {armed:false,connected};}
+ const connected=mode==='split'?!!(trigger.available?.left||trigger.available?.right):!!(trigger.available?.left||trigger.available?.right)&&((mode==='dual'||mode==='opposite')?!!(trigger.available?.left&&trigger.available?.right):!!(shoulders.available?.left||shoulders.available?.right));
+ if(s.mode!==mode||s.profile!==profile){clearButtonPush(s);s.mode=mode;s.profile=profile;s.previous=now;s.previousAvailable={...trigger.available};return {armed:false,connected};}
+ if(!enabled||!connected){clearButtonPush(s);s.mode=mode;s.profile=profile;s.previous=now;s.previousAvailable={...trigger.available};return {armed:false,connected};}
  s.clock+=Math.max(0,dt);
  const prior=s.previous,wasArmed=s.latch>0||prior.left||prior.right;
  const rising={left:zl&&!prior.left,right:zr&&!prior.right,l:l&&!prior.l,r:r&&!prior.r};s.previous=now;
+ if(mode==='split'){
+  // Each real trigger edge commands its own palm. A shared one-action
+  // buffer coalesces near-simultaneous taps without stockpiling travel.
+  if(s.queue&&s.clock>s.queueExpires){s.queue=null;s.queuePower=1;}
+  if(s.queue){s.queue=s.queue.filter(k=>trigger.available?.[k]);if(!s.queue.length)s.queue=null;}
+  const sides=SIDES.filter(k=>rising[k]&&trigger.available?.[k]&&s.previousAvailable[k]);s.previousAvailable={...trigger.available};
+  if(sides.length){
+   const gap=s.clock-s.lastPushPress;s.lastPushPress=s.clock;
+   const sample=Number.isFinite(gap)?Math.max(0,Math.min(1,(.62-gap)/.48)):0;
+   s.cadence=gap>.72?0:s.cadence*.50+sample*.50;
+   s.queuePower=1+s.cadence*.72;s.queueExpires=s.clock+.38;
+   s.queue=[...new Set([...(s.queue??[]),...sides])];
+  }
+  return {armed:false,connected};
+ }
  if(mode==='dual'){
   // A tap of ZR keeps both arms prepared until ZL is deliberately pressed.
   // Holding ZR lets the player repeat a two-palm push with each new ZL press.

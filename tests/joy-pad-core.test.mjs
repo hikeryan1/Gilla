@@ -6,9 +6,9 @@ import {createRoomState,roomStep} from '../joy-room-core.js';
 const paired='Joy-Con (L/R) Extended Gamepad';
 const pad=(id=paired,{index=0,mapping='',press=[],axes=[0,0,0,0]}={})=>readGamepads([{id,index,mapping,buttons:Array.from({length:17},(_,i)=>({pressed:press.includes(i),value:Number(press.includes(i))})),axes}]);
 const control=name=>CONTROLS.find(c=>c.name===name);
-test('recognized paired Joy-Cons map all ten inputs; left pickup is UP, not down',()=>{
+test('recognized paired Joy-Cons map all eleven inputs; left pickup is UP, not down',()=>{
  const devices=pad(paired,{press:[6,7,12,2,4,5,14,3],axes:[.8,-.9,-.4,.2]});
- const p=readPadControls(devices);assert.equal(Object.keys(p.bindings).length,10);
+ const p=readPadControls(devices);assert.equal(Object.keys(p.bindings).length,11);
  assert.equal(p.trigger.left,true);assert.equal(p.trigger.right,true);assert.equal(p.grabButtons.left,true);assert.equal(p.grabButtons.right,true);
  assert.equal(p.shoulders.left,true);assert.equal(p.shoulders.right,true);
  assert.deepEqual(p.sticks.left,{x:.8,y:.9,available:true});assert.deepEqual(p.sticks.right,{x:-.4,y:-.2,available:true});

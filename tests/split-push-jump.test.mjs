@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRoomState,roomStep} from '../joy-room-core.js';
+import {createWideHalls} from '../wide-halls-core.js';
+import {readPadControls,CONTROLS,learnBinding} from '../joy-pad-core.js';
+import {readGamepads} from '../controller-test-core.js';
+const env={resolve:(_,p)=>p,resolveHand:(_,p)=>p,surface:()=> 'floor'};
+const run=({mode='split',environment=env,state=createRoomState(),rate=120}={})=>{
+ let t=0;const poses=new Set(),contacts=new Set();
+ const step=(n,{left=false,right=false,available={left:true,right:true},jump=false,jumpAvailable=true,enabled=true,assist=false,climbControl=null}={})=>{
+  for(let i=0;i<n;i++){
+   t+=1/rate;const trigger={left,right,available};
+   const r=roomStep(state,{at:t*1000,dt:1/rate,cameraOn:false,trigger,environment,sensitivity:1.65,buttonControl:{mode,profile:'rhythm',trigger,enabled},jumpControl:{pressed:jump,available:jumpAvailable,enabled,assist},climbControl});
+   for(const k of ['left','right']){if(r.poses[k])poses.add(k);if(r.contacts[k]==='floor')contacts.add(k);}
+  }return state;
+ };
+ return {state,step,poses,contacts};
+};
+test('each trigger directly pushes only its own palm, with no prep or repeat while held',()=>{
+ for(const side of ['left','right']){
+  const m=run();m.step(8);m.step(180,{[side]:true});
+  assert.equal(m.state.hopCount,1);assert(m.state.travel>.7);assert.deepEqual([...m.poses],[side]);assert.deepEqual([...m.contacts],[side]);
+  m.step(140);assert.equal(m.state.hopCount,1);assert.equal(m.state.pos.y,0);
+ }
+});
+test('both triggers together make one bounded push; alternating fast taps work',()=>{
+ const m=run();m.step(8);m.step(1,{left:true,right:true});m.step(120);
+ assert.equal(m.state.hopCount,1);assert.equal(m.contacts.size,2);
+ const a=run();a.step(8);
+ for(let k=0;k<20;k++){a.step(3,{[k%2?'right':'left']:true});a.step(13);}
+ a.step(120);assert(a.state.hopCount>=7);assert(a.state.travel>5);assert.equal(a.contacts.size,2);
+});
+test('one isolated push travels a modest amount farther than v34 dual rhythm',()=>{
+ const old=run({mode:'dual'});old.step(8);old.step(8,{right:true});old.step(2,{right:true,left:true});old.step(120,{right:true});old.step(120);
+ const newer=run();newer.step(8);newer.step(2,{right:true});newer.step(240);
+ const ratio=newer.state.travel/old.state.travel;
+ assert(ratio>1.05&&ratio<1.20,'distance ratio '+ratio);
+});
+test('single available controller can push; disconnect/reconnect held never pops a new push',()=>{
+ const m=run();m.step(5,{available:{left:true,right:false}});m.step(2,{left:true,available:{left:true,right:false}});m.step(60,{available:{left:true,right:false}});assert.equal(m.state.hopCount,1);
+ m.step(60,{right:true});assert.equal(m.state.hopCount,1);m.step(2);m.step(2,{right:true});m.step(80);assert.equal(m.state.hopCount,2);
+});
+test('B jumps in place, holding B and mid-air taps do not double jump',()=>{
+ const m=run();m.step(5);let apex=0;
+ for(let i=0;i<200;i++){m.step(1,{jump:i===0||i>=20});apex=Math.max(apex,m.state.pos.y);}
+ assert(apex>.70&&apex<.81);assert.equal(m.state.pos.y,0);assert.equal(m.state.travel,0);assert.equal(m.state.hopCount,0);assert(!m.state.jump.active);
+ m.step(2);m.step(1,{jump:true});assert(m.state.velocity.y>3);
+});
+test('jump does not fire on connection or while mapping, Space fallback jumps, and floor collision works',()=>{
+ const world=createWideHalls(),state=createRoomState();Object.assign(state.pos,world.spawn);
+ const m=run({environment:world.environment,state});m.step(5,{jumpAvailable:false});m.step(80,{jump:true});assert.equal(state.pos.y,0);
+ m.step(5,{enabled:false,jump:true});m.step(60,{jump:true});assert.equal(state.pos.y,0);
+ m.step(1,{assist:true});assert(state.jump.active);m.step(100);assert.equal(state.pos.y,0);assert(world.floors[0].clear(state.pos));
+});
+test('Apple paired physical B is slot 1, standard B is slot 0; raw layouts can map B',()=>{
+ const pad=(id,mapping,press=[])=>readGamepads([{id,index:0,mapping,axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({pressed:press.includes(i),value:Number(press.includes(i))}))}]);
+ const apple='Joy-Con (L/R) Extended Gamepad';
+ assert(readPadControls(pad(apple,'',[1])).jumpButton.pressed);assert(!readPadControls(pad(apple,'',[0])).jumpButton.pressed);
+ assert(readPadControls(pad('Standard Gamepad','standard',[0])).jumpButton.pressed);
+ const id='Joy-Con (R) Gamepad',base=pad(id,''),pressed=pad(id,'',[10]),b=learnBinding(CONTROLS.find(c=>c.name==='jump'),base,base,pressed);
+ assert.equal(b.index,10);assert(readPadControls(pressed,{jump:b}).jumpButton.pressed);
+});
+test('B tapped during a short push hop jumps on landing while retaining momentum',()=>{
+ const m=run();m.step(8);m.step(2,{left:true});
+ for(let i=0;i<60&&m.state.pos.y<.04;i++)m.step(1);
+ assert(m.state.pos.y>=.04);m.step(1,{jump:true});
+ let apex=0;for(let i=0;i<120;i++){m.step(1);apex=Math.max(apex,m.state.pos.y);}
+ assert(apex>.70);assert(m.state.travel>1);assert.equal(m.state.hopCount,1);
+});
