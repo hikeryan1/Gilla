@@ -324,3 +324,13 @@ Automatic B mapping uses the physical B slot 1 on the recognized Apple paired Jo
 Press **ZL + ZR together** for a more powerful combined virtual push. Trigger edges that overlap within 75 ms merge into one action with both palms planting; holding both does not repeat the launch. The boost raises the forward target speed by up to 1.8× and slightly lengthens the virtual propulsion hop, providing substantially more distance while preserving collision and capped momentum. Only a deliberate two-trigger chord receives the boost; separate left/right pushes keep v35 tuning. B remains the dedicated jump.
 
 Both Backrooms floors now have 5.5 m ceilings (previously 3.42 m) and a 3.76 m avatar climb limit (previously 1.68 m). The floor separation increases to 5.88 m; stair treads, rails, openings, tall doorway lintels, ceiling lights and wall surfaces follow the updated geometry. The horizontal floor plan and furniture are unchanged. Tests verify the synchronized and staggered chord, bounded speed and single-press behavior, continuous stair traversal and climbing to the higher limit on both floors.
+
+### v37 — Atmosphere and articulated arms
+
+The two-floor Yellow Halls retain v36 collision, stair and wall height, ZL/ZR single pushes, combined power push, B jump and L/R climbing. The new visual-only arm layer uses a fuller continuous shoulder/upper-arm/elbow/forearm silhouette, more detailed palms and fingers, curved contact approaches, articulated wrist orientation, gentle recovery arcs and relaxed idle poses. The contact-driven motion targets and velocity simulation are unchanged. The arms are original procedural geometry, not captured real-world limbs.
+
+Both floors now have stronger baked fluorescent light pools, darker wallpaper edges, selected dim areas, three reused local lights and instanced soft contact shadows under stationary furniture. A small subset of tubes gently dims and recovers at independently timed intervals; the Flickering lights setting disables these changes and defaults off when the device requests reduced motion. No rapid whole-screen flashes are used.
+
+Enable sound starts an optional original Web Audio room tone: quiet ventilation, electrical hum and occasional soft mechanical creaks with distance-dependent mixing. It is silent until enabled, muted while paused or hidden, and may be muted at any time. No music, creature audio, AI enemies or new objectives are added.
+
+The main Backrooms no longer instantiates its movable pickup props, and the pickup controls are removed from the main page. Furnished rooms and their solid collisions remain; the archived small practice room still has its original objects. The existing orientation/recenter controls are retained.

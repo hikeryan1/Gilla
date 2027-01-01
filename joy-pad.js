@@ -1,9 +1,9 @@
-import {createJoyRoom} from './joy-room.js?v=36';
+import {createJoyRoom} from './joy-room.js?v=37';
 import {readGamepads} from './controller-test-core.js';
 import {CONTROLS,readPadControls,learnBinding} from './joy-pad-core.js?v=4';
 const $=id=>document.getElementById(id),storeKey='gilla-pad-v2';
 const split=document.body.dataset.world==='backrooms';
-const activeControls=CONTROLS.filter(c=>split||c.name!=='jump').map(c=>split&&c.name==='push'?{...c,label:'ZL · Left push'}:split&&c.name==='prepare'?{...c,label:'ZR · Right push'}:c);
+const activeControls=CONTROLS.filter(c=>split?!['grabLeft','grabRight'].includes(c.name):c.name!=='jump').map(c=>split&&c.name==='push'?{...c,label:'ZL · Left push'}:split&&c.name==='prepare'?{...c,label:'ZR · Right push'}:c);
 let saved={};
 try{const current=localStorage.getItem(storeKey),item=JSON.parse(current||localStorage.getItem('gilla-pad-v1')||'{}');if(item&&typeof item==='object'&&!Array.isArray(item))saved=item;if(!current)delete saved.grabRight;delete saved.selectLeft;delete saved.selectRight;localStorage.setItem(storeKey,JSON.stringify(saved));}catch{}
 const save=()=>{try{localStorage.setItem(storeKey,JSON.stringify(saved));}catch{}};

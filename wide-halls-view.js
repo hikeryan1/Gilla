@@ -1,13 +1,20 @@
-import {createBackroomsView} from './backrooms-view.js?v=2';
+import {createBackroomsView} from './backrooms-view.js?v=3';
 import {RISE,HEIGHT} from './wide-halls-core.js?v=2';
+import {hallFixture,tubeLevel} from './halls-atmosphere-core.js?v=1';
 export function createWideHallsView(T,scene,world,renderer){
- scene.background=new T.Color('#a4a16a');scene.fog=new T.FogExp2('#a4a16a',.013);
- scene.add(new T.HemisphereLight('#fff5cd','#8f875f',1.55));
- const light=new T.DirectionalLight('#fff1ce',.24);light.position.set(-2,9,3);scene.add(light);
+ scene.background=new T.Color('#77744c');scene.fog=new T.FogExp2('#77744c',.012);
+ scene.add(new T.HemisphereLight('#fff1c5','#79704b',1.19));
+ const light=new T.DirectionalLight('#fff1ce',.18);light.position.set(-2,9,3);scene.add(light);
  const mat=(color,roughness=.83,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
  const wood=mat('#7f6746'),woodLight=mat('#a68c62'),darkWood=mat('#554a32'),metal=mat('#565e57',.63,.25),cream=mat('#bab699'),dark=mat('#4e5147'),paper=mat('#d5cc9b'),boxMat=mat('#9a8259'),screen=mat('#2b302c',.47),fabric=[mat('#737c64'),mat('#527a75'),mat('#8c7462')],cushion=[mat('#858d72'),mat('#658b86'),mat('#a08872')],wall=mat('#938f57');
  const unit=new T.BoxGeometry(1,1,1),round=new T.CylinderGeometry(1,1,1,8),sphere=new T.SphereGeometry(1,10,8);
- const bodyGroups=[];
+ const bodyGroups=[],floorViews=[];
+ // Stationary, soft contact shadows keep furniture grounded without a
+ // power-hungry real-time shadow map on an iPad.
+ const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d'),gradient=ctx.createRadialGradient(32,32,5,32,32,31);gradient.addColorStop(0,'rgba(255,255,255,.93)');gradient.addColorStop(.58,'rgba(255,255,255,.58)');gradient.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+ const shadowTexture=new T.CanvasTexture(c),shadowGeo=new T.PlaneGeometry(1,1),shadowMat=new T.MeshBasicMaterial({map:shadowTexture,color:'#28251b',transparent:true,opacity:.48,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+ const lamps=Array.from({length:3},()=>{const light=new T.PointLight('#fff0c9',0,11,2);scene.add(light);return {light,fixture:null};});let selected=[],lastSelect=-Infinity,lastUpdate=0,ambient={distance:12,light:.8,pan:0};
+
  function batch(group){const meshes=new Map(),tmp=new T.Object3D();function add(geo,m,x,y,z,w,h,d,ry=0,rx=0,rz=0){
    const k=geo.uuid+m.uuid;if(!meshes.has(k))meshes.set(k,{geo,m,items:[]});tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.set(rx,ry,rz,'YXZ');tmp.updateMatrix();meshes.get(k).items.push(tmp.matrix.clone());
   }
@@ -19,6 +26,7 @@ export function createWideHallsView(T,scene,world,renderer){
   for(const f of items){const ca=Math.cos(f.angle),sa=Math.sin(f.angle),s=f.scale,c=f.color%3;
    const item=(geo,x,y,z,w,h,d,m,ry=0,rx=0,rz=0)=>b.add(geo,m,f.x+(x*ca+z*sa)*s,y*s,f.z+(-x*sa+z*ca)*s,w*s,h*s,d*s,f.angle+ry,rx,rz);
    const box=(x,y,z,w,h,d,m,ry=0,rx=0,rz=0)=>item(unit,x,y,z,w,h,d,m,ry,rx,rz);
+   b.add(shadowGeo,shadowMat,f.x,.012,f.z,f.baseW*s*1.43,f.baseD*s*1.65,1,f.angle,-Math.PI/2);
    const cyl=(x,y,z,r,h,m)=>item(round,x,y,z,r,h,r,m);
    const legs=(w,d,h,m=metal)=>{for(const x of [-w/2+.065,w/2-.065])for(const z of [-d/2+.065,d/2-.065])box(x,h/2,z,.055,h,.055,m);};
    if(f.shape==='chair'){
@@ -62,7 +70,8 @@ export function createWideHallsView(T,scene,world,renderer){
  }
  for(let i=0;i<2;i++){
   const group=new T.Group();group.position.y=i*RISE;scene.add(group);bodyGroups.push(group);
-  createBackroomsView(T,group,world.floors[i],renderer,{lighting:false,floorHoles:i===1?world.stairs:[],ceilingHoles:i===0?world.stairs:[]});
+  const floor=world.floors[i],atmosphere=floor.fixtures.map((f,j)=>hallFixture(f,j,floor.side,i));
+  floorViews.push(createBackroomsView(T,group,floor,renderer,{lighting:false,floorHoles:i===1?world.stairs:[],ceilingHoles:i===0?world.stairs:[],atmosphere}));
   furnish(group,world.floors[i].furniture);
  }
  // Real treads, matching invisible traversal slope, side rails and guarded
@@ -100,9 +109,24 @@ export function createWideHallsView(T,scene,world,renderer){
   for(const z of [s.z0,s.z1])b.add(unit,wall,s.x,(HEIGHT+RISE)/2,z,s.w,RISE-HEIGHT,.13);
  }
  b.flush();
- function update(pos){
+ function update(pos,t=0,flicker=true,yaw=0){
+  const seconds=t/1000,dt=Math.max(0,Math.min(.10,seconds-lastUpdate));lastUpdate=seconds;
   const near=world.stairs.some(s=>Math.hypot(pos.x-s.x,pos.z-(s.z0+s.z1)/2)<16)||!!world.nav.stair;
-  for(let i=0;i<2;i++)bodyGroups[i].visible=near||world.nav.level===i;stairs.visible=near;
+  for(let i=0;i<2;i++){bodyGroups[i].visible=near||world.nav.level===i;if(bodyGroups[i].visible)floorViews[i].updateTubes(seconds,flicker);}stairs.visible=near;
+  // A small reused light pool illuminates the player and nearby surfaces.
+  // Restrict the selection to the active floor, not through solid walls.
+  if(seconds-lastSelect>.16||selected.some(f=>f.level!==world.nav.level)){
+   lastSelect=seconds;const level=world.nav.level,floor=world.floors[level];
+   selected=floorViews[level].visibleFixtures.map(f=>({...f,level,d:Math.hypot(f.x-pos.x,f.z-pos.z)})).filter(f=>f.d<12&&(!world.nav.stair?floor.line(pos,f,.025):true)).sort((a,b)=>a.d-b.d).slice(0,3);
+  }
+  for(const slot of lamps)if(slot.fixture&&!selected.some(f=>f.id===slot.fixture.id))slot.fixture=null;
+  for(const f of selected)if(!lamps.some(slot=>slot.fixture?.id===f.id)){const slot=lamps.find(s=>!s.fixture);if(slot){slot.fixture=f;slot.light.intensity=0;slot.light.position.set(f.x,f.level*RISE+HEIGHT-.18,f.z);}}
+  for(const slot of lamps){const f=slot.fixture,d=f?Math.hypot(f.x-pos.x,f.z-pos.z):12;
+   const target=f?32*tubeLevel(f,seconds,flicker)*Math.max(0,Math.min(1,(11-d)/3)):0;
+   slot.light.intensity+=(target-slot.light.intensity)*(1-Math.exp(-Math.max(dt,.008)*6));
+  }
+  const closest=selected[0];if(closest){const dx=closest.x-pos.x,dz=closest.z-pos.z,distance=Math.hypot(dx,dz);ambient={distance,light:tubeLevel(closest,seconds,flicker),pan:Math.max(-1,Math.min(1,(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.max(distance,1)))};}
+  else ambient={distance:12,light:.6,pan:0};return ambient;
  }
  return {update,groups:bodyGroups};
 }

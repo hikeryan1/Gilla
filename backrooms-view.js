@@ -1,3 +1,4 @@
+import {tubeLevel} from './halls-atmosphere-core.js?v=1';
 // Original generated yellow wallpaper, acoustic grid, worn carpet, and
 // baked pools of fluorescent light. Geometry and textures are shared by
 // spatial chunks, so the whole maze does not need hundreds of draw calls.
@@ -28,14 +29,14 @@ function texture(T,kind,anisotropy){
  }
  const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=anisotropy;return t;
 }
-export function createBackroomsView(T,scene,maze,renderer,{lighting=true,floorHoles=[],ceilingHoles=[]}={}){
+export function createBackroomsView(T,scene,maze,renderer,{lighting=true,floorHoles=[],ceilingHoles=[],atmosphere=null}={}){
  if(lighting){scene.background=new T.Color('#a4a16a');scene.fog=new T.FogExp2('#a4a16a',.019);
  scene.add(new T.HemisphereLight('#fff5cb','#89815a',1.52));
  const light=new T.DirectionalLight('#fff1ce',.26);light.position.set(-2,9,3);scene.add(light);}
  const anisotropy=Math.max(1,Math.min(8,renderer?.capabilities.getMaxAnisotropy()??4));
  const mat=(map,color=0xffffff)=>new T.MeshStandardMaterial({map,color,vertexColors:true,roughness:1,side:T.DoubleSide});
  const wallMat=mat(texture(T,'wall',anisotropy)),floorMat=mat(texture(T,'floor',anisotropy)),roofMat=mat(texture(T,'ceiling',anisotropy));
- const geometryChunks=new Map(),colorCache=new Map(),H=maze.height,cell=maze.cell;
+ const geometryChunks=new Map(),colorCache=new Map(),H=maze.height,cell=maze.cell,fixtures=atmosphere??maze.fixtures;
  const chunk=(kind,x,z)=>{const k=kind+':'+Math.floor((x-maze.bounds.minX)/(cell*5))+':'+Math.floor((z-maze.bounds.minZ)/(cell*5));if(!geometryChunks.has(k))geometryChunks.set(k,{kind,p:[],n:[],uv:[],col:[],idx:[]});return geometryChunks.get(k);};
  // Diffuse overhead pools with darker floor/wall edges. No expensive dynamic
  // lights per ceiling panel; lighting is deterministic and baked per vertex.
@@ -43,9 +44,9 @@ export function createBackroomsView(T,scene,maze,renderer,{lighting=true,floorHo
   const k=kind+':'+Math.round(x*100)+':'+Math.round(y*100)+':'+Math.round(z*100);if(colorCache.has(k))return colorCache.get(k);
   const id=maze.cellOf({x,z}),i=id%maze.side,j=Math.floor(id/maze.side);let peak=0;
   for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const a=i+di,b=j+dj;if(a<0||a>=maze.side||b<0||b>=maze.side)continue;
-   const f=maze.fixtures[b*maze.side+a],dist=Math.hypot(x-f.x,z-f.z);peak=Math.max(peak,(f.dim?.36:1)*Math.exp(-dist*dist/12));}
-  let v=kind==='floor'?.66+.27*peak:kind==='ceiling'?.80+.15*peak:.60+.32*peak+.075*Math.sin(y/H*Math.PI);
-  if(kind==='wall')v*=.94+.06*Math.min(1,y/.32);
+   const f=fixtures[b*maze.side+a],dist=Math.hypot(x-f.x,z-f.z);peak=Math.max(peak,(atmosphere?f.strength:f.dim?.36:1)*Math.exp(-dist*dist/(atmosphere?16:12)));}
+  let v=atmosphere?(kind==='floor'?.45+.43*peak:kind==='ceiling'?.56+.40*peak:.40+.45*peak+.065*Math.sin(y/H*Math.PI)):(kind==='floor'?.66+.27*peak:kind==='ceiling'?.80+.15*peak:.60+.32*peak+.075*Math.sin(y/H*Math.PI));
+  if(kind==='wall')v*=atmosphere?.80+.20*Math.min(1,y/.45):.94+.06*Math.min(1,y/.32);
   colorCache.set(k,v);return v;
  }
  function quad(g,a,b,c,d,n,kind){
@@ -95,19 +96,32 @@ export function createBackroomsView(T,scene,maze,renderer,{lighting=true,floorHo
  colorCache.clear();
  const metal=new T.MeshStandardMaterial({color:'#918e73',roughness:.85}),dark=new T.MeshStandardMaterial({color:'#575442',roughness:.9});
  const bright=new T.MeshBasicMaterial({color:'#fffbe4'}),dim=new T.MeshBasicMaterial({color:'#857e53'});
- const box=new T.BoxGeometry(1,1,1),obj=new T.Object3D();
+ const box=new T.BoxGeometry(1,1,1),obj=new T.Object3D(),tubes=[],visibleFixtures=[];
  function instances(items,material){if(!items.length)return;const mesh=new T.InstancedMesh(box,material,items.length);
   items.forEach((f,i)=>{obj.position.set(f.x,f.y,f.z);obj.scale.set(f.w,f.h,f.d);obj.rotation.set(0,0,0);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);}
  for(let z=0;z<maze.side;z+=5)for(let x=0;x<maze.side;x+=5){
-  const fi=maze.fixtures.filter((f,i)=>i%maze.side>=x&&i%maze.side<x+5&&Math.floor(i/maze.side)>=z&&Math.floor(i/maze.side)<z+5&&!ceilingHoles.some(h=>f.x>h.minX-.8&&f.x<h.maxX+.8&&f.z>h.minZ-.8&&f.z<h.maxZ+.8));
+  const fi=fixtures.filter((f,i)=>i%maze.side>=x&&i%maze.side<x+5&&Math.floor(i/maze.side)>=z&&Math.floor(i/maze.side)<z+5&&!ceilingHoles.some(h=>f.x>h.minX-.8&&f.x<h.maxX+.8&&f.z>h.minZ-.8&&f.z<h.maxZ+.8));
   const frame=fi.map(f=>({...f,y:H-.038,w:f.axis==='z'?.54:1.35,d:f.axis==='z'?1.35:.54,h:.076}));
-  instances(frame,metal);instances(frame.filter(f=>!f.dim).map(f=>({...f,y:H-.085,w:f.w-.08,d:f.d-.08,h:.02})),bright);
-  instances(frame.filter(f=>f.dim).map(f=>({...f,y:H-.085,w:f.w-.08,d:f.d-.08,h:.02})),dim);
+  instances(frame,metal);
+  const panel=f=>({...f,y:H-.085,w:f.w-.08,d:f.d-.08,h:.02});
+  if(atmosphere){
+   visibleFixtures.push(...fi);
+   instances(frame.filter(f=>f.state==='steady').map(panel),bright);
+   instances(frame.filter(f=>f.state==='dim').map(panel),dim);
+   for(const f of frame.filter(f=>f.state==='unstable')){
+    const p=panel(f),material=new T.MeshBasicMaterial({color:'#fff4d2'}),mesh=new T.Mesh(box,material);
+    mesh.position.set(p.x,p.y,p.z);mesh.scale.set(p.w,p.h,p.d);scene.add(mesh);tubes.push({f,material});
+   }
+  }else{
+   instances(frame.filter(f=>!f.dim).map(panel),bright);instances(frame.filter(f=>f.dim).map(panel),dim);
+  }
  }
  // Scattered boarded service panels high on the wall, vents (decorative).
  // Keep the navigable floor mostly empty and the atmosphere liminal.
  const vents=[];
  for(let i=0;i<maze.walls.length;i+=67){const w=maze.walls[i];if(Math.max(w.w,w.d)<2.9)continue;const xx=w.w>w.d;vents.push({x:w.x+(xx?0:w.w/2+.015),z:w.z+(xx?w.d/2+.015:0),y:2.63,w:xx?1.1:.028,d:xx?.028:1.1,h:.22});}
  instances(vents,dark);
- return {chunks:geometryChunks.size,fixtureCount:maze.count};
+ const warm=new T.Color('#fff4d2'),darkTube=new T.Color('#857e53');
+ function updateTubes(t,enabled=true){for(const {f,material} of tubes)material.color.copy(darkTube).lerp(warm,Math.max(.08,Math.min(1,tubeLevel(f,t,enabled))));}
+ return {chunks:geometryChunks.size,fixtureCount:maze.count,visibleFixtures,updateTubes};
 }
