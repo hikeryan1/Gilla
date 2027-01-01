@@ -348,3 +348,7 @@ The binary GLBs are compressed for browsers with gzip DecompressionStream; both 
 The player keeps the exact imported arms and fingers, but first-person geometry is now sliced at each upper arm, reweighted away from the torso, and sealed with a rounded shoulder cap. Front-face-only lighting prevents rendering interior backfaces. The full original mesh is still used in Inspect avatar. Existing solved wrist targets, controls, and physics are unchanged.
 
 Grinner's original mesh and locomotion clips now use a new warm russet-brown fur palette, pale intact facial mask, dark hand/face accents and a subtle procedural surface grain, replacing V38's neutral material. The AI, map and capture behavior are unchanged.
+
+### v40 — Source-textured Grinner
+
+Replaces the V39 invented vertex-color material with the supplied Grinner's actual UV-mapped albedo layout, retaining its source gray-blue fur, face shading and texture detail. Red-painted areas and hands receive non-graphic fur coloring and the eye markings follow the supplied eye-joint positions. The source triangle geometry, UVs, skin bind matrices, Idle/Walk/Run data and AI remain unchanged; the new albedo is embedded and compressed for fast loading. Player arms and controls remain as in V39.

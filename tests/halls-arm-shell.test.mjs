@@ -1,7 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';import {gunzipSync} from 'node:zlib';
 import {buildArmShell} from '../halls-arm-shell.js';
-import {hunterColorWeights} from '../halls-hunter-color.js';
 function data(){
  const b=gunzipSync(readFileSync(new URL('../assets/models/player.glb.gz',import.meta.url))),length=b.readUInt32LE(12),j=JSON.parse(b.subarray(20,20+length)),bin=b.subarray(28+length);
  function access(id){const a=j.accessors[id],v=j.bufferViews[a.bufferView],dims={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type],bytes={5121:1,5123:2,5125:4,5126:4}[a.componentType],offset=(v.byteOffset||0)+(a.byteOffset||0),stride=v.byteStride||dims*bytes;
@@ -20,10 +19,4 @@ test('actual supplied player mesh has two sealed shoulder caps with no torso wei
  const edges=new Map();for(let i=0;i<s.indices.length;i+=3){const f=s.indices.slice(i,i+3).map(key);for(let k=0;k<3;k++){const a=f[k],b=f[(k+1)%3];if(a===b)continue;const key=[a,b].sort().join('|');edges.set(key,(edges.get(key)||0)+1);}}
  const open=[...edges.values()].filter(n=>n===1).length;
  assert.equal(open,0,'open geometric edges');
-});
-test('hunter color regions distinguish pale face, dark eye accents, warm fur and hands',()=>{
- assert(hunterColorWeights(0,-.60,1.60).mask>.9);
- assert(hunterColorWeights(.067,-.61,1.525).dark>.9);
- assert(hunterColorWeights(.34,-.28,.75).mask<.01);
- assert(hunterColorWeights(.34,-.62,.12).hand>.9);
 });

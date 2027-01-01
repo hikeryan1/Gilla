@@ -1,8 +1,7 @@
 import {buildArmShell} from './halls-arm-shell.js?v=39';
-import {colorHunterMesh} from './halls-hunter-color.js?v=39';
 // Imported user-provided skinned actors. No locomotion/root translation is
 // authored here: the movement core remains authoritative.
-const ACTOR_URLS={player:new URL('./assets/models/player.glb.gz?v=39',import.meta.url),monster:new URL('./assets/models/monster.glb.gz?v=39',import.meta.url)};
+const ACTOR_URLS={player:new URL('./assets/models/player.glb.gz?v=39',import.meta.url),monster:new URL('./assets/models/monster.glb.gz?v=40',import.meta.url)};
 export async function loadHallsActor(kind){
  const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
  const response=await fetch(ACTOR_URLS[kind]);if(!response.ok)throw Error('Model download '+response.status);
@@ -86,7 +85,7 @@ export function createRiggedPlayer(T,gltf){
 export function createRiggedHunter(T,gltf){
  const group=new T.Group(),model=gltf.scene;group.name='Grinner imported rig';group.add(model);
  model.rotation.y=Math.PI+.12368;model.scale.setScalar(1.23);model.position.y=-.035;
- const bank=animationBank(T,gltf);model.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=false;colorHunterMesh(T,o);}});
+ const bank=animationBank(T,gltf);model.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=false;if(!o.material?.map)throw Error("Missing supplied Grinner albedo");o.material.map.anisotropy=4;}});
  return {group,animations:bank.names,update(h,dt){group.position.set(h.pos.x,h.world.nav.base,h.pos.z);group.rotation.y=h.yaw;
   const name=h.speed<.14?'Idle':h.speed>3.6?'Run':'Walk';bank.play(name,dt,name==='Run'?Math.min(1.4,Math.max(.78,h.speed/5)):name==='Walk'?Math.min(1.7,Math.max(.75,h.speed/1.85)):1);
  }};
