@@ -1,6 +1,6 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=21';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=22';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=9';
@@ -18,11 +18,13 @@ import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escap
 import {createMazeView} from './escape-maze-view.js?v=1';
 import {createWideHalls} from './wide-halls-core.js?v=5';
 import {createWideHallsView} from './wide-halls-view.js?v=3';
+import {createImportedMap} from './imported-map-core.js?v=45';
+import {loadImportedMap} from './imported-map-view.js?v=45';
 import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
 import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
-import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=44';
+import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=45';
 import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=41';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
@@ -37,17 +39,21 @@ export async function createJoyRoom(){
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),state=createRoomState(),view={yaw:0,pitch:relayMode?-.12:0};
  let sandbox=relayMode||escapeMode||backroomsMode?null:createSandbox();const gripToggle=controllerMode&&!backroomsMode?createGripToggle():null;let propView=null;
  const maze=escapeMode?createMaze():null,round=maze?createEscapeRound(maze):null;
- const backrooms=backroomsMode?createWideHalls():null;
+ let backrooms=backroomsMode?createImportedMap():null,mapAsset=backroomsMode?'loading':'';
  let hallsView=null,hunter=null,hunterView=null,riggedPlayer=null;
  const hunterToggle=$('hunter-enabled'),actorStatus=$('actor-status'),modelPreview=$('animation-preview'),caughtOverlay=$('hunter-caught');
  let playerAsset='loading',hunterAsset='loading';
- const actorStatusUpdate=()=>{if(actorStatus)actorStatus.textContent='Player: '+playerAsset+' · Monster: '+hunterAsset;};
+ const actorStatusUpdate=()=>{if(actorStatus)actorStatus.textContent='Map: '+mapAsset+' · Player: '+playerAsset+' · Monster: '+hunterAsset;};
  const hallsAudio=backroomsMode&&$('halls-sound')?createHallsAudio($('halls-sound')):null;
  const flickerOption=$('halls-flicker');if(flickerOption)flickerOption.checked=!matchMedia('(prefers-reduced-motion: reduce)').matches;
  let mazeView=null;const escapeAudio=escapeMode&&$('escape-sound')?createEscapeAudio($('escape-sound')):null;
  if(relayMode){stage=relayView.createRelayView(THREE,scene);Object.assign(state.pos,relayCore.SPAWN);}
  else if(escapeMode){Object.assign(state.pos,round.spawn);view.yaw=round.spawnYaw;mazeView=createMazeView(THREE,scene,maze,round);}
- else if(backroomsMode){Object.assign(state.pos,backrooms.spawn);view.yaw=backrooms.spawnYaw;hallsView=createWideHallsView(THREE,scene,backrooms,renderer);hallsView.update(state.pos,0,flickerOption?.checked!==false);}
+ else if(backroomsMode){
+  try{loading.textContent='Loading supplied map…';hallsView=await loadImportedMap(THREE,scene,renderer,(n,total)=>{loading.textContent='Loading supplied map '+n+'/'+total+'…';});mapAsset='loaded';}
+  catch(error){console.warn('Imported map unavailable; using the original playable halls',error);backrooms=createWideHalls();hallsView=createWideHallsView(THREE,scene,backrooms,renderer);mapAsset='fallback (reload to retry)';}
+  Object.assign(state.pos,backrooms.spawn);view.yaw=backrooms.spawnYaw;hallsView.update(state.pos,0,flickerOption?.checked!==false);
+ }
  else{
  scene.background=new THREE.Color('#d5c48e');scene.fog=new THREE.Fog('#c8b87c',16,35);
  scene.add(new THREE.HemisphereLight('#fff6da','#6c6749',2.2));
@@ -97,7 +103,7 @@ export async function createJoyRoom(){
    if(modelPreview){modelPreview.replaceChildren(...riggedPlayer.animations.map(name=>{const o=document.createElement('option');o.value=name;o.textContent=name.replaceAll('_',' ');return o;}));modelPreview.value='Idle';modelPreview.disabled=false;}
   }).catch(error=>{console.warn('Player rig unavailable; using existing avatar',error);playerAsset='fallback';actorStatusUpdate();});
   loadHallsActor('monster').then(gltf=>{
-   hunterView=createRiggedHunter(THREE,gltf);hunter=createHunter();scene.add(hunterView.group);
+   hunterView=createRiggedHunter(THREE,gltf);hunter=createHunter({world:backrooms.imported?createImportedMap():createWideHalls()});scene.add(hunterView.group);
    hunterView.group.visible=hunterToggle?.checked!==false;hunterView.update(hunter,0);
    hunterAsset='loaded';actorStatusUpdate();
   }).catch(error=>{console.warn('Monster unavailable; exploration stays playable',error);hunterAsset='unavailable';actorStatusUpdate();if(hunterToggle)hunterToggle.disabled=true;});
@@ -138,7 +144,7 @@ export async function createJoyRoom(){
    free=animation.target;
   }
   const desired=anchor&&!inspecting?{...anchor.point}:handWorld(state.pos,free,view.yaw);
-  if(backrooms?.nav.stair&&anchor?.type==='floor'&&!inspecting)desired.y+=backrooms.surfaceAt(anchor.point)-backrooms.nav.base;
+  if((backrooms?.nav.stair||backrooms?.imported)&&anchor?.type==='floor'&&!inspecting)desired.y+=backrooms.surfaceAt(anchor.point)-backrooms.nav.base;
   if(escapeMode&&!previewPose&&!anchor){Object.assign(desired,maze.clipHand(state.pos,desired));}
   else if(backroomsMode&&!previewPose&&!anchor){Object.assign(desired,backrooms.clipHand(state.pos,desired));}
   else if(!relayMode&&!previewPose&&!anchor){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
@@ -193,9 +199,9 @@ export async function createJoyRoom(){
   $('escape-overlay').hidden=true;turnUntil=performance.now()+200;mazeView.update(round);
  }
  if($('escape-start'))$('escape-start').onclick=startRun;
- $('room-reset').onclick=()=>{if(round){startRun();return;}if(runtime)runtime.reset();else{resetRoom(state);if(backrooms){backrooms.reset();Object.assign(state.pos,backrooms.spawn);if(hunter){resetHunter(hunter);hunterView.update(hunter,0);}if(caughtOverlay)caughtOverlay.hidden=true;}else if(sandbox)resetSandbox(sandbox);if(gripToggle)resetGripToggle(gripToggle);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
+ $('room-reset').onclick=()=>{if(round){startRun();return;}if(runtime)runtime.reset();else{resetRoom(state);if(backrooms){backrooms.reset();Object.assign(state.pos,backrooms.spawn);if(hunter){resetHunter(hunter);hunterView.update(hunter,0);}if(caughtOverlay)caughtOverlay.hidden=true;}else if(sandbox)resetSandbox(sandbox);if(gripToggle)resetGripToggle(gripToggle);view.yaw=backrooms?.spawnYaw??0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
  if(levelOption)levelOption.onchange=()=>{if(look.enabled){look.level=levelOption.checked;if(look.level)view.pitch=0;recenterDeviceLook(look,view);orientationMessage=look.level?'Level calibrated · tilt to look':'Orientation active';refreshLook();}};
- if($('climb-start'))$('climb-start').onclick=()=>{if(gripToggle)resetGripToggle(gripToggle);startAtClimbingWall(state);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);turnUntil=performance.now()+200;};
+ if($('climb-start'))$('climb-start').onclick=()=>{if(gripToggle)resetGripToggle(gripToggle);startAtClimbingWall(state);view.yaw=backrooms?.spawnYaw??0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);turnUntil=performance.now()+200;};
  if($('expand-view'))attachGameFullscreen({panel:container.closest('.room-panel'),button:$('expand-view'),onResize:resize});
  $('gain').oninput=()=>{$('gain-value').textContent=Number($('gain').value).toFixed(2)+'×';};
  if($('arm-response'))$('arm-response').oninput=()=>{$('arm-response-value').textContent=Math.round(Number($('arm-response').value)*100)+'%';};
@@ -332,7 +338,7 @@ export async function createJoyRoom(){
    if(riggedPlayer){riggedPlayer.group.position.copy(avatar.group.position);riggedPlayer.group.rotation.copy(avatar.group.rotation);riggedPlayer.update({dt:playing?dt:0,speed:playing?result.speed:0,poses:{left:rigs.left.lastPose,right:rigs.right.lastPose}});}
    renderer.render(scene,camera);
   }
-  if(t-lastUI>100){lastUI=t;if($('recenter-mini'))$('recenter-mini').hidden=!deviceLookActive(look);$('room-travel').textContent=(backrooms?(backrooms.nav.stair?'Stairs':'Floor '+(backrooms.nav.level+1))+' · ':'')+state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes'+((sandbox||backrooms)&&state.climbing?' · '+state.pos.y.toFixed(1)+' m up':'');
+  if(t-lastUI>100){lastUI=t;if($('recenter-mini'))$('recenter-mini').hidden=!deviceLookActive(look);$('room-travel').textContent=(backrooms?(backrooms.imported?(backrooms.nav.base<-1?'Lower halls':'Main halls'):backrooms.nav.stair?'Stairs':'Floor '+(backrooms.nav.level+1))+' · ':'')+state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes'+((sandbox||backrooms)&&state.climbing?' · '+state.pos.y.toFixed(1)+' m up':'');
    contactLabel('left',round?.disabled.left?'shadow-locked':sandbox?.held.left?'holding object':result.contacts.left??(round?.disabled.left?'shadow-locked':gripToggle?.closed.left?'grip closed':null)??(sandbox?.targets?.left?'object in reach':null));contactLabel('right',round?.disabled.right?'shadow-locked':sandbox?.held.right?'holding object':result.contacts.right??(round?.disabled.right?'shadow-locked':gripToggle?.closed.right?'grip closed':null)??(sandbox?.targets?.right?'object in reach':null));
    if(gripToggle)for(const k of ['left','right']){const b=document.querySelector('[data-practice-hold="grab-'+k+'"]');b?.setAttribute('aria-pressed',String(gripToggle.closed[k]));}
    if(round){const seconds=Math.ceil(round.remaining);$('room-travel').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+' · '+(3-round.captures)+' chances';}

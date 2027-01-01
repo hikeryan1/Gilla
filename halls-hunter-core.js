@@ -1,7 +1,7 @@
 // Independent, deterministic navigation for the hunter. No player input or
 // camera tracking is used. All translation goes through the existing map collision.
 import {createWideHalls,HALF,RISE,STAIRS} from './wide-halls-core.js?v=5';
-const R=.48,STEP=1.35,N=Math.floor((HALF*2)/STEP),O=-HALF+STEP/2;
+const R=.48,DEFAULT_STEP=1.35;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const point=(x,z)=>({x,y:0,z});
 const landing=(s,l)=>{const sign=Math.sign(s.z1-s.z0);return point(s.x,l?s.z1+sign*1.10:s.z0-sign*1.10);};
@@ -11,16 +11,18 @@ class Heap{
  pop(){let a=this.a,top=a[0],last=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let j=i*2+1;if(j+1<a.length&&a[j+1].cost<a[j].cost)j++;if(a[j].cost>=last.cost)break;a[i]=a[j];i=j;}a[i]=last;}return top;}
 }
 export function createHunterGrid(floor){
- const cells=Array.from({length:N*N},(_,i)=>point(O+(i%N)*STEP,O+Math.floor(i/N)*STEP));
+ const STEP=floor.navStep??DEFAULT_STEP, minX=floor.navStep?floor.bounds.minX:-HALF,minZ=floor.navStep?floor.bounds.minZ:-HALF,maxX=floor.navStep?floor.bounds.maxX:HALF,maxZ=floor.navStep?floor.bounds.maxZ:HALF;
+ const NX=Math.floor((maxX-minX)/STEP),NZ=Math.floor((maxZ-minZ)/STEP),OX=minX+STEP/2,OZ=minZ+STEP/2;
+ const cells=Array.from({length:NX*NZ},(_,i)=>point(OX+(i%NX)*STEP,OZ+Math.floor(i/NX)*STEP));
  const valid=Uint8Array.from(cells,p=>floor.clear(p,R)?1:0),edges=new Map();
  function near(p){
-  let x=Math.max(0,Math.min(N-1,Math.round((p.x-O)/STEP))),z=Math.max(0,Math.min(N-1,Math.round((p.z-O)/STEP))),best=-1,bestD=Infinity;
-  for(let range=1;range<=4&&best<0;range++){for(let j=Math.max(0,z-range);j<=Math.min(N-1,z+range);j++)for(let i=Math.max(0,x-range);i<=Math.min(N-1,x+range);i++){
-   let id=j*N+i,d=dist(p,cells[id]);if(valid[id]&&d<bestD&&floor.line(p,cells[id],R)){best=id;bestD=d;}
+  let x=Math.max(0,Math.min(NX-1,Math.round((p.x-OX)/STEP))),z=Math.max(0,Math.min(NZ-1,Math.round((p.z-OZ)/STEP))),best=-1,bestD=Infinity;
+  for(let range=1;range<=4&&best<0;range++){for(let j=Math.max(0,z-range);j<=Math.min(NZ-1,z+range);j++)for(let i=Math.max(0,x-range);i<=Math.min(NX-1,x+range);i++){
+   let id=j*NX+i,d=dist(p,cells[id]);if(valid[id]&&d<bestD&&floor.line(p,cells[id],R)){best=id;bestD=d;}
   }}return best;
  }
- function neighbors(id){if(edges.has(id))return edges.get(id);const x=id%N,z=Math.floor(id/N),out=[];
-  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dz)continue;let i=x+dx,j=z+dz,q=j*N+i;if(i<0||i>=N||j<0||j>=N||!valid[q])continue;if(floor.line(cells[id],cells[q],R))out.push([q,Math.hypot(dx,dz)*STEP]);}
+ function neighbors(id){if(edges.has(id))return edges.get(id);const x=id%NX,z=Math.floor(id/NX),out=[];
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dz)continue;let i=x+dx,j=z+dz,q=j*NX+i;if(i<0||i>=NX||j<0||j>=NZ||!valid[q])continue;if(floor.line(cells[id],cells[q],R))out.push([q,Math.hypot(dx,dz)*STEP]);}
   edges.set(id,out);return out;
  }
  function route(a,b){
@@ -45,11 +47,11 @@ const length=(path,start)=>path.reduce((d,p,i)=>d+dist(i?path[i-1]:start,p),0);
 const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 export function createHunter({spawn=point(-30.5,0),world=createWideHalls()}={}){
  const grids=world.floors.map(createHunterGrid);
- const patrol=world.floors.map(f=>[point(-30.5,0),point(-2,0),point(25,0),point(25,-26),point(-27,-26),point(-27,27),point(25,27),point(41,52)].filter(p=>f.clear(p,R)));
- const initial=world.floors[0].clear(spawn,R)?spawn:point(-27,-26);
+ const patrol=world.patrol??world.floors.map(f=>[point(-30.5,0),point(-2,0),point(25,0),point(25,-26),point(-27,-26),point(-27,27),point(25,27),point(41,52)].filter(p=>f.clear(p,R)));
+ const first=world.hunterSpawn??spawn;const initial=world.floors[0].clear(first,R)?first:(world.patrol?.[0]?.[0]??point(-27,-26));
  const h={world,grids,patrol,spawn:{...initial}};resetHunter(h);return h;
 }
-export function resetHunter(h){h.world.reset();Object.assign(h,{pos:{...h.spawn},yaw:-Math.PI/2,speed:0,cruise:0,mode:'patrol',strategy:'patrol',motion:'ground',lastSeen:null,lastSense:null,seenAt:-Infinity,estimate:{x:0,z:0},investigation:null,searchPlan:null,heardAt:-Infinity,lookUntil:0,lookYaw:0,patrolIndex:0,patrolLevel:0,path:[],repath:0,routeKey:'',stairTarget:null,caught:false,elapsed:0,jump:null,jumpCooldown:0,planCheck:0,wall:null,fallVelocity:0,jumpCount:0,climbCount:0});}
+export function resetHunter(h){h.world.reset();if(h.world.imported)h.world.nav.base=h.world.surfaceAt(h.spawn);Object.assign(h,{pos:{...h.spawn},yaw:-Math.PI/2,speed:0,cruise:0,mode:'patrol',strategy:'patrol',motion:'ground',lastSeen:null,lastSense:null,seenAt:-Infinity,estimate:{x:0,z:0},investigation:null,searchPlan:null,heardAt:-Infinity,lookUntil:0,lookYaw:0,patrolIndex:0,patrolLevel:0,path:[],repath:0,routeKey:'',stairTarget:null,caught:false,elapsed:0,jump:null,jumpCooldown:0,planCheck:0,wall:null,fallVelocity:0,jumpCount:0,climbCount:0});}
 function targetPath(h,target){
  const nav=h.world.nav,level=nav.level;
  if(nav.stair){const s=nav.stair,end=target.level===0?0:1;h.stairTarget={s,end};return [landing(s,end)];}
@@ -71,6 +73,7 @@ function predict(f,p,velocity,seconds){
 // Find a real wall face near an elevated player and a collision-clear body
 // location from which the hunter can pull up to that face.
 export function hunterWall(f,player){
+ if(f.hunterWall)return f.hunterWall(player);
  let best=null,score=Infinity;
  for(const w of f.walls){for(const [axis,v,other,lo,hi,n] of [['x',w.minX,'z',w.minZ,w.maxZ,-1],['x',w.maxX,'z',w.minZ,w.maxZ,1],['z',w.minZ,'x',w.minX,w.maxX,-1],['z',w.maxZ,'x',w.minX,w.maxX,1]]){
   const gap=(player[axis]-v)*n;if(gap<.10||gap>1.35||player[other]<lo-.15||player[other]>hi+.15)continue;
@@ -82,10 +85,10 @@ export function hunterWall(f,player){
 // A vault is a continuous, validated ballistic arc. No route can jump
 // through full-height walls, stair shafts or doorway lintels.
 export function planHunterJump(f,from,to,{height=HUNTER.jump,duration=null}={}){
- if(!f.clear(from,R)||!f.clear(to,R))return null;const gap=dist(from,to);
+ if(!f.clear(from,R)||!f.clear(to,R))return null;const gap=dist(from,to),base=f.elevation?.(from);
  if(gap>7.8)return null;duration??=clamp(gap/9.2,.62,.95);
  const steps=Math.max(30,Math.ceil(gap/.075));
- for(let i=0;i<=steps;i++){const t=i/steps,y=4*height*t*(1-t),p={x:from.x+(to.x-from.x)*t,z:from.z+(to.z-from.z)*t};if(!f.airClear(p,R,y,2.25))return null;}
+ for(let i=0;i<=steps;i++){const t=i/steps,y=4*height*t*(1-t),p={x:from.x+(to.x-from.x)*t,z:from.z+(to.z-from.z)*t};if(base!=null&&Math.abs((f.elevation(p)??Infinity)-base)>.34||!f.airClear(p,R,y,2.25))return null;}
  return {from:point(from.x,from.z),to:point(to.x,to.z),height,duration,time:0};
 }
 function beginJump(h,plan,strategy){h.jump=plan;h.motion='jump';h.strategy=strategy;h.jumpCount++;h.jumpCooldown=2.2;h.path=[];h.repath=0;h.wall=null;}
@@ -93,7 +96,7 @@ function turn(h,dx,dz,dt){if(Math.hypot(dx,dz)<1e-6)return;const want=Math.atan2
 function leapStep(h,dt){
  const j=h.jump,old=h.pos;j.time=Math.min(j.duration,j.time+dt);const t=j.time/j.duration;
  h.pos={x:j.from.x+(j.to.x-j.from.x)*t,z:j.from.z+(j.to.z-j.from.z)*t,y:4*j.height*t*(1-t)};
- h.speed=dist(old,h.pos)/dt;turn(h,j.to.x-j.from.x,j.to.z-j.from.z,dt);
+ if(h.world.imported)h.world.nav.base=h.world.surfaceAt(h.pos);h.speed=dist(old,h.pos)/dt;turn(h,j.to.x-j.from.x,j.to.z-j.from.z,dt);
  if(t>=1){h.pos.y=0;h.jump=null;h.motion='ground';h.repath=0;h.path=[];}return h;
 }
 function releaseWall(h){h.motion='fall';h.wall=null;h.fallVelocity=0;h.repath=0;}
@@ -186,7 +189,7 @@ export function stepHunter(h,{dt,player,playerLevel=0,playerBase=playerLevel*RIS
  let wall=h.mode==='chase'&&target&&target.y>.85&&target.level===nav.level&&!nav.stair?hunterWall(f,target):null;
  if(h.motion==='climb'){
   if(!wall||dist(h.pos,wall.point)>.95||target.y<.65){releaseWall(h);return fallStep(h,dt);}
-  h.wall=wall;const desired=Math.min(HUNTER.climbCap,target.y),rise=clamp(desired-h.pos.y,-HUNTER.climb*dt,HUNTER.climb*dt);h.pos.y+=rise;h.speed=Math.abs(rise)/dt;turn(h,-wall.normal.x,-wall.normal.z,dt);h.strategy='wall-climb';return h;
+  h.wall=wall;const desired=Math.min(HUNTER.climbCap,target.y,wall.maxY??Infinity),rise=clamp(desired-h.pos.y,-HUNTER.climb*dt,HUNTER.climb*dt);h.pos.y+=rise;h.speed=Math.abs(rise)/dt;turn(h,-wall.normal.x,-wall.normal.z,dt);h.strategy='wall-climb';return h;
  }
  if(wall&&dist(h.pos,wall.point)<.35&&target.y>.85){
   h.motion='climb';h.wall=wall;h.climbCount++;h.path=[];h.repath=0;h.strategy='wall-climb';h.speed=0;return h;
@@ -194,7 +197,7 @@ export function stepHunter(h,{dt,player,playerLevel=0,playerBase=playerLevel*RIS
  h.strategy=h.mode;
  if(!target){
   let p=h.patrol[h.patrolLevel][h.patrolIndex%h.patrol[h.patrolLevel].length]??point(-2,0);
-  if(nav.level===h.patrolLevel&&!nav.stair&&dist(h.pos,p)<1){h.patrolIndex++;if(h.patrolIndex>=h.patrol[h.patrolLevel].length){h.patrolIndex=0;h.patrolLevel=1-h.patrolLevel;}p=h.patrol[h.patrolLevel][h.patrolIndex];h.lookUntil=h.elapsed+.85;h.lookYaw=h.yaw;h.path=[];h.repath=0;h.speed=0;h.cruise=0;h.strategy='look-around';return h;}
+  if(nav.level===h.patrolLevel&&!nav.stair&&dist(h.pos,p)<1){h.patrolIndex++;if(h.patrolIndex>=h.patrol[h.patrolLevel].length){h.patrolIndex=0;h.patrolLevel=(h.patrolLevel+1)%h.patrol.length;}p=h.patrol[h.patrolLevel][h.patrolIndex];h.lookUntil=h.elapsed+.85;h.lookYaw=h.yaw;h.path=[];h.repath=0;h.speed=0;h.cruise=0;h.strategy='look-around';return h;}
   target={...p,level:h.patrolLevel};
  }else if(wall){target={...wall.point,level:target.level,y:target.y};h.strategy='wall-approach';}
  else if(h.mode==='chase'&&target.level===nav.level&&!nav.stair){

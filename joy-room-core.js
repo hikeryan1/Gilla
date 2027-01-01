@@ -145,7 +145,7 @@ function resolvePlayer(s,old,environment){
  s.pos.x=resolved.x;s.pos.z=resolved.z;s.pos.y=clamp(resolved.y,0,environment?(environment.maxClimb??2.1):ROOM.maxClimb);
  if(Math.abs(s.pos.x-wanted.x)>.00001)s.velocity.x=0;
  if(Math.abs(s.pos.z-wanted.z)>.00001)s.velocity.z=0;
- if(s.pos.y>=(environment?.maxClimb??ROOM.maxClimb)&&s.velocity.y>0)s.velocity.y=0;
+ if((s.pos.y>=(environment?.maxClimb??ROOM.maxClimb)||s.pos.y<wanted.y-.00001)&&s.velocity.y>0)s.velocity.y=0;
 }
 function integrate(s,dt,environment,climbing){
  const old={...s.pos},q=s.velocity;
