@@ -1,7 +1,7 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
 import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
 import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist} from './joy-button-push-core.js?v=4';
-import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=3';
+import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=4';
 import {createVisualMemory,updateVisualMemory,handScreenX,sideX,bodyTrackedWrist,constrainTrackedWrist} from './joy-arm-visual-core.js?v=3';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:3.02};
 const SIDES=['left','right'];
@@ -142,10 +142,10 @@ function addPush(s,force,vertical,source,sides,at,count=true){
 function resolvePlayer(s,old,environment){
  const wanted={...s.pos};
  const resolved=environment?environment.resolve(old,wanted):boundPosition({...wanted});
- s.pos.x=resolved.x;s.pos.z=resolved.z;s.pos.y=clamp(resolved.y,0,environment?2.1:ROOM.maxClimb);
+ s.pos.x=resolved.x;s.pos.z=resolved.z;s.pos.y=clamp(resolved.y,0,environment?(environment.maxClimb??2.1):ROOM.maxClimb);
  if(Math.abs(s.pos.x-wanted.x)>.00001)s.velocity.x=0;
  if(Math.abs(s.pos.z-wanted.z)>.00001)s.velocity.z=0;
- if(s.pos.y>=ROOM.maxClimb&&s.velocity.y>0)s.velocity.y=0;
+ if(s.pos.y>=(environment?.maxClimb??ROOM.maxClimb)&&s.velocity.y>0)s.velocity.y=0;
 }
 function integrate(s,dt,environment,climbing){
  const old={...s.pos},q=s.velocity;
@@ -325,7 +325,7 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
  // airborne momentum is allowed to land naturally.
  if(s.motion.source==='controller'&&(!allow||!s.motion.sides.some(k=>s.hands[k]&&trigger.available?.[k]))){s.velocity.x=s.velocity.z=0;s.motion.source=null;s.motion.sides=[];s.motion.assistPlant=null;}
  if(!assistAllowed&&s.motion.source==='assist'){s.velocity.x=s.velocity.z=0;s.motion.source=null;s.motion.assistPlant=null;}
- if(climbControl&&!environment)climbStatus=stepWallClimb(s.wallClimb,{...climbControl,pos:s.pos,yaw,bounds:ROOM,reach:MOTION.armReach,hands:s.hands,visualWrists:s.liveWrists,dt});
+ if(climbControl&&(!environment||environment.climbTarget))climbStatus=stepWallClimb(s.wallClimb,{...climbControl,pos:s.pos,yaw,bounds:environment?.climbBounds??ROOM,targetFor:environment?.climbTarget??null,reach:MOTION.armReach,hands:s.hands,visualWrists:s.liveWrists,dt});
  if(climbStatus?.active){
   // Cancel any queued floor stroke while a virtual wall grip is active.
   if(buttonControl)buttonStatus=updateButtonPush(s,{...buttonControl,enabled:false},dt,yaw,environment,gain,at);

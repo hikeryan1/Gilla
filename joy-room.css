@@ -52,3 +52,11 @@ body.play-view{overflow:hidden;overscroll-behavior:none}
 body[data-world="escape"] .room-hud{align-items:flex-start}
 body[data-world="escape"] .room-travel{white-space:nowrap}
 #room-view.shadow-caught:after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;box-shadow:inset 0 0 85px 27px #665082b5}
+
+body[data-world="backrooms"] main{max-width:1500px}
+body[data-world="backrooms"] #room-view{height:clamp(420px,73vh,840px);background:#a4a16a}
+body[data-world="backrooms"].play-view #room-view{height:100%}
+#room-view.hide-touch .practice-touch{display:none}
+#recenter-mini{position:absolute;z-index:4;top:57px;right:10px;font-size:12px;min-height:35px;padding:7px 10px;background:#101b19e8;color:#fff;border:1px solid #71837b}
+#recenter-mini[hidden]{display:none}
+@media(max-width:650px){body[data-world="backrooms"] #room-view{height:clamp(360px,66vh,700px)}body[data-world="backrooms"].play-view #room-view{height:100%}}

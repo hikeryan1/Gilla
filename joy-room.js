@@ -1,11 +1,11 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=15';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=16';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
-import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=7';
+import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=8';
 import {shoulderButtons,readyWrist,mixWrist,clearButtonPush} from './joy-button-push-core.js?v=4';
-import {createSandbox,resetSandbox,stepSandbox,objectButtons} from './joy-sandbox-core.js?v=3';
+import {createSandbox,resetSandbox,stepSandbox,objectButtons} from './joy-sandbox-core.js?v=4';
 import {fusedArmGoal,freshMarker,preciseMarker} from './joy-arm-pose-core.js?v=2';
 import {createLiveArm,stepLiveArm,solveLiveArm,constrainLiveWrist} from './joy-live-arm-core.js?v=1';
 import {createSandboxView} from './joy-sandbox-view.js?v=2';
@@ -15,22 +15,28 @@ import {createGripToggle,resetGripToggle,stepGripToggle} from './joy-grip-toggle
 import {createMaze} from './escape-maze-core.js?v=1';
 import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escapeSpeedFactor} from './escape-round-core.js?v=1';
 import {createMazeView} from './escape-maze-view.js?v=1';
+import {createBackrooms} from './backrooms-core.js?v=1';
+import {createBackroomsView} from './backrooms-view.js?v=1';
+import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
- const container=$('room-view'),loading=$('room-load'),relayMode=document.body.dataset.world==='relay',controllerMode=document.body.dataset.controls==='pad',escapeMode=document.body.dataset.world==='escape';
+ const container=$('room-view'),loading=$('room-load'),relayMode=document.body.dataset.world==='relay',controllerMode=document.body.dataset.controls==='pad',escapeMode=document.body.dataset.world==='escape',backroomsMode=document.body.dataset.world==='backrooms';
  let THREE,renderer,relayCore,relayView,relayRuntime,stage,runtime;
- try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=3'),import('./relay-view.js?v=3'),import('./relay-runtime.js?v=4')]);}renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});}
+ try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');if(relayMode){[relayCore,relayView,relayRuntime]=await Promise.all([import('./relay-core.js?v=3'),import('./relay-view.js?v=3'),import('./relay-runtime.js?v=4')]);}renderer=new THREE.WebGLRenderer({antialias:backroomsMode,powerPreference:'high-performance'});}
  catch(e){loading.textContent='The 3D room could not start. Reload in Safari with WebGL enabled.';throw e;}
- renderer.domElement.setAttribute('aria-label',relayMode?'3D Relay Station expedition':escapeMode?'3D labyrinth escape game':'3D controller movement practice room');
- renderer.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
- const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(77,1,.045,60);
+ renderer.domElement.setAttribute('aria-label',relayMode?'3D Relay Station expedition':escapeMode?'3D labyrinth escape game':backroomsMode?'3D yellow wallpaper exploration maze':'3D controller movement practice room');
+ renderer.setPixelRatio(Math.min(backroomsMode?1.6:1.25,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
+ const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(77,1,.045,backroomsMode?105:60);
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),state=createRoomState(),view={yaw:0,pitch:relayMode?-.12:0};
  const sandbox=relayMode||escapeMode?null:createSandbox(),gripToggle=controllerMode?createGripToggle():null;let propView=null;
- const maze=escapeMode?createMaze():null,round=maze?createEscapeRound(maze):null;let mazeView=null;const escapeAudio=escapeMode&&$('escape-sound')?createEscapeAudio($('escape-sound')):null;
+ const maze=escapeMode?createMaze():null,round=maze?createEscapeRound(maze):null;
+ const backrooms=backroomsMode?createBackrooms():null;
+ function placeBackroomsProps(){if(!backrooms||!sandbox)return;for(const [i,o] of sandbox.objects.entries()){const spot=i<6?backrooms.spawn:backrooms.spots[(i-6)%(backrooms.spots.length-1)+1];const x=spot.x+(i<6?o.pos.x:0),z=spot.z+(i<6?o.pos.z-3.5:0);o.pos.x=x;o.pos.z=z;if(!backrooms.clear(o.pos,o.r)){o.pos.x=spot.x;o.pos.z=spot.z;}}}let mazeView=null;const escapeAudio=escapeMode&&$('escape-sound')?createEscapeAudio($('escape-sound')):null;
  if(relayMode){stage=relayView.createRelayView(THREE,scene);Object.assign(state.pos,relayCore.SPAWN);}
  else if(escapeMode){Object.assign(state.pos,round.spawn);view.yaw=round.spawnYaw;mazeView=createMazeView(THREE,scene,maze,round);}
+ else if(backroomsMode){Object.assign(state.pos,backrooms.spawn);view.yaw=backrooms.spawnYaw;createBackroomsView(THREE,scene,backrooms,renderer);placeBackroomsProps();propView=createSandboxView(THREE,scene,sandbox.objects);propView.update(sandbox.objects);}
  else{
  scene.background=new THREE.Color('#d5c48e');scene.fog=new THREE.Fog('#c8b87c',16,35);
  scene.add(new THREE.HemisphereLight('#fff6da','#6c6749',2.2));
@@ -79,7 +85,7 @@ export async function createJoyRoom(){
   inspectCamera.aspect=camera.aspect;inspectCamera.updateProjectionMatrix();
  }
  $('avatar-view').onclick=()=>setInspect(!inspecting);$('avatar-close').onclick=()=>setInspect(false);
- for(const k of ['left','right']){rigs[k].ik=createStableArm({upper:.73,lower:.72});rigs[k].live=createLiveArm();rigs[k].pad=createPadArm();if(escapeMode){const band=new THREE.Mesh(new THREE.TorusGeometry(.085,.014,8,18),new THREE.MeshBasicMaterial({color:'#ab9cf0'}));band.position.z=.018;band.visible=false;rigs[k].hand.add(band);rigs[k].lockBand=band;}}
+ for(const k of ['left','right']){rigs[k].ik=createStableArm({upper:.73,lower:.72});rigs[k].live=createLiveArm();rigs[k].pad=createPadArm();rigs[k].natural=createNaturalPadArm();if(escapeMode){const band=new THREE.Mesh(new THREE.TorusGeometry(.085,.014,8,18),new THREE.MeshBasicMaterial({color:'#ab9cf0'}));band.position.z=.018;band.visible=false;rigs[k].hand.add(band);rigs[k].lockBand=band;}}
  function showArm(side,pose,grip,anchor,extension,dt,previewPose=false,poseMode='rest',actionPose=null,aiGoal=null,marker=null,markerTarget=null,now=0,cameraOn=false,padLive=null){
   const r=rigs[side],sign=side==='left'?-1:1,shoulderLocal={x:sign*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z};
   const rest=previewPose?{x:sign*1.02,y:.38,z:-.32}:{x:sign*.40,y:.8,z:-.66};
@@ -95,13 +101,14 @@ export async function createJoyRoom(){
   const free=actionPose&&!previewPose?mixWrist(free0,actionPose.target,actionPose.weight):free0;
   const desired=anchor&&!inspecting?{...anchor.point}:handWorld(state.pos,free,view.yaw);
   if(escapeMode&&!previewPose&&!anchor){Object.assign(desired,maze.clipHand(state.pos,desired));}
+  else if(backroomsMode&&!previewPose&&!anchor){Object.assign(desired,backrooms.clipHand(state.pos,desired));}
   else if(!relayMode&&!previewPose&&!anchor){desired.x=Math.max(ROOM.minX+.13,Math.min(ROOM.maxX-.13,desired.x));desired.z=Math.max(ROOM.minZ+.12,Math.min(ROOM.maxZ-.12,desired.z));}
   const measured=rotateLocal({x:desired.x-state.pos.x,y:desired.y-state.pos.y,z:desired.z-state.pos.z},-view.yaw);
   const end=tracked&&!anchor?constrainLiveWrist(shoulderLocal,measured,r.ik.lengths):extendedWrist(shoulderLocal,{...measured,x:sideX(measured.x,side,anchor ? .10 : .14)},length,0);
   const fallbackHint=anchor?{x:sign*.40,y:-.72,z:-.27}:actionPose?{x:sign*.54,y:-.58,z:-.36}:{x:sign*.74,y:-.38,z:-.10};
   const elbowHint=!anchor&&!actionPose&&tracked?live.upper:fallbackHint;
-  const rawSolved=tracked&&!anchor?solveLiveArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,controllerMode||live.source==='pose'||live.source==='fusion'):solveStableArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,24);
-  const solved=tracked&&!anchor?rawSolved:keepElbowOutside(rawSolved,side,r.ik.lengths.upper,r.ik.lengths.lower);
+  const rawSolved=backroomsMode&&controllerMode?null:tracked&&!anchor?solveLiveArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,controllerMode||live.source==='pose'||live.source==='fusion'):solveStableArm(r.ik,shoulderLocal,end,elbowHint,dt||1/60,sign,24);
+  const solved=backroomsMode&&controllerMode?solveNaturalPadArm(r.natural,r.ik,{side,shoulder:shoulderLocal,target:end,anchor:!!anchor,dt}):tracked&&!anchor?rawSolved:keepElbowOutside(rawSolved,side,r.ik.lengths.upper,r.ik.lengths.lower);
   const normal=anchor&&!inspecting?rotateLocal(anchor.normal,-view.yaw):null;
   const roll=!controllerMode&&poseMode!=='rest'&&!previewPose?state.visualMemory[side]?.last?.roll:undefined;
   r.update(solved,grip&&(!actionPose||anchor?.type==='wall'||controllerMode&&!anchor),dt||1/60,!!normal,normal,actionPose?undefined:roll);
@@ -146,7 +153,7 @@ export async function createJoyRoom(){
   $('escape-overlay').hidden=true;turnUntil=performance.now()+200;mazeView.update(round);
  }
  if($('escape-start'))$('escape-start').onclick=startRun;
- $('room-reset').onclick=()=>{if(round){startRun();return;}if(runtime)runtime.reset();else{resetRoom(state);if(sandbox)resetSandbox(sandbox);if(gripToggle)resetGripToggle(gripToggle);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
+ $('room-reset').onclick=()=>{if(round){startRun();return;}if(runtime)runtime.reset();else{resetRoom(state);if(sandbox){resetSandbox(sandbox);if(backrooms){placeBackroomsProps();Object.assign(state.pos,backrooms.spawn);}}if(gripToggle)resetGripToggle(gripToggle);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
  if(levelOption)levelOption.onchange=()=>{if(look.enabled){look.level=levelOption.checked;if(look.level)view.pitch=0;recenterDeviceLook(look,view);orientationMessage=look.level?'Level calibrated · tilt to look':'Orientation active';refreshLook();}};
  if($('climb-start'))$('climb-start').onclick=()=>{if(gripToggle)resetGripToggle(gripToggle);startAtClimbingWall(state);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);turnUntil=performance.now()+200;};
  if($('expand-view'))attachGameFullscreen({panel:container.closest('.room-panel'),button:$('expand-view'),onResize:resize});
@@ -189,6 +196,8 @@ export async function createJoyRoom(){
   const grabL=held('grab-left')||practiceKeys.has(controllerMode?'ArrowUp':'ArrowDown')||practiceKeys.has('KeyZ'),grabR=held('grab-right')||practiceKeys.has('KeyX');
   return {yaw:x||z?view.yaw-Math.atan2(x,z):undefined,climb:false,climbButtons:{left:climbL,right:climbR,available:{left:climbL||climbR,right:climbL||climbR}},grabButtons:{left:grabL,right:grabR,available:{left:virtualGrab,right:virtualGrab}},gain:Math.min(1.65,Number($('gain').value)*.85)};
  }
+ if($('toggle-touch')){$('toggle-touch').onchange=()=>container.classList.toggle('hide-touch',!$('toggle-touch').checked);$('toggle-touch').checked=matchMedia('(pointer:coarse)').matches;container.classList.toggle('hide-touch',!$('toggle-touch').checked);}
+ if($('recenter-mini'))$('recenter-mini').onclick=()=>{if(look.enabled){if(look.level)view.pitch=0;recenterDeviceLook(look,view);turnUntil=performance.now()+250;orientationMessage='Orientation recentered';refreshLook();}};
  loading.hidden=true;
  const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'planted':c==='wall'?'wall grip':c||'free');e.classList.toggle('active',c==='floor'||c==='wall'||!!c&&/holding|shadow-locked|grip closed/.test(c));};
  function update(input){
@@ -218,7 +227,7 @@ export async function createJoyRoom(){
    // Do not retroactively treat a pre-trigger image as a held-button push.
    const tr=sample.trigger?{left:!!(input.trigger.left&&sample.trigger.left),right:!!(input.trigger.right&&sample.trigger.right),available:{left:!!(input.trigger.available?.left&&sample.trigger.available?.left),right:!!(input.trigger.available?.right&&sample.trigger.available?.right)}}:input.trigger;
    result=roomStep(state,{...input,tracks:sample.tracks??{},trigger:tr,at:sample.at,yaw:view.yaw,dt:playing&&(!round||round.phase==='running')?sample.dt:0,allow,sensitivity:Number($('gain').value)*(round?escapeSpeedFactor(round):1),
-    environment:relayMode?relayCore.relayEnvironment:maze?.environment??null,buttonControl,climbControl,dualReady:cameraControl,assist:sample.capture||!canMove?null:round&&assist?{...assist,gain:assist.gain*escapeSpeedFactor(round)}:assist,assistAllowed:canMove});
+    environment:relayMode?relayCore.relayEnvironment:(backrooms?.environment??maze?.environment??null),buttonControl,climbControl,dualReady:cameraControl,assist:sample.capture||!canMove?null:round&&assist?{...assist,gain:assist.gain*escapeSpeedFactor(round)}:assist,assistAllowed:canMove});
   }
   if(round){
    const before=round.captures;
@@ -234,7 +243,7 @@ export async function createJoyRoom(){
    if(t-practiceQualityAt>1600&&practiceTimes.length>=12){
     practiceQualityAt=t;const rate=practiceTimes.length/practiceTimes.reduce((a,b)=>a+b,0);
     const next=rate<35?Math.max(.55,practiceQuality-.16):rate>54?Math.min(1,practiceQuality+.08):practiceQuality;
-    if(Math.abs(next-practiceQuality)>.01){practiceQuality=next;renderer.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1)*practiceQuality);}
+    if(Math.abs(next-practiceQuality)>.01){practiceQuality=next;renderer.setPixelRatio(Math.min(backroomsMode?1.6:1.25,window.devicePixelRatio||1)*practiceQuality);}
    }
   }
   camera.position.set(state.pos.x,state.pos.y+ROOM.eye,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
@@ -255,7 +264,7 @@ export async function createJoyRoom(){
    showArm(k,pose,locked?false:grip,locked?null:state.anchors[k],extension,dt,inspecting&&!input.cameraOn&&!controllerMode,state.visualMemory[k]?.mode,actionPose,aiGoal,marker,rawHand?bodyTrackedWrist(rawHand):null,t,input.cameraOn,padLive?.[k]);
   }
   if(sandbox){
-   stepSandbox(sandbox,{bounds:ROOM,dt,player:state.pos,yaw:view.yaw,hands:{left:rigs.left.worldHand,right:rigs.right.worldHand},buttons:grabs,anchors:state.anchors,enabled:playing&&!wasHidden});
+   stepSandbox(sandbox,{bounds:backrooms?.bounds??ROOM,environment:backrooms??null,dt,player:state.pos,yaw:view.yaw,hands:{left:rigs.left.worldHand,right:rigs.right.worldHand},buttons:grabs,anchors:state.anchors,enabled:playing&&!wasHidden});
    propView.update(sandbox.objects,sandbox.targets);
   }
   if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.worldHand,runtime.flashlight());
@@ -269,7 +278,7 @@ export async function createJoyRoom(){
    avatar.group.position.set(state.pos.x,state.pos.y,state.pos.z);avatar.group.rotation.set(0,view.yaw,0);
    renderer.render(scene,camera);
   }
-  if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes'+(sandbox&&state.climbing?' · '+state.pos.y.toFixed(1)+' m up':'');
+  if(t-lastUI>100){lastUI=t;if($('recenter-mini'))$('recenter-mini').hidden=!deviceLookActive(look);$('room-travel').textContent=state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes'+(sandbox&&state.climbing?' · '+state.pos.y.toFixed(1)+' m up':'');
    contactLabel('left',round?.disabled.left?'shadow-locked':sandbox?.held.left?'holding object':result.contacts.left??(round?.disabled.left?'shadow-locked':gripToggle?.closed.left?'grip closed':null)??(sandbox?.targets?.left?'object in reach':null));contactLabel('right',round?.disabled.right?'shadow-locked':sandbox?.held.right?'holding object':result.contacts.right??(round?.disabled.right?'shadow-locked':gripToggle?.closed.right?'grip closed':null)??(sandbox?.targets?.right?'object in reach':null));
    if(gripToggle)for(const k of ['left','right']){const b=document.querySelector('[data-practice-hold="grab-'+k+'"]');b?.setAttribute('aria-pressed',String(gripToggle.closed[k]));}
    if(round){const seconds=Math.ceil(round.remaining);$('room-travel').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+' · '+(3-round.captures)+' chances';}

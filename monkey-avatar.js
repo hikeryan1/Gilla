@@ -13,9 +13,9 @@ export function fingerShape(length,curl,splay=0,planted=false){
 export function armSamples(a,b,c){
  const mix=(p,q,t)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t,z:p.z+(q.z-p.z)*t});
  const start=mix(a,b,.83),end=mix(b,c,.17),points=[],radii=[];
- for(let i=0;i<=5;i++){const t=i/5;points.push(mix(a,start,t));radii.push(.139-.036*t);}
+ for(let i=0;i<=5;i++){const t=i/5;points.push(mix(a,start,t));radii.push(.139-.036*t+.010*Math.sin(t*Math.PI));}
  for(let i=1;i<=4;i++){const t=i/4;points.push(mix(mix(start,b,t),mix(b,end,t),t));radii.push(.103+.003*t);}
- for(let i=1;i<=6;i++){const t=i/6;points.push(mix(end,c,t));radii.push(.106-.038*t);}
+ for(let i=1;i<=6;i++){const t=i/6;points.push(mix(end,c,t));radii.push(.106-.038*t+.011*Math.sin(t*Math.PI));}
  return {points,radii};
 }
 export function createMonkeyAvatar(T){
@@ -94,7 +94,7 @@ export function createMonkeyAvatar(T){
   for(let i=0;i<4;i++){
    const finger=sweep(10,10,fur),baseX=(i-1.5)*.046,baseZ=-.145+Math.abs(i-1.5)*.012;
    finger.mesh.position.set(baseX,0,baseZ);hand.add(finger.mesh);
-   fingers.push({finger,length:FINGER_LENGTHS[s===1?3-i:i],splay:(i-1.5)*.085,rad:[.022,.023,.022,.021,.020,.019,.018,.016,.012,.003]});
+   fingers.push({finger,length:FINGER_LENGTHS[s===1?3-i:i],splay:(i-1.5)*.085,curlBias:(Math.abs(i-1.5)*.04),rad:[.022,.023,.022,.021,.020,.019,.018,.016,.012,.003]});
   }
   const thumb=sweep(10,10,fur);thumb.mesh.position.set(s*.067,-.005,-.042);hand.add(thumb.mesh);
   ell(hand,fur,s*.064,-.006,-.053,.036,.038,.058,s*.26);
@@ -129,12 +129,12 @@ export function createMonkeyAvatar(T){
    if(!surfaceNormal&&Number.isFinite(roll))targetQuat.multiply(twist.setFromAxisAngle(twistAxis,Math.max(-1.3,Math.min(1.3,roll))));
    if(initial||surfaceNormal){rotation.copy(targetQuat);initial=false;}else rotation.slerp(targetQuat,1-Math.exp(-Math.max(.001,dt)*25));
    hand.quaternion.copy(rotation);
-   const goal=planted?0:grip?.78:.025;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));
+   const goal=planted?0:grip?.78:.13;const curl=closed<0?goal:closed+(goal-closed)*(1-Math.exp(-Math.max(.001,dt)*22));
    if(closed<0||Math.abs(curl-closed)>.003||planted!==wasPlanted){
     closed=curl;wasPlanted=planted;
     for(const f of fingers){
      f.finger.mesh.position.y=planted?-.031:0;
-     f.finger.set(resample(fingerShape(f.length,curl,f.splay,planted)),f.rad,.91);
+     f.finger.set(resample(fingerShape(f.length,Math.min(1,curl+f.curlBias),f.splay,planted)),f.rad,.91);
     }
     // Mirrored opposable thumb, with rounded tip and two bending joints.
     thumb.mesh.position.y=planted?-.021:-.005;

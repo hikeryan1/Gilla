@@ -1,67 +1,14 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101617">
-<title>Sector Zero — Survival</title>
-<link rel="stylesheet" href="facility.css?v=4">
-</head>
-<body>
-<main id="facility" aria-label="Sector Zero first-person survival game">
-  <div id="loading" role="status"><strong>SECTOR ZERO</strong><span>Loading sublevel 01…</span></div>
-  <div class="hud">
-    <div class="location"><span class="location-code" id="zone-code">A-01</span><div><strong id="zone-title">ARRIVAL / TRANSIT</strong><small id="floor-code">B01 · MAIN DISTRIBUTION</small></div></div>
-    <div class="hud-actions">
-      <button id="settings" aria-label="Open controls and settings">Controls</button>
-      <button id="fullscreen">Full screen</button>
-    </div>
-  </div>
-  <div id="survival-hud" hidden><strong id="survival-time">02:00</strong><div class="stamina-line"><span>STAMINA</span><div class="stamina-track"><i id="stamina-bar"></i></div></div><small id="decoy-count">2 noise emitters</small></div>
-  <div id="round-cue" role="status" hidden></div>
-  <div id="hide-mask" hidden aria-hidden="true"></div>
-  <div class="reticle" aria-hidden="true"></div>
-  <div id="round-menu" hidden>
-    <section class="round-card" aria-label="Survival mode">
-      <span class="round-eyebrow">SUBLEVEL 01 · RESEARCH COMPLEX</span>
-      <h1 id="round-title">SECTOR ZERO</h1>
-      <p id="round-description">The Warden is roaming the facility. Stay out of its sight for two minutes. Use doors, hiding places and the lift to move between levels.</p>
-      <div id="round-result" hidden></div>
-      <div class="round-actions"><button id="start-survival">Start survival <kbd>A</kbd></button><button id="start-explore">Explore facility <kbd>B</kbd></button></div>
-      <label class="sound-start"><input id="sound-start" type="checkbox" checked> Enable sound effects</label>
-      <small>Left stick move · Right stick look · ZL sprint · B crouch · A interact</small>
-    </section>
-  </div>
-  <div id="interaction-wrap" hidden><button id="interaction" aria-label="Interact with nearby object"><kbd>A</kbd> <span id="interaction-label">Interact</span></button></div>
-  <div class="status-toast" id="toast" role="status" hidden></div>
-  <div id="camera-banner" hidden><span class="camera-dot"></span><strong id="feed-title">CAM 01</strong><span>LIVE SECURITY FEED</span></div>
-  <aside id="world-dialog" hidden aria-label="Facility interaction">
-    <div class="world-dialog-head"><h2 id="dialog-title">Terminal</h2><button id="dialog-close">Close <kbd>B</kbd></button></div>
-    <p id="dialog-copy"></p>
-    <div id="dialog-choices"></div>
-    <small id="dialog-hint">Choose with the left stick, confirm with A.</small>
-  </aside>
-  <div id="travel-overlay" hidden role="status"><strong id="travel-title">LIFT IN TRANSIT</strong><span id="travel-detail">Moving to sublevel…</span><div class="travel-track"><i id="travel-progress"></i></div></div>
-  <div class="bottom-hud"><span id="controller-status" role="status">Joy-Cons: press a button to connect</span><div class="utility-actions"><button id="inventory" hidden>Inventory <kbd>X</kbd></button><button id="use-decoy" hidden>Decoy <kbd>R</kbd></button><button id="flashlight" aria-pressed="true">Flashlight on <kbd>L</kbd></button></div></div>
-  <div class="touch-layer" id="touch-layer" hidden>
-    <div class="touch-stick" id="move-stick" aria-label="Move touch joystick"><span></span><small>MOVE</small></div>
-    <div class="touch-actions"><button id="touch-run">Run</button><button id="touch-crouch">Crouch</button></div>
-    <div class="touch-stick" id="look-stick" aria-label="Look touch joystick"><span></span><small>LOOK</small></div>
-  </div>
-  <aside id="settings-panel" hidden aria-label="Controls and display settings">
-    <div class="settings-head"><h1>Sector Zero</h1><button id="close-settings" aria-label="Close settings">Close</button></div>
-    <p>Explore the facility. Survive for two minutes, or freely explore the facility without the Warden.</p>
-    <div class="control-list"><span>Movement</span><b>Left stick / WASD</b><span>Look</span><b>Right stick / arrows</b><span>Sprint</span><b>ZL / Shift</b><span>Crouch</span><b>B / C</b><span>Flashlight</span><b>L / F</b><span>Interact</span><b>A / E</b><span>Inventory</span><b>X / I</b><span>Noise decoy</span><b>R / Q</b></div>
-    <div class="settings-row"><label for="sensitivity">Look sensitivity</label><input id="sensitivity" type="range" min=".4" max="1.8" step=".1" value="1"></div>
-    <div class="settings-row"><label for="quality">Render quality</label><select id="quality"><option value="low">Performance</option><option value="medium">Balanced</option><option value="high" selected>High · sharp</option></select></div>
-    <div class="settings-row"><label for="touch-enabled">Touch controls</label><input id="touch-enabled" type="checkbox"></div>
-    <div class="settings-row"><label for="motion">Reduced camera motion</label><input id="motion" type="checkbox" checked></div>
-    <div class="settings-row"><label for="ambient">Ambient sound & footsteps</label><input id="ambient" type="checkbox"></div>
-    <button id="return-spawn">Restart / return to entrance</button> <button id="mode-menu">Mode menu</button>
-    <details><summary>Joy-Con mapping</summary><p id="map-status" role="status">Paired Joy-Cons are detected automatically. Map individual sticks/buttons if needed.</p><div id="map-list"></div><div class="settings-row"><button id="cancel-map" hidden>Cancel mapping</button><button id="reset-map">Reset mapping</button></div></details>
-    <details><summary>Previous project</summary><a href="gilla-escape.html">Gilla escape preview</a><a href="practice-room.html">Gilla practice room</a><a href="controller-test.html">Controller tester</a></details>
-  </aside>
-</main>
-<script type="module" src="facility-app.js?v=5"></script>
-</body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#14251d"><title>Gilla • The Yellow Halls</title><link rel="stylesheet" href="joy-motion.css?v=4"><link rel="stylesheet" href="joy-room.css?v=11"></head>
+<body data-controls="pad" data-world="backrooms"><main><header><a href="./">Gilla</a><nav><a href="./practice-room.html">Small test room</a> · <a href="./sector-zero.html">Factory</a> · <a href="./controller-test.html">Controller tester</a> · <a href="./camera-room.html">Camera archive</a> · <a href="./relay-station.html">Previous expedition</a></nav></header>
+<h1>Gilla: The Yellow Halls</h1><p class="intro">Explore a sprawling yellow-wallpaper labyrinth. No objectives — just explore, climb and pick up objects.</p>
+<section class="room-panel" aria-label="3D yellow wallpaper labyrinth"><div id="room-view"><div id="room-load" role="status">Generating the Yellow Halls…</div><div class="room-hud"><span id="room-status" role="status">Connect Joy-Cons or use touch controls</span><span id="room-travel">0.0 m</span></div><button id="expand-view" type="button" class="fullscreen-button" aria-pressed="false" aria-label="Enter full screen">Full screen</button><button id="recenter-mini" type="button" hidden>Recenter</button><button id="avatar-close" class="avatar-close" type="button" hidden>Return to first person</button><div class="practice-touch"><div class="practice-dpad" aria-label="Test movement"><button data-practice-hold="forward" aria-label="Push forward">↑</button><button data-practice-hold="left" aria-label="Push left">←</button><button data-practice-hold="back" aria-label="Push backward">↓</button><button data-practice-hold="right" aria-label="Push right">→</button></div><div class="practice-turn"><button data-practice-hold="turn-left" aria-label="Turn left">↶</button><button data-practice-hold="turn-right" aria-label="Turn right">↷</button><button data-practice-hold="look-up" aria-label="Look upward">Look ↑</button><button data-practice-hold="look-down" aria-label="Look downward">Look ↓</button><button data-practice-hold="climb-left" aria-label="Grab wall with left hand">Grip L</button><button data-practice-hold="climb-right" aria-label="Grab wall with right hand">Grip R</button><button data-practice-hold="grab-left" aria-label="Pick up with left hand">Grab L</button><button data-practice-hold="grab-right" aria-label="Pick up with right hand">Grab R</button></div></div><div class="room-bottom"><span id="contact-left" class="contact l">L · free</span><span id="contact-right" class="contact r">R · free</span></div></div>
+<div class="room-controls"><button id="avatar-view" class="secondary" aria-pressed="false">Inspect avatar</button><button id="orient">Enable orientation</button><button id="recenter" class="secondary" disabled>Recenter view</button><button id="room-reset" class="secondary">Reset position</button><label><input id="toggle-touch" type="checkbox" checked> Touch buttons</label><label><input id="level-look" type="checkbox" checked> Level on recenter</label><span id="orient-status" role="status">Orientation off</span></div>
+<div class="room-controls"><label for="gain">Virtual push strength</label><input id="gain" type="range" min=".65" max="2.1" step=".05" value="1.65"><output id="gain-value">1.65×</output></div>
+<div class="room-controls"><label for="arm-response">Arm sensitivity</label><input id="arm-response" type="range" min=".40" max="1.20" step=".05" value=".65"><output id="arm-response-value">65%</output><label><input type="checkbox" id="aim-prepared" checked> Aim extended hands</label></div>
+<p class="room-hint">Aim each hand independently with its stick. Hold ZR to extend your arms and tap ZL repeatedly to build forward momentum. Alternate L and R near virtual walls to climb. Tap ↑ or X to toggle grip on reachable objects; tap again to release. Enable orientation to look around, or drag the screen. Stay seated and keep the display visible. Keyboard: WASD, ←/→, Page Up/Down, Q/E climb, Z/X toggle grip.</p></section>
+<details id="room-setup"><summary>Controller setup</summary>
+<section class="panel"><div class="heading"><h2>Joy-Con inputs</h2><span id="pad-status" role="status">Press a controller button</span></div>
+<p id="pad-ready">Waiting for controllers</p><p class="note" id="pad-message" role="status">Pair both Joy-Cons with your device, then press any button. Recognized paired controllers configure automatically; map unfamiliar layouts once.</p>
+<div class="actions"><button id="pad-map-all">Map all controls</button><button id="pad-cancel" class="secondary" hidden>Cancel</button><button id="pad-clear" class="secondary">Reset mapping</button></div>
+<div id="pad-bindings" class="pad-bindings"></div>
+<p class="note">No camera or markers needed. If the right grip button is incorrect, use Map X under Joy-Con inputs. The sticks control virtual poses; physical controller position and rotation are not measured in this build.</p></section></details></main><script type="module" src="./joy-pad.js?v=33"></script></body></html>

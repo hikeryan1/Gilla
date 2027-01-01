@@ -34,7 +34,7 @@ export function createWallClimb(){
 }
 function reset(c,prev,mode){const pulls=c.pulls;Object.assign(c,createWallClimb(),{previous:prev,mode,pulls});}
 const reachable=(pos,side,yaw,anchor,reach)=>anchor&&distance(shoulder(pos,side,yaw),anchor.point)<reach-.006&&(side==='left'?-1:1)*local(pos,anchor.point,yaw).x>.075;
-export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},visualWrists={},mode='auto',enabled=true,dt=0}){
+export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},visualWrists={},mode='auto',enabled=true,dt=0,targetFor=null}){
  const now=Object.fromEntries(SIDES.map(k=>[k,!!(buttons[k]&&buttons.available?.[k])]));
  const connected=SIDES.some(k=>buttons.available?.[k]);
  if(!enabled||!connected||c.mode!==null&&c.mode!==mode){reset(c,now,mode);return {active:false,phase:'idle',rise:0,pulls:c.pulls};}
@@ -48,7 +48,7 @@ export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},
  const begin=()=>{
   const k=c.queued;if(!k)return;
   c.queued=null;
-  const target=wallGripTarget(pos,k,yaw,bounds,reach);
+  const target=targetFor?targetFor(pos,k,yaw,reach):wallGripTarget(pos,k,yaw,bounds,reach);
   if(!target)return;
   c.side=k;c.lastSide=k;c.target=target;c.time=0;c.from=c.anchors[k]?local(pos,c.anchors[k].point,yaw):visualWrists[k]??(hands[k]?constrainTrackedWrist(v(k==='left'?-.31:.31,1.13,.06),bodyTrackedWrist(hands[k]),reach):readyWrist(k));
   c.anchors[k]=null;c.hold=.78;
@@ -94,5 +94,5 @@ export function stepWallClimb(c,{pos,yaw,bounds,reach=1.445,buttons={},hands={},
   if(c.phase==='gesture'&&c.side===k)c.poses[k]={target:mixWrist(readyWrist(k),local(pos,c.target.point,yaw),c.gesture.raised?.86:.24),weight:1};
   if(c.phase==='reach'&&c.side===k)c.poses[k]={target:mixWrist(c.from,local(pos,c.target.point,yaw),smoothstep(c.time/CLIMB.reachTime)),weight:1};
  }
- return {active:c.phase!=='idle',phase:c.phase,side:c.side,rise,pulls:c.pulls,waiting:c.phase==='gesture',near:!!(wallGripTarget(pos,'left',yaw,bounds,reach)||wallGripTarget(pos,'right',yaw,bounds,reach))};
+ return {active:c.phase!=='idle',phase:c.phase,side:c.side,rise,pulls:c.pulls,waiting:c.phase==='gesture',near:!!(targetFor?(targetFor(pos,'left',yaw,reach)||targetFor(pos,'right',yaw,reach)):(wallGripTarget(pos,'left',yaw,bounds,reach)||wallGripTarget(pos,'right',yaw,bounds,reach)))};
 }
