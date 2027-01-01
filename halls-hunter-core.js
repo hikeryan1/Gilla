@@ -39,7 +39,7 @@ export function createHunterGrid(floor){
  }
  return {route,valid,cells};
 }
-export const HUNTER={patrol:3.15,search:6.1,chase:9.25,intercept:10.2,stair:6.2,climb:4.6,jump:2.15,climbCap:3.12,catchRadius:.87};
+export const HUNTER={patrol:2.35,stalk:2.35,detectionRadius:14,chase:9.25,intercept:10.2,stair:6.2,climb:4.6,jump:2.15,climbCap:3.12,catchRadius:.87};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const length=(path,start)=>path.reduce((d,p,i)=>d+dist(i?path[i-1]:start,p),0);
 const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -49,7 +49,7 @@ export function createHunter({spawn=point(-30.5,0),world=createWideHalls()}={}){
  const initial=world.floors[0].clear(spawn,R)?spawn:point(-27,-26);
  const h={world,grids,patrol,spawn:{...initial}};resetHunter(h);return h;
 }
-export function resetHunter(h){h.world.reset();Object.assign(h,{pos:{...h.spawn},yaw:0,speed:0,cruise:0,mode:'patrol',strategy:'patrol',motion:'ground',lastSeen:null,lastSense:null,estimate:{x:0,z:0},memory:0,patrolIndex:0,patrolLevel:0,path:[],repath:0,routeKey:'',stairTarget:null,caught:false,elapsed:0,jump:null,jumpCooldown:0,planCheck:0,wall:null,fallVelocity:0,jumpCount:0,climbCount:0,searchVisits:0});}
+export function resetHunter(h){h.world.reset();Object.assign(h,{pos:{...h.spawn},yaw:0,speed:0,cruise:0,mode:'patrol',strategy:'patrol',motion:'ground',lastSeen:null,lastSense:null,estimate:{x:0,z:0},patrolIndex:0,patrolLevel:0,path:[],repath:0,routeKey:'',stairTarget:null,caught:false,elapsed:0,jump:null,jumpCooldown:0,planCheck:0,wall:null,fallVelocity:0,jumpCount:0,climbCount:0});}
 function targetPath(h,target){
  const nav=h.world.nav,level=nav.level;
  if(nav.stair){const s=nav.stair,end=target.level===0?0:1;h.stairTarget={s,end};return [landing(s,end)];}
@@ -104,22 +104,35 @@ export function stepHunter(h,{dt,player,playerLevel=0,playerBase=playerLevel*RIS
  const nav=h.world.nav,f=h.world.floors[nav.level],py=player.y||0,dy=Math.abs(nav.base+h.pos.y-playerBase-py),d=dist(h.pos,player);
  const sameFloor=!nav.stair&&!playerStair&&nav.level===playerLevel;
  const sharedStair=!!(nav.stair||playerStair)&&(!nav.stair||!playerStair||nav.stair.id===playerStair.id)&&dy<2.55&&d<9;
- const visible=(sameFloor||sharedStair)&&dy<4.2&&d<34&&f.line(h.pos,player,.025,!!(nav.stair||playerStair));
- const audible=(sameFloor||sharedStair)&&d<Math.min(15,2.8+Math.max(0,playerSpeed)*.9);
- if(visible||audible){
+ // A nearby player triggers pursuit; outside the radius the hunter simply
+ // walks toward the player's current location using normal collision-safe routes.
+ // Walls do not extend the radius, and a different floor cannot trigger a sprint.
+ const inRadius=(sameFloor||sharedStair)&&Math.hypot(d,dy)<=HUNTER.detectionRadius;
+ const visible=inRadius&&dy<4.2&&f.line(h.pos,player,.025,!!(nav.stair||playerStair));
+ const validPlayer=h.world.floors[playerLevel]&&Number.isFinite(player.x)&&Number.isFinite(player.z)&&Math.abs(player.x)<HALF&&Math.abs(player.z)<HALF;
+ const previousMode=h.mode;
+ if(validPlayer){
   const dest=nav.stair?(playerBase>=nav.base?1:0):1-nav.level;
   const observed=playerStair?{...landing(playerStair,dest),level:dest}:{x:player.x,z:player.z,y:py,level:playerLevel};
-  if(h.lastSense&&h.lastSense.level===observed.level){const elapsed=h.elapsed-h.lastSense.t;if(elapsed>.05){const vx=(observed.x-h.lastSense.x)/elapsed,vz=(observed.z-h.lastSense.z)/elapsed,l=Math.hypot(vx,vz),scale=l>12?12/l:1;h.estimate.x=h.estimate.x*.45+vx*scale*.55;h.estimate.z=h.estimate.z*.45+vz*scale*.55;h.lastSense={...observed,t:h.elapsed};}}
-  else{h.lastSense={...observed,t:h.elapsed};h.estimate={x:0,z:0};}
-  h.lastSeen={...observed};h.memory=10;h.searchVisits=0;h.mode='chase';
- }else if(h.memory>0&&h.lastSeen){h.memory-=dt;h.mode='search';}
- else{h.mode='patrol';h.lastSeen=null;h.lastSense=null;h.estimate={x:0,z:0};}
+  h.mode=inRadius?'chase':'stalk';
+  // Track velocity only while actively chasing. Distant walking uses the
+  // actual target, not interception or the old persistent search state.
+  if(inRadius){
+   if(h.lastSense&&h.lastSense.level===observed.level){const elapsed=h.elapsed-h.lastSense.t;if(elapsed>.05){const vx=(observed.x-h.lastSense.x)/elapsed,vz=(observed.z-h.lastSense.z)/elapsed,l=Math.hypot(vx,vz),scale=l>12?12/l:1;h.estimate.x=h.estimate.x*.45+vx*scale*.55;h.estimate.z=h.estimate.z*.45+vz*scale*.55;h.lastSense={...observed,t:h.elapsed};}}
+   else{h.lastSense={...observed,t:h.elapsed};h.estimate={x:0,z:0};}
+  }else{h.lastSense=null;h.estimate={x:0,z:0};}
+  h.lastSeen={...observed};
+ }else{h.mode='patrol';h.lastSeen=null;h.lastSense=null;h.estimate={x:0,z:0};}
+ if(h.mode!==previousMode){h.path=[];h.repath=0;h.routeKey='';if(!nav.stair)h.stairTarget=null;}
+ // Leave running speed immediately when the range check fails. Existing
+ // ballistic jumps finish safely, but no additional jumps/climbs can start.
+ if(h.mode!=='chase')h.cruise=Math.min(h.cruise,HUNTER.stalk);
  // No contact through walls, across floors, or above/below the body.
  if((sameFloor||sharedStair)&&visible&&d<HUNTER.catchRadius&&dy<1.15&&h.elapsed>3){h.caught=true;h.speed=0;return h;}
  if(h.jump)return leapStep(h,dt);
  if(h.motion==='fall')return fallStep(h,dt);
  let target=h.lastSeen?{...h.lastSeen}:null;
- let wall=target&&target.y>.85&&target.level===nav.level&&!nav.stair?hunterWall(f,target):null;
+ let wall=h.mode==='chase'&&target&&target.y>.85&&target.level===nav.level&&!nav.stair?hunterWall(f,target):null;
  if(h.motion==='climb'){
   if(!wall||dist(h.pos,wall.point)>.95||target.y<.65){releaseWall(h);return fallStep(h,dt);}
   h.wall=wall;const desired=Math.min(HUNTER.climbCap,target.y),rise=clamp(desired-h.pos.y,-HUNTER.climb*dt,HUNTER.climb*dt);h.pos.y+=rise;h.speed=Math.abs(rise)/dt;turn(h,-wall.normal.x,-wall.normal.z,dt);h.strategy='wall-climb';return h;
@@ -133,10 +146,10 @@ export function stepHunter(h,{dt,player,playerLevel=0,playerBase=playerLevel*RIS
   if(nav.level===h.patrolLevel&&!nav.stair&&dist(h.pos,p)<1){h.patrolIndex++;if(h.patrolIndex>=h.patrol[h.patrolLevel].length){h.patrolIndex=0;h.patrolLevel=1-h.patrolLevel;}p=h.patrol[h.patrolLevel][h.patrolIndex];}
   target={...p,level:h.patrolLevel};
  }else if(wall){target={...wall.point,level:target.level,y:target.y};h.strategy='wall-approach';}
- else if(target.level===nav.level&&!nav.stair){
+ else if(h.mode==='chase'&&target.level===nav.level&&!nav.stair){
   const speed=Math.hypot(h.estimate.x,h.estimate.z);
-  if(speed>1.3&&d>3.0){const horizon=h.mode==='chase'?clamp(d/HUNTER.chase,.25,.85):.85;const lead=predict(f,target,h.estimate,horizon);if(dist(lead,target)>.7){target=lead;h.strategy=h.mode==='chase'?'intercept':'cut-off';}}
-  if(h.mode==='search'&&dist(h.pos,target)<1){h.searchVisits++;const a=Math.atan2(h.estimate.z,h.estimate.x)+(h.searchVisits%2?Math.PI/2:-Math.PI/2),q={...target,x:target.x+Math.cos(a)*4,z:target.z+Math.sin(a)*4};if(h.searchVisits<=2&&f.clear(q,R)){h.lastSeen={...q};h.repath=0;target=q;}else h.memory=0;}
+  if(speed>1.3&&d>3.0){const horizon=clamp(d/HUNTER.chase,.25,.85);const lead=predict(f,target,h.estimate,horizon);if(dist(lead,target)>.7){target=lead;h.strategy='intercept';}}
+
  }
  const snapped=clearTarget(h.world.floors[target.level],target,h.pos);if(snapped)target=snapped;
  const canLeap=h.mode==='chase'&&!nav.stair&&!h.stairTarget&&!wall&&h.jumpCooldown<=0&&h.planCheck<=0&&target.level===nav.level;
@@ -154,13 +167,13 @@ export function stepHunter(h,{dt,player,playerLevel=0,playerBase=playerLevel*RIS
   const s=nav.stair??h.stairTarget.s,end=h.stairTarget?.end??target.level;
   if(nav.stair)h.path=[landing(s,end)];
   else if(nav.level===end){const exit=landing(s,end);if(dist(h.pos,exit)<.18){h.stairTarget=null;h.path=[];h.repath=0;}else h.path=[exit];}
-  else if(!nav.stair&&target.level===nav.level&&h.mode==='chase'){h.stairTarget=null;h.path=[];h.repath=0;}
+  else if(!nav.stair&&target.level===nav.level&&h.mode!=='patrol'){h.stairTarget=null;h.path=[];h.repath=0;}
  }
- if(!nav.stair&&!h.stairTarget&&h.mode==='chase'&&nav.level===target.level&&f.line(h.pos,target,R)){h.path=[target];h.routeKey=key;}
+ if(!nav.stair&&!h.stairTarget&&h.mode!=='patrol'&&nav.level===target.level&&f.line(h.pos,target,R)){h.path=[target];h.routeKey=key;}
  else if(!nav.stair&&!h.stairTarget&&(h.repath<=0||h.routeKey!==key)){h.path=targetPath(h,target);h.repath=h.mode==='chase'?.23:.58;h.routeKey=key;}
  while(h.path.length&&dist(h.pos,h.path[0])<.15)h.path.shift();
  if(!h.path.length){h.speed=0;h.cruise=Math.max(0,h.cruise-dt*32);return h;}
- const v=nav.stair?HUNTER.stair:h.mode==='chase'?(h.strategy==='intercept'?HUNTER.intercept:HUNTER.chase):h.mode==='search'?HUNTER.search:HUNTER.patrol;
+ const v=h.mode==='chase'?(nav.stair?HUNTER.stair:h.strategy==='intercept'?HUNTER.intercept:HUNTER.chase):h.mode==='stalk'?HUNTER.stalk:HUNTER.patrol;
  h.cruise+=clamp(v-h.cruise,-dt*40,dt*32);
  let budget=h.cruise*dt,moved=0,heading=null;
  // Consume remaining travel around a real corner rather than braking to a

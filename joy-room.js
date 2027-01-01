@@ -22,7 +22,7 @@ import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
 import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
-import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=41';
+import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=43';
 import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=41';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);

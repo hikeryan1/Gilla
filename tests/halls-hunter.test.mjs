@@ -49,3 +49,38 @@ test('hunter climbs to elevated wall player, remains outside wall and drops when
  assert(h.climbCount>=1);assert(peak>2.5);assert.equal(h.motion,'climb');
  for(let i=0;i<120;i++)stepHunter(h,{dt:1/60,player:p(-27,-54,0)});assert(h.pos.y<.01||h.motion==='jump');
 });
+
+test('V43 distant player is followed at walking speed, not sprinted toward or randomly patrolled',()=>{
+ const h=createHunter(),player=p(25,-26),start=distance(h.pos,player);
+ for(let i=0;i<600;i++){
+  stepHunter(h,{dt:1/60,player});
+  assert.equal(h.mode,'stalk');assert.equal(h.strategy,'stalk');
+  assert(h.speed<=HUNTER.stalk+.001);assert.equal(h.jumpCount,0);assert.equal(h.climbCount,0);
+  assert(h.world.floors[h.world.nav.level].clear(h.pos,.48));
+ }
+ assert(distance(h.pos,player)<start-10);
+});
+test('V43 running only starts within radius and immediately returns to walk when player escapes',()=>{
+ const h=createHunter(),near=p(-19,0),far=p(25,0);
+ for(let i=0;i<40;i++)stepHunter(h,{dt:1/60,player:near});
+ assert.equal(h.mode,'chase');assert(h.speed>8);
+ for(let i=0;i<120;i++){
+  stepHunter(h,{dt:1/60,player:far,playerSpeed:15});
+  assert.equal(h.mode,'stalk');assert(h.speed<=HUNTER.stalk+.001);assert.equal(h.strategy,'stalk');
+ }
+ assert.equal(h.lastSeen.x,far.x);assert(distance(h.pos,far)<distance(h.spawn,far));
+ const reenter=p(h.pos.x+8,h.pos.z);
+ stepHunter(h,{dt:1/60,player:reenter});assert.equal(h.mode,'chase');
+});
+test('V43 follows a player upstairs at a walk, no running through floors or on a distant stair',()=>{
+ const h=createHunter(),player=p(25,27);
+ let stairs=false,up=false;
+ for(let i=0;i<4500&&!up;i++){
+  stepHunter(h,{dt:1/60,player,playerLevel:1,playerBase:RISE});
+  assert(h.speed<=HUNTER.stalk+.001||h.mode==='chase');
+  if(h.world.nav.stair){stairs=true;assert(h.speed<=HUNTER.stalk+.001||h.mode==='chase');}
+  if(h.world.nav.level===0&&!h.world.nav.stair)assert.equal(h.mode,'stalk');
+  up=h.world.nav.level===1&&!h.world.nav.stair;
+ }
+ assert(stairs&&up);
+});
