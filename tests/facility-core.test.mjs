@@ -24,7 +24,7 @@ test('all nine zones and all door centers are reachable with collision in place'
    const a=x+dx,b=z+dz,k=key(a,b);if(!visited.has(k)&&!blocked(f,a*S,b*S)){visited.add(k);q.push([a,b]);}
   }
  }
- assert.equal(zones.size,Object.keys(ZONES).length);
+ assert.equal(zones.size,new Set(f.cells.map(c=>c.zone)).size);
  for(const d of f.doors)assert.ok(visited.has(key(Math.round(d.x/S),Math.round(d.z/S))),JSON.stringify(d));
 });
 test('walls and props prevent walking through, including high-speed sweeps',()=>{

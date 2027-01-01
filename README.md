@@ -1,3 +1,16 @@
+# Sector Zero — Interactive Facility Expansion (v30)
+
+The environment preview now has three original connected underground floor plans: B01 research and containment (original floor retained), B02 engineering and logistics, B03 restricted archive. Each has its own layout, furniture, power state, working bulkheads, lift, ventilation bypass and surveillance views. There are 270 walkable/map cells and 54 animated standard bulkheads across the three floors (plus six duct mouths). No enemies, combat or missions have been added.
+
+- Use A or E when the interaction prompt appears. Bulkheads slide open/closed and collision follows their opening; they reopen if someone obstructs a moving door. Hold B or C to crawl into a ventilation duct. You remain crouched inside.
+- The lift is located east of the main service corridor; enter the car, face the panel and select B01, B02 or B03. Lift travel uses an interior transition, with each floor's state retained.
+- Security desks open live rendered camera feeds for the current floor. Terminals contain original research/maintenance notes. Power panels let you switch emergency circuits and restore main power. Periodic outages use steady emergency lighting.
+- Enable Ambient sound & footsteps in Controls to hear local synthesized non-musical machinery and spatial effects.
+- Sharper 1024-pixel procedural surface textures/signs, anisotropic filtering, antialiasing and the High quality option (up to 2x device pixel ratio). Balanced/Performance modes are available if a device struggles.
+- Run `node --test tests/*.test.mjs` to verify floor connectivity, interactable access, collision, door safety and regressions.
+
+---
+
 # Sector Zero — Facility Preview (v29)
 
 The Gilla repository now opens an original first-person underground research complex. This is an environment-only build: there are no monsters, missions, combat, timers or VR/camera tracking.

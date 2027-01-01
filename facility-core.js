@@ -20,10 +20,13 @@ export const ZONES={
  M:{name:'MAINTENANCE',code:'M-06',theme:'service'},
  W:{name:'SUPPLY STORAGE',code:'W-07',theme:'storage'},
  P:{name:'POWER DISTRIBUTION',code:'P-08',theme:'power'},
- H:{name:'SERVICE CORRIDOR',code:'H-00',theme:'hall'}
+ H:{name:'SERVICE CORRIDOR',code:'H-00',theme:'hall'},
+ E:{name:'LIFT / ACCESS',code:'E-09',theme:'elevator'},
+ V:{name:'VENTILATION DUCT',code:'V-10',theme:'vent'},
+ R:{name:'RESTRICTED ARCHIVE',code:'R-11',theme:'archive'}
 };
 const key=(x,z)=>x+','+z;
-const edgeKey=(ax,az,bx,bz)=>[key(ax,az),key(bx,bz)].sort().join('|');
+export const edgeKey=(ax,az,bx,bz)=>[key(ax,az),key(bx,bz)].sort().join('|');
 export const ROOM_DOORS=[
  [2,2,3,2],[2,1,3,1],[4,1,3,1],[5,1,5,2],
  [8,2,7,2],[9,2,9,3],[4,3,4,2],[6,4,7,4],
@@ -32,20 +35,21 @@ export const ROOM_DOORS=[
 ];
 const openEdges=new Set(ROOM_DOORS.map(d=>edgeKey(...d)));
 export const place=(x,z)=>({x:(x+.5)*CELL,z:(z+.5)*CELL});
-export function tile(x,z){return GRID[z]?.[x]??'.';}
-export function zoneAt(x,z){return ZONES[tile(Math.floor(x/CELL),Math.floor(z/CELL))]??null;}
+export function tile(x,z,grid=GRID){return grid[z]?.[x]??'.';}
+export function zoneAt(x,z,layout){return ZONES[tile(Math.floor(x/CELL),Math.floor(z/CELL),layout?.grid??GRID)]??null;}
+export const zoneKey=(layout,x,z)=>tile(Math.floor(x/CELL),Math.floor(z/CELL),layout?.grid??GRID);
 export function adjacent(x,z,nx,nz){
  const a=tile(x,z),b=tile(nx,nz);
  return a!=='.'&&b!=='.'&&(a===b||openEdges.has(edgeKey(x,z,nx,nz)));
 }
 const prop=(kind,x,z,w,d,rotation=0)=>({kind,x,z,w,d,rotation});
-export function createFacility(){
- const cells=[],walls=[],doors=[],solids=[],props=[];
+export function buildLayout(grid=GRID,doorDefs=ROOM_DOORS,addProps=null,level=0){
+ const cells=[],walls=[],doors=[],solids=[],props=[],edges=new Set(doorDefs.map(d=>edgeKey(...d)));
  const rect=(x,z,w,d)=>({x,z,w,d,minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
  function wall(x,z,axis,length,zoneA,zoneB,opening=false){
   if(opening){
-   const width=2.05,side=(length-width)/2;
-   doors.push({x,z,axis,width,zoneA,zoneB});
+   const vent=zoneA==='V'||zoneB==='V',width=vent?1.26:2.05,side=(length-width)/2;
+   doors.push({id:doors.length,x,z,axis,width,zoneA,zoneB,vent,lift:zoneA==='E'||zoneB==='E',open:1,target:1});
    for(const sign of [-1,1]){
     const offset=sign*(width/2+side/2);
     wall(x+(axis==='x'?offset:0),z+(axis==='z'?offset:0),axis,side,zoneA,zoneB);
@@ -55,18 +59,19 @@ export function createFacility(){
   walls.push({x,z,axis,length,zoneA,zoneB});
   solids.push(rect(x,z,axis==='x'?length:.24,axis==='z'?length:.24));
  }
- for(let z=0;z<GRID.length;z++)for(let x=0;x<GRID[z].length;x++){
-  const zone=tile(x,z);if(zone==='.')continue;
+ for(let z=0;z<grid.length;z++)for(let x=0;x<grid[z].length;x++){
+  const zone=tile(x,z,grid);if(zone==='.')continue;
   const p=place(x,z);cells.push({...p,col:x,row:z,zone});
   for(const [dx,dz,axis] of [[1,0,'z'],[0,1,'x'],[-1,0,'z'],[0,-1,'x']]){
-   const nx=x+dx,nz=z+dz,other=tile(nx,nz);
+   const nx=x+dx,nz=z+dz,other=tile(nx,nz,grid);
    if(other!=='.'&&(dx<0||dz<0))continue;
    if(other===zone)continue;
-   wall(p.x+dx*CELL/2,p.z+dz*CELL/2,axis,CELL,zone,other,adjacent(x,z,nx,nz));
+   wall(p.x+dx*CELL/2,p.z+dz*CELL/2,axis,CELL,zone,other,other!=='.'&&edges.has(edgeKey(x,z,nx,nz)));
   }
  }
  // Props are placed deliberately away from door centers, with matching collision footprints.
  function add(kind,x,z,w,d,rotation=0){const p=prop(kind,x,z,w,d,rotation);props.push(p);solids.push(rect(x,z,w,d));}
+ if(addProps)addProps(add,cells);else{
  // Reception lobby: desk, benches, luggage/security scanner and abandoned equipment.
  add('reception',3,10.1,4.2,1.05);add('bench',1.0,13.7,.6,3.15,Math.PI/2);
  add('locker',9.9,14.9,2.5,.75);add('cart',9.7,9.0,.75,.95);
@@ -91,10 +96,15 @@ export function createFacility(){
  // Power: generator banks and breaker panels on the wall.
  add('generator',38,18,2.65,1.45);add('generator',42,18,2.65,1.45);
  add('generator',38,22,2.65,1.45);add('rack',43,25.8,1.05,2.7,Math.PI/2);
- return {cells,walls,doors,solids,props,spawn:{x:6.3,z:10,yaw:-Math.PI/2}};
 }
-export function blocked(layout,x,z,r=RADIUS){
- if(!zoneAt(x,z))return true;
+ // Ventilation cells have actual narrow collision channels, not open rooms.
+ for(const c of cells.filter(c=>c.zone==='V'))for(const side of [-1,1])solids.push(rect(c.x,c.z+side*1.32,CELL,1.36));
+ return {grid,level,cells,walls,doors,solids,props,spawn:{x:6.3,z:10,yaw:-Math.PI/2}};
+}
+export function createFacility(){return buildLayout();}
+export function blocked(layout,x,z,r=RADIUS,crouch=false){
+ const zone=zoneKey(layout,x,z);if(zone==='.'||zone==='V'&&!crouch)return true;
+ if(layout.level&&layout.doors.some(d=>doorBlocked(d,x,z,r)))return true;
  return layout.solids.some(a=>{
   const dx=x-Math.max(a.minX,Math.min(a.maxX,x)),dz=z-Math.max(a.minZ,Math.min(a.maxZ,z));
   return dx*dx+dz*dz<r*r;
@@ -104,8 +114,8 @@ export function moveInFacility(layout,state,dx,dz,r=RADIUS){
  const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.11));
  for(let i=0;i<n;i++){
   const x=state.x+dx/n,z=state.z+dz/n;
-  if(!blocked(layout,x,state.z,r))state.x=x;
-  if(!blocked(layout,state.x,z,r))state.z=z;
+  if(!blocked(layout,x,state.z,r,!!state.crouched))state.x=x;
+  if(!blocked(layout,state.x,z,r,!!state.crouched))state.z=z;
  }
  return state;
 }
@@ -116,13 +126,39 @@ export function stepWalker(layout,p,input,dt){
  const sensitivity=clamp(input.sensitivity??1,.4,1.8);
  p.yaw-=clamp(input.lookX||0,-1,1)*2.15*dt*sensitivity;p.pitch=clamp(p.pitch+clamp(input.lookY||0,-1,1)*1.65*dt*sensitivity,-1.44,1.44);
  const x=input.x||0,z=input.forward||0,n=Math.max(1,Math.hypot(x,z));
- const speed=input.crouch?1.8:input.sprint?5.5:3.3;
+ p.crouched=!!input.crouch||zoneKey(layout,p.x,p.z)==='V';
+ const speed=p.crouched?1.8:input.sprint?5.5:3.3;
  const tx=(Math.cos(p.yaw)*x-Math.sin(p.yaw)*z)*speed/n,tz=(-Math.sin(p.yaw)*x-Math.cos(p.yaw)*z)*speed/n;
  const smoothing=1-Math.exp(-dt*18);
  p.vx+=(tx-p.vx)*smoothing;p.vz+=(tz-p.vz)*smoothing;
  if(Math.abs(p.vx)<.005)p.vx=0;if(Math.abs(p.vz)<.005)p.vz=0;
  const beforeX=p.x,beforeZ=p.z;moveInFacility(layout,p,p.vx*dt,p.vz*dt);
  const distance=Math.hypot(p.x-beforeX,p.z-beforeZ);p.bob+=distance*2.6;
- p.eye+=((input.crouch?1.16:1.68)-p.eye)*(1-Math.exp(-dt*12));
+ p.eye+=((p.crouched?1.02:1.68)-p.eye)*(1-Math.exp(-dt*12));
  return distance;
+}
+
+// The two moving door panels retreat into the wall. Collision follows their
+// actual clear opening; vent mouths stay open and require crouching.
+export function doorBlocked(d,x,z,r=RADIUS){
+ if(d.vent||d.open>=.999)return false;
+ const across=d.axis==='x'?x-d.x:z-d.z,depth=d.axis==='x'?z-d.z:x-d.x;
+ if(Math.abs(depth)>.115+r||Math.abs(across)>d.width/2+r)return false;
+ return Math.abs(across)+r>d.width/2*d.open;
+}
+export function doorNearPlayer(d,p){
+ const across=d.axis==='x'?p.x-d.x:p.z-d.z,depth=d.axis==='x'?p.z-d.z:p.x-d.x;
+ return Math.abs(across)<d.width/2+RADIUS&&Math.abs(depth)<.55;
+}
+export function toggleDoor(d,p){
+ if(d.vent)return false;
+ if(d.target>.5&&doorNearPlayer(d,p))return false;
+ d.target=d.target>.5?0:1;return true;
+}
+export function stepDoors(layout,p,dt){
+ for(const d of layout.doors){
+  if(d.vent)continue;
+  if(d.target===0&&d.open>.001&&doorNearPlayer(d,p))d.target=1;
+  const diff=d.target-d.open;d.open+=Math.sign(diff)*Math.min(Math.abs(diff),dt*1.55);
+ }
 }

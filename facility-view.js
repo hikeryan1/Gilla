@@ -1,25 +1,25 @@
-import {CELL,HEIGHT,ZONES} from './facility-core.js?v=2';
+import {CELL,HEIGHT,ZONES} from './facility-core.js?v=3';
 function random(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
-const colors={A:0x718078,S:0x647474,L:0xb0b8ae,C:0x777c78,T:0xa2aea1,M:0x777e71,W:0x777b69,P:0x6a726c,H:0x818680};
-const accent={A:0x657d7a,S:0x527c93,L:0x61908b,C:0xb28a47,T:0x6b8e8d,M:0x93815c,W:0x9b8657,P:0xb39850,H:0x718584};
-const lampTone={A:0xc8e6df,S:0x97c9e0,L:0xcfeddf,C:0xdfb985,T:0xb7d5d7,M:0xc5c5a5,W:0xe5c48f,P:0xedbd7c,H:0xc4d4c5};
-export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.document?.createElement('canvas')}={}){
+const colors={A:0x718078,S:0x647474,L:0xb0b8ae,C:0x777c78,T:0xa2aea1,M:0x777e71,W:0x777b69,P:0x6a726c,H:0x818680,E:0x677a80,V:0x606e70,R:0x777d76};
+const accent={A:0x657d7a,S:0x527c93,L:0x61908b,C:0xb28a47,T:0x6b8e8d,M:0x93815c,W:0x9b8657,P:0xb39850,H:0x718584,E:0x4b676c,V:0x687d7d,R:0x79695a};
+const lampTone={A:0xc8e6df,S:0x97c9e0,L:0xcfeddf,C:0xdfb985,T:0xb7d5d7,M:0xc5c5a5,W:0xe5c48f,P:0xedbd7c,H:0xc4d4c5,E:0xbcd5d7,V:0x8caaae,R:0xd5c6aa};
+export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.document?.createElement('canvas'),anisotropy=8}={}){
  const rng=random(71091);
- const materials={},batches=new Map(),fixtures=[],signs=[];
+ const materials={},batches=new Map(),fixtures=[],signs=[],doorPanels=[];
  const g=new T.Group();g.name='Sector Zero — facility architecture';scene.add(g);
  scene.background=new T.Color(0x111718);scene.fog=new T.FogExp2(0x111718,.035);
- scene.add(new T.HemisphereLight(0xc7d6da,0x7b8075,.41));scene.add(new T.AmbientLight(0xc4c9c2,.13));
- const fillCanvas=(size,paint,height=size)=>{const c=canvasFactory();if(!c)return null;c.width=size;c.height=height;const ctx=c.getContext('2d');if(!ctx)return null;paint(ctx,size,height);const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;return tex;};
+ const hemi=new T.HemisphereLight(0xc7d6da,0x7b8075,.41),ambient=new T.AmbientLight(0xc4c9c2,.13);scene.add(hemi,ambient);
+ const fillCanvas=(size,paint,height=size)=>{const c=canvasFactory();if(!c)return null;c.width=size;c.height=height;const ctx=c.getContext('2d');if(!ctx)return null;paint(ctx,size,height);const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=anisotropy;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;return tex;};
  function surface(kind){
-  const tex=fillCanvas(512,(c,s)=>{
+  const tex=fillCanvas(1024,(c,s)=>{
    const r=random(kind==='floor'?194:kind==='metal'?96:765),im=c.createImageData(s,s);
    for(let y=0;y<s;y++)for(let x=0;x<s;x++){
-    const i=(x+y*s)*4,m=7*Math.sin(x*.043)+6*Math.sin(y*.031+x*.014)+5*Math.sin(x*.015-y*.064);
-    const grime=kind==='wall'?Math.max(0,Math.sin(x*.013+y*.011)*Math.sin(y*.019-x*.031))*18:0;const v=Math.max(95,Math.min(245,kind==='metal'?199+m*.25+r()*8:179+m+r()*14-grime));
+    const i=(x+y*s)*4,X=x/2,Y=y/2,m=7*Math.sin(X*.043)+6*Math.sin(Y*.031+X*.014)+5*Math.sin(X*.015-Y*.064);
+    const grime=kind==='wall'?Math.max(0,Math.sin(X*.013+Y*.011)*Math.sin(Y*.019-X*.031))*18:0;const v=Math.max(95,Math.min(245,kind==='metal'?199+m*.25+r()*8:179+m+r()*14-grime));
     im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255;
    }c.putImageData(im,0,0);
    if(kind==='floor'){
-    c.strokeStyle='rgba(24,31,32,.35)';c.lineWidth=2;
+    c.strokeStyle='rgba(24,31,32,.35)';c.lineWidth=4;
     for(let i=0;i<6;i++){const p=i*s/6;c.beginPath();c.moveTo(p,0);c.lineTo(p,s);c.moveTo(0,p);c.lineTo(s,p);c.stroke();}
     for(let i=0;i<480;i++){c.fillStyle='rgba(30,35,33,'+(.03+r()*.10)+')';c.fillRect(r()*s,r()*s,r()*9+1,1+r()*2);}
    }else if(kind==='metal'){
@@ -79,7 +79,8 @@ export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.
  function label(text,sub,x,y,z,w,h,yaw=0,variant='white'){
   const id=[text,sub,variant,Math.round(w/h*10)].join('|');
   if(!signCache.has(id)){
-   const tex=fillCanvas(512,(c,s,H)=>{
+   const resolution=w<.70?512:w<1.3?768:1024;
+   const tex=fillCanvas(resolution,(c,s,H)=>{
     const screen=variant==='screen',warning=variant==='warn';
     c.fillStyle=screen?'#10262c':warning?'#b49a59':'#c0c9c0';c.fillRect(0,0,s,H);
     c.fillStyle=screen?'#23434b':warning?'#292d2c':'#354747';c.fillRect(0,0,s,H*.1);c.fillRect(0,H*.90,s,H*.1);
@@ -88,7 +89,7 @@ export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.
     c.font='bold '+Math.round(H*.34)+'px monospace';c.fillText(text,s/2,H*.36,s*.91);
     c.font=Math.round(H*.23)+'px monospace';c.fillText(sub,s/2,H*.69,s*.91);
     if(screen){c.strokeStyle='#58a6a1';c.lineWidth=2;c.beginPath();for(let i=0;i<25;i++){const xx=35+i*18,yy=H*.85+Math.sin(i*1.2)*H*.04+Math.cos(i*.7)*H*.025;i?c.lineTo(xx,yy):c.moveTo(xx,yy);}c.stroke();}
-   },Math.max(96,Math.min(512,Math.round(512*h/w))));
+   },Math.max(128,Math.min(resolution,Math.round(resolution*h/w))));
    signCache.set(id,tex?new T.MeshBasicMaterial({map:tex,toneMapped:false}):new T.MeshBasicMaterial({color:variant==='screen'?0x448b88:0xaebbad}));
   }
   const panel=new T.Mesh(new T.PlaneGeometry(w,h),signCache.get(id));panel.position.set(x,y,z);panel.rotation.y=yaw;g.add(panel);signs.push(panel);
@@ -97,6 +98,34 @@ export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.
  for(const c of layout.cells){
   const {x,z,zone,col,row}=c,fl=materials['floor'+zone];
   box(CELL,.14,CELL,x,-.075,z,fl);
+  if(zone==='V'){
+   // Accessible crawl duct: actual 1.26 m clear width and 1.4 m ceiling.
+   for(const side of [-1,1]){
+    box(CELL,HEIGHT,1.36,x,HEIGHT/2,z+side*1.32,m.darkSteel);
+    box(CELL,1.4,.022,x,.71,z+side*.645,m.steel);
+    for(let k=0;k<4;k++)box(.035,1.36,.04,x-1.5+k,.70,z+side*.629,m.trim);
+   }
+   box(CELL,.18,1.28,x,1.49,z,m.darkSteel);
+   box(CELL,.025,.105,x,1.382,z,m.black);
+   if(col%2===0){box(.48,.035,.10,x,1.368,z,m.amber);fixtures.push({x,y:1.24,z,zone,power:2.5,tint:0xe4b77e,phase:0,emergency:true});}
+   for(let i=0;i<7;i++)box(.04,.012,1.22,x-1.5+i*.5,.015,z,m.trim);
+   continue;
+  }
+  if(zone==='E'){
+   // Enclosed lift cab: steel panels, rails, ceiling light and control panel.
+   for(const side of [-1,1]){
+    box(CELL,.88,.07,x,.52,z+side*1.87,m.darkSteel);
+    box(CELL,.07,.11,x,1.14,z+side*1.82,m.lightSteel);
+    for(let k=0;k<4;k++)box(.022,2.16,.045,x-1.46+k*.98,2.12,z+side*1.87,m.trim);
+   }
+   box(.10,.84,3.7,x+1.83,.48,z,m.darkSteel);box(.15,.07,3.7,x+1.79,1.14,z,m.lightSteel);
+   box(3.85,.13,3.85,x,2.93,z,m.darkSteel);box(2.6,.035,.5,x,2.85,z,materials.lampE);
+   box(.10,.78,.62,x+1.72,1.45,z,m.darkSteel);
+   label('LIFT '+(layout.spec?.code??'B01'),'ACCESS ALL LEVELS',x+1.66,1.58,z,.51,.36,-Math.PI/2,'screen');
+   for(let k=0;k<3;k++)box(.11,.10,.11,x+1.65,1.26,z-.18+k*.18,k===layout.level-1?m.cyan:m.steel);
+   fixtures.push({x,y:2.68,z,zone,power:20,tint:lampTone.E,phase:0,emergency:true});
+   continue;
+  }
   box(CELL,.14,CELL,x,HEIGHT+.07,z,m.ceiling);
   for(let i=-1;i<=1;i+=2){
    box(.026,.006,CELL,x+i*1.98,.002,z,m.trim);
@@ -129,6 +158,11 @@ export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.
   box(length,.035,.04,x,HEIGHT-.215,z+.165,m.steel);
   box(length,.035,.04,x,HEIGHT-.215,z-.165,m.steel);
   if(lit)fixtures.push({x,y:HEIGHT-.48,z,zone,power:zone==='C'||zone==='M'?13:23,tint:lampTone[zone],phase:rng()*6});
+  if((col+row)%3===0){
+   box(.38,.12,.24,x+1.2,HEIGHT-.25,z+.85,m.darkSteel);
+   box(.30,.045,.15,x+1.2,HEIGHT-.33,z+.85,m.amber);
+   fixtures.push({x:x+1.2,y:HEIGHT-.47,z:z+.85,zone,power:4,tint:0xe3aa5d,phase:0,emergency:true});
+  }
   if((row+col)%3===0){
    box(.65,.055,.65,x+1.15,HEIGHT-.07,z-.9,m.black);
    for(let i=0;i<7;i++)box(.48,.025,.025,x+1.15,HEIGHT-.11,z-1.13+i*.075,m.steel);
@@ -181,6 +215,32 @@ export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.
  for(const d of layout.doors){
   const {x,z,axis,width,zoneA,zoneB}=d,a=axis==='x';
   const doorMat=zoneA==='C'||zoneB==='C'?m.yellow:m.steel;
+  if(d.vent){
+   const yy=1.4;
+   box(a?width+.10:.30,HEIGHT-yy,a?.30:width+.10,x,(HEIGHT+yy)/2,z,m.darkSteel);
+   box(a?width+.20:.42,.12,a?.42:width+.20,x,yy,z,m.steel);
+   for(const side of [-1,1]){
+    const offset=side*(width/2+.04);
+    box(a?.09:.38,yy,a?.38:.09,x+(a?offset:0),yy/2,z+(a?0:offset),m.steel);
+    label('SERVICE DUCT','CROUCH TO ENTER',x+(!a?side*.23:0),1.77,z+(a?side*.23:0),1.1,.29,a?(side===1?0:Math.PI):(side===1?Math.PI/2:-Math.PI/2),'warn');
+   }
+   continue;
+  }
+  if(layout.level){
+   const group=new T.Group();group.position.set(x,0,z);group.rotation.y=a?0:Math.PI/2;g.add(group);
+   const halves=[];
+   for(const side of [-1,1]){
+    const half=new T.Group();group.add(half);
+    const panel=(w,h,d,px,py,pz,mat)=>{const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),mat);mesh.position.set(px,py,pz);half.add(mesh);};
+    panel(width/2,2.55,.17,0,1.275,0,doorMat);
+    panel(width/2-.13,2.18,.19,0,1.28,0,m.darkSteel);
+    panel(.32,.55,.205,0,1.65,0,m.blackGlass);
+    panel(width/2-.13,.10,.21,0,.30,0,m.yellow);
+    panel(.055,1.96,.23,-side*(width/4-.06),1.27,0,m.steel);
+    halves.push({half,side});
+   }
+   doorPanels.push({d,halves});
+  }
   // Recessed sliding bulkhead door, fully open in the environment preview.
   box(a?width+.23:.35,HEIGHT-2.58,a?.35:width+.23,x,(HEIGHT+2.58)/2,z,m.darkSteel);
   for(const side of [-1,1]){
@@ -303,10 +363,30 @@ export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.
   }
  }
  // A few distinct environmental details at fixed safe positions.
+ if(!layout.level||layout.level===1){
  label('SECTOR ZERO','SUBLEVEL 01 · TRANSIT',5.5,2.67,8.13,3.7,.75,0,'white');
  label('CONTAINMENT','AUTHORIZED PERSONNEL ONLY',38,2.85,.135,4.25,.65,0,'warn');
  label('EXPERIMENTAL RESEARCH','LABORATORY 03',23,2.8,.14,3.8,.64,0,'white');
  label('EMERGENCY','EXIT ROUTE →',12.14,2.45,17.7,1.28,.42,Math.PI/2,'warn');
+ }else label('SECTOR ZERO',layout.spec?.name.toUpperCase()??'SUBLEVEL',35.74,2.28,18,2.45,.54,-Math.PI/2,'white');
+ for(const cam of layout.cameras??[]){
+  const yaw=Math.atan2(cam.targetX-cam.x,cam.targetZ-cam.z);
+  box(.08,.25,.09,cam.x,cam.y+.29,cam.z,m.steel);
+  box(.34,.20,.23,cam.x,cam.y+.10,cam.z,m.darkSteel,yaw);
+  const sn=Math.sin(yaw),co=Math.cos(yaw);
+  box(.22,.14,.07,cam.x+sn*.14,cam.y+.10,cam.z+co*.14,m.blackGlass,yaw);
+  box(.045,.045,.05,cam.x+sn*.16+.085,cam.y+.17,cam.z+co*.16,m.red,yaw);
+ }
+ const breaker=layout.interactables?.find(i=>i.kind==='breaker');
+ if(breaker){
+  box(.62,.91,.23,breaker.panelX,1.4,breaker.panelZ,m.darkSteel);
+  box(.53,.77,.25,breaker.panelX,1.40,breaker.panelZ,m.lightSteel);
+  label('POWER','BREAKER PANEL',breaker.panelX,1.63,breaker.panelZ+.134,.45,.24,0,'warn');
+  box(.13,.23,.28,breaker.panelX,1.29,breaker.panelZ,m.black);
+  box(.08,.12,.31,breaker.panelX,1.31,breaker.panelZ,m.amber);
+  box(.38,.98,.35,breaker.panelX,.49,breaker.panelZ,m.darkSteel);box(.65,.075,.37,breaker.panelX,.038,breaker.panelZ,m.steel);
+ }
+
  // Merge the static opaque meshes by material. Single-floor geometry is small
  // enough to trade some frustum granularity for a large draw-call reduction.
  const merged=new Map();
@@ -340,11 +420,14 @@ export function createFacilityView(T,scene,layout,{canvasFactory=()=>globalThis.
  const lights=Array.from({length:6},()=>{const l=new T.PointLight(0xffffff,0,13,2);scene.add(l);return l;});
  const flash=new T.SpotLight(0xe1ebdf,55,27,.42,.65,2);scene.add(flash,flash.target);
  const aim=new T.Vector3();let lastCell='',active=[],lastLight=0;
- function update(camera,time,flashlight=true){
-  const pos=camera.position,cell=Math.round(pos.x/2)+','+Math.round(pos.z/2);
-  if(cell!==lastCell||time-lastLight>1){lastCell=cell;lastLight=time;active=fixtures.slice().sort((a,b)=>(a.x-pos.x)**2+(a.z-pos.z)**2-(b.x-pos.x)**2-(b.z-pos.z)**2).slice(0,lights.length);}
-  lights.forEach((light,i)=>{const f=active[i];if(!f){light.intensity=0;return;}light.position.set(f.x,f.y,f.z);light.color.setHex(f.tint);light.intensity=f.power*(.97+.03*Math.sin(time*.8+f.phase));});
+ function update(camera,time,flashlight=true,power='normal'){
+  const emergency=power==='emergency',pos=camera.position,cell=Math.round(pos.x/2)+','+Math.round(pos.z/2)+','+power;
+  for(const {d,halves} of doorPanels)for(const {half,side} of halves)half.position.x=side*(d.width/4+d.width*.51*d.open);
+  hemi.intensity=emergency?.16:.41;ambient.intensity=emergency?.08:.13;
+  for(const k of Object.keys(ZONES))materials['lamp'+k].emissiveIntensity=emergency?(k==='E'?.65:.015):1.8;
+  if(cell!==lastCell||time-lastLight>1){lastCell=cell;lastLight=time;active=fixtures.filter(f=>!emergency||f.emergency).sort((a,b)=>(a.x-pos.x)**2+(a.z-pos.z)**2-(b.x-pos.x)**2-(b.z-pos.z)**2).slice(0,lights.length);}
+  lights.forEach((light,i)=>{const f=active[i];if(!f){light.intensity=0;return;}light.position.set(f.x,f.y,f.z);light.color.setHex(f.tint);light.intensity=f.power*(emergency?.65:1)*(.97+.03*Math.sin(time*.8+f.phase));});
   camera.getWorldDirection(aim);flash.position.copy(pos);flash.position.y-=.09;flash.target.position.copy(pos).addScaledVector(aim,10);flash.intensity=flashlight?55:0;
  }
- return {group:g,update,fixtures,lights,signs,stats:{batches:batches.size,drawMeshes:g.children.length,instances:[...batches.values()].reduce((a,b)=>a+b.matrices.length,0),fixtures:fixtures.length,signs:signs.length}};
+ return {group:g,update,fixtures,lights,signs,doorPanels,stats:{batches:batches.size,drawMeshes:g.children.length,instances:[...batches.values()].reduce((a,b)=>a+b.matrices.length,0),fixtures:fixtures.length,signs:signs.length}};
 }
