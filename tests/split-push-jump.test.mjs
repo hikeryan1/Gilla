@@ -67,3 +67,27 @@ test('B tapped during a short push hop jumps on landing while retaining momentum
  let apex=0;for(let i=0;i<120;i++){m.step(1);apex=Math.max(apex,m.state.pos.y);}
  assert(apex>.70);assert(m.state.travel>1);assert.equal(m.state.hopCount,1);
 });
+test('two-palm chord travels substantially farther than a single press, with one bounded launch',()=>{
+ const single=run(),double=run();
+ for(const m of [single,double])m.step(8);
+ single.step(2,{left:true});double.step(2,{left:true,right:true});
+ single.step(240);double.step(240);
+ const ratio=double.state.travel/single.state.travel;
+ assert(ratio>2.1&&ratio<3.5,'distance ratio '+ratio);
+ assert.equal(double.state.hopCount,1);assert.equal(double.state.pos.y,0);
+});
+test('slightly staggered overlapping triggers merge into a single powerful push at both sample rates',()=>{
+ for(const rate of [60,120]){
+  const double=run({rate}),stagger=run({rate});double.step(8);stagger.step(8);
+  double.step(4,{left:true,right:true});double.step(rate*2);
+  stagger.step(Math.round(rate*.05),{left:true});stagger.step(4,{left:true,right:true});stagger.step(rate*2);
+  assert.equal(stagger.state.hopCount,1);assert.equal(stagger.contacts.size,2);
+  assert(Math.abs(stagger.state.travel-double.state.travel)<.18,'staggered chord travel should match simultaneous');
+ }
+});
+test('non-overlapping alternate taps do not gain a chord bonus; holding both does not repeat',()=>{
+ const m=run();m.step(8);m.step(4,{left:true});m.step(2);m.step(4,{right:true});
+ let chord=false;for(let i=0;i<120;i++){m.step(1);chord||=!!m.state.buttonPush.active?.chord;}
+ assert(!chord);assert.equal(m.state.hopCount,2);
+ const held=run();held.step(8);held.step(300,{left:true,right:true});assert.equal(held.state.hopCount,1);
+});

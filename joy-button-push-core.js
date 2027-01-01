@@ -1,6 +1,7 @@
 // Default movement: ZR prepares both arms and ZL pushes both palms.
 // Legacy input modes remain testable independently of the active game.
 const SIDES=['left','right'];
+export const CHORD_WINDOW=.075;
 const down=b=>!!b?.pressed||b?.value>=.65;
 export function shoulderButtons(devices=[]){
  const paired=devices.find(d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id)&&d.buttons.length>=8);
@@ -12,7 +13,7 @@ export function shoulderButtons(devices=[]){
  return result;
 }
 export function createButtonPush(){
- return {mode:null,profile:null,phase:'idle',time:0,ready:0,latch:0,prepSide:null,previous:{left:false,right:false,l:false,r:false},previousAvailable:{left:false,right:false},queue:null,queuePower:1,queueExpires:Infinity,cadence:0,didPushSincePrepare:false,clock:0,lastPushPress:-Infinity,active:null,poses:{left:null,right:null},anchors:{left:null,right:null}};
+ return {mode:null,profile:null,phase:'idle',time:0,ready:0,latch:0,prepSide:null,previous:{left:false,right:false,l:false,r:false},previousAvailable:{left:false,right:false},queue:null,queuePower:1,queueChord:false,queueAt:-Infinity,queueExpires:Infinity,pressAt:{left:-Infinity,right:-Infinity},cadence:0,didPushSincePrepare:false,clock:0,lastPushPress:-Infinity,active:null,poses:{left:null,right:null},anchors:{left:null,right:null}};
 }
 export function clearButtonPush(s){Object.assign(s,createButtonPush());}
 export function updateButtonIntent(s,{mode='buttons',profile=null,trigger={},shoulders={},enabled=true}={},dt=0){
@@ -25,19 +26,31 @@ export function updateButtonIntent(s,{mode='buttons',profile=null,trigger={},sho
  const prior=s.previous,wasArmed=s.latch>0||prior.left||prior.right;
  const rising={left:zl&&!prior.left,right:zr&&!prior.right,l:l&&!prior.l,r:r&&!prior.r};s.previous=now;
  if(mode==='split'){
-  // Each real trigger edge commands its own palm. A shared one-action
-  // buffer coalesces near-simultaneous taps without stockpiling travel.
-  if(s.queue&&s.clock>s.queueExpires){s.queue=null;s.queuePower=1;}
-  if(s.queue){s.queue=s.queue.filter(k=>trigger.available?.[k]);if(!s.queue.length)s.queue=null;}
-  const sides=SIDES.filter(k=>rising[k]&&trigger.available?.[k]&&s.previousAvailable[k]);s.previousAvailable={...trigger.available};
-  if(sides.length){
-   const gap=s.clock-s.lastPushPress;s.lastPushPress=s.clock;
-   const sample=Number.isFinite(gap)?Math.max(0,Math.min(1,(.62-gap)/.48)):0;
-   s.cadence=gap>.72?0:s.cadence*.50+sample*.50;
-   s.queuePower=1+s.cadence*.72;s.queueExpires=s.clock+.38;
-   s.queue=[...new Set([...(s.queue??[]),...sides])];
+  // One bounded pending action; closely spaced overlapping trigger edges
+  // are recognized as a deliberate two-palm chord, not two speed taps.
+  if(s.queue&&s.clock>s.queueExpires){s.queue=null;s.queuePower=1;s.queueChord=false;}
+  if(s.queue){
+   s.queue=s.queue.filter(k=>trigger.available?.[k]);
+   if(s.queue.length<2)s.queueChord=false;
+   if(!s.queue.length)s.queue=null;
   }
-  return {armed:false,connected};
+  for(const k of SIDES)if(!trigger.available?.[k]||!s.previousAvailable[k])s.pressAt[k]=-Infinity;
+  const sides=SIDES.filter(k=>rising[k]&&trigger.available?.[k]&&s.previousAvailable[k]);
+  s.previousAvailable={...trigger.available};
+  for(const k of sides)s.pressAt[k]=s.clock;
+  const chordNow=sides.length>0&&zl&&zr&&SIDES.every(k=>s.clock-s.pressAt[k]<=CHORD_WINDOW+1e-8);
+  const lateChord=chordNow&&sides.length===1;
+  if(sides.length){
+   if(!lateChord){
+    const gap=s.clock-s.lastPushPress;s.lastPushPress=s.clock;
+    const sample=Number.isFinite(gap)?Math.max(0,Math.min(1,(.62-gap)/.48)):0;
+    s.cadence=gap>.72?0:s.cadence*.50+sample*.50;
+   }
+   s.queuePower=1+s.cadence*.72;s.queueExpires=s.clock+.38;s.queueAt=s.clock;
+   s.queue=chordNow?['left','right']:[...new Set([...(s.queue??[]),...sides])];
+   s.queueChord=chordNow||s.queueChord&&s.queue.length===2;
+  }
+  return {armed:false,connected,chordNow,lateChord};
  }
  if(mode==='dual'){
   // A tap of ZR keeps both arms prepared until ZL is deliberately pressed.

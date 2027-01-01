@@ -50,3 +50,16 @@ test('the same old Joy-Con push physics can traverse the staircase (keyboard ass
  for(let i=0;i<1200;i++){at+=1000/120;roomStep(s,{dt:1/120,at,yaw,cameraOn:false,allow:false,environment:w.environment,assist:{yaw,gain:1.4},assistAllowed:true});max=Math.max(max,w.nav.base);if(w.nav.level===1&&!w.nav.stair)break;}
  assert.equal(max,RISE);assert.equal(w.nav.level,1);
 });
+test('both taller floors allow continuous wall climbing above the old ceiling with safe head clearance',()=>{
+ const w=createWideHalls();
+ for(const level of [0,1]){
+  w.reset();w.nav.level=level;w.nav.base=level*RISE;
+  const s=createRoomState();Object.assign(s.pos,{x:-27,y:0,z:-57.2});let max=0;
+  for(let i=0;i<720;i++){
+   const left=Math.floor(i/28)%2===0,buttons={left,right:!left,available:{left:true,right:true}};
+   roomStep(s,{dt:1/120,at:i*1000/120,yaw:0,cameraOn:false,allow:false,environment:w.environment,climbControl:{buttons,enabled:true,mode:'auto'}});
+   max=Math.max(max,s.pos.y);assert(s.pos.y+1.42<w.activeFloor().height);
+  }
+  assert(max>3.7);assert(max<=w.bounds.maxClimb+1e-6);assert.equal(w.nav.level,level);
+ }
+});

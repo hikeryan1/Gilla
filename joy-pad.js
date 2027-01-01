@@ -1,4 +1,4 @@
-import {createJoyRoom} from './joy-room.js?v=35';
+import {createJoyRoom} from './joy-room.js?v=36';
 import {readGamepads} from './controller-test-core.js';
 import {CONTROLS,readPadControls,learnBinding} from './joy-pad-core.js?v=4';
 const $=id=>document.getElementById(id),storeKey='gilla-pad-v2';

@@ -1,10 +1,10 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=17';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=18';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=8';
-import {shoulderButtons,readyWrist,mixWrist,clearButtonPush} from './joy-button-push-core.js?v=5';
+import {shoulderButtons,readyWrist,mixWrist,clearButtonPush} from './joy-button-push-core.js?v=6';
 import {createSandbox,resetSandbox,stepSandbox,objectButtons} from './joy-sandbox-core.js?v=6';
 import {fusedArmGoal,freshMarker,preciseMarker} from './joy-arm-pose-core.js?v=2';
 import {createLiveArm,stepLiveArm,solveLiveArm,constrainLiveWrist} from './joy-live-arm-core.js?v=1';
@@ -15,8 +15,8 @@ import {createGripToggle,resetGripToggle,stepGripToggle} from './joy-grip-toggle
 import {createMaze} from './escape-maze-core.js?v=1';
 import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escapeSpeedFactor} from './escape-round-core.js?v=1';
 import {createMazeView} from './escape-maze-view.js?v=1';
-import {createWideHalls,RISE} from './wide-halls-core.js?v=1';
-import {createWideHallsView} from './wide-halls-view.js?v=1';
+import {createWideHalls,RISE} from './wide-halls-core.js?v=2';
+import {createWideHallsView} from './wide-halls-view.js?v=2';
 import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
@@ -317,7 +317,7 @@ export async function createJoyRoom(){
    if(gripToggle)for(const k of ['left','right']){const b=document.querySelector('[data-practice-hold="grab-'+k+'"]');b?.setAttribute('aria-pressed',String(gripToggle.closed[k]));}
    if(round){const seconds=Math.ceil(round.remaining);$('room-travel').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+' · '+(3-round.captures)+' chances';}
    const status=result.buttonStatus;
-   $('room-status').textContent=input.inputPaused?'Mapping controller · movement paused':round?(round.eventUntil>round.elapsed?round.event:round.alert):turning?'Turning · live controls':result.climbStatus?.active?(result.climbStatus.waiting?'Raise then lower the controller slightly':result.climbStatus.phase==='reach'?'Reaching up':result.climbStatus.phase==='pull'?'Wall grip · pulling up':'Climb · alternate R and L'):state.climbing?'Climb contact':state.jump.active?'Jumping':status?.phase==='down'?(mode==='split'?'Pushing palm down':'Hands pushing down'):status?.phase==='plant'?'Palms contacting floor':status?.phase==='recover'?'Hands recovering':result.hopping?'Momentum · '+result.hopCount+' pushes':status?.armed?(mode==='dual'?'Both hands ready · press ZL':mode==='opposite'?'Both hands ready · press opposite trigger':'Both hands ready · press L or R'):status&&!status.connected?(mode==='split'?'Connect Joy-Con · check controller setup':'Connect both Joy-Cons · check controller setup'):status?(mode==='split'?'ZL · left push  /  ZR · right push  /  B · jump':mode==='dual'?'Press ZR to raise both hands':'Press ZL or ZR to prepare both hands'):result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted · '+result.hopCount+' pushes':result.contacts.left||result.contacts.right?'Grip ready · short downward push':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold either ZL or ZR · short downward push';
+   $('room-status').textContent=input.inputPaused?'Mapping controller · movement paused':round?(round.eventUntil>round.elapsed?round.event:round.alert):turning?'Turning · live controls':result.climbStatus?.active?(result.climbStatus.waiting?'Raise then lower the controller slightly':result.climbStatus.phase==='reach'?'Reaching up':result.climbStatus.phase==='pull'?'Wall grip · pulling up':'Climb · alternate R and L'):state.climbing?'Climb contact':state.jump.active?'Jumping':status?.phase==='down'?(mode==='split'?'Pushing palm down':'Hands pushing down'):status?.phase==='plant'?(status.boost?'Two-hand boost!':'Palms contacting floor'):status?.phase==='recover'?'Hands recovering':result.hopping?'Momentum · '+result.hopCount+' pushes':status?.armed?(mode==='dual'?'Both hands ready · press ZL':mode==='opposite'?'Both hands ready · press opposite trigger':'Both hands ready · press L or R'):status&&!status.connected?(mode==='split'?'Connect Joy-Con · check controller setup':'Connect both Joy-Cons · check controller setup'):status?(mode==='split'?'ZL · left push  /  ZR · right push  /  B · jump':mode==='dual'?'Press ZR to raise both hands':'Press ZL or ZR to prepare both hands'):result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted · '+result.hopCount+' pushes':result.contacts.left||result.contacts.right?'Grip ready · short downward push':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold either ZL or ZR · short downward push';
   }
  }
  return {update};

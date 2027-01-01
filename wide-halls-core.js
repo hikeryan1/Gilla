@@ -1,6 +1,6 @@
 // Two original, room-scale yellow halls. Wide circulation is intentional:
 // each floor is organised around three long cross-halls instead of a cell maze.
-export const SIZE=116,HALF=58,HEIGHT=3.42,RISE=3.8,CELL=116/24,SIDE=24,RADIUS=.30;
+export const SIZE=116,HALF=58,HEIGHT=5.5,RISE=5.88,CELL=116/24,SIDE=24,RADIUS=.30;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const copy=p=>({x:p.x,y:p.y??0,z:p.z});
 function rng(seed){let n=seed>>>0;return()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);}
@@ -32,8 +32,8 @@ export function createWideFloor(level,seed=19254){
   const mid=clamp((lo+hi)/2+offset,lo+width/2+.25,hi-width/2-.25),a=mid-width/2,b=mid+width/2;
   const add=(u,v)=>{if(v-u>.06){const c=(u+v)/2,d=v-u+.10;if(axis==='x')wall(value,c,thickness,d);else wall(c,value,d,thickness);}};
   add(lo,a);add(b,hi);
-  if(axis==='x')lintels.push({x:value,z:mid,w:thickness,d:width+.10,y:(HEIGHT+2.64)/2,h:HEIGHT-2.64});
-  else lintels.push({x:mid,z:value,w:width+.10,d:thickness,y:(HEIGHT+2.64)/2,h:HEIGHT-2.64});
+  if(axis==='x')lintels.push({x:value,z:mid,w:thickness,d:width+.10,y:(HEIGHT+3.60)/2,h:HEIGHT-3.60});
+  else lintels.push({x:mid,z:value,w:width+.10,d:thickness,y:(HEIGHT+3.60)/2,h:HEIGHT-3.60});
  }
  const occupied=new Set();
  // Merge some lots into larger galleries with distinctive silhouettes.

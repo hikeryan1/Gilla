@@ -1,5 +1,5 @@
 import {createBackroomsView} from './backrooms-view.js?v=2';
-import {RISE,HEIGHT} from './wide-halls-core.js?v=1';
+import {RISE,HEIGHT} from './wide-halls-core.js?v=2';
 export function createWideHallsView(T,scene,world,renderer){
  scene.background=new T.Color('#a4a16a');scene.fog=new T.FogExp2('#a4a16a',.013);
  scene.add(new T.HemisphereLight('#fff5cd','#8f875f',1.55));
@@ -72,7 +72,7 @@ export function createWideHallsView(T,scene,world,renderer){
   o.position.set((a.x+c.x)/2,(a.y+c.y)/2,(a.z+c.z)/2);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx/L,dy/L,dz/L));stairs.add(o);
  }
  for(const s of world.stairs){
-  const steps=22,len=Math.abs(s.z1-s.z0),depth=len/steps,sign=Math.sign(s.z1-s.z0);
+  const steps=Math.ceil(RISE/.18),len=Math.abs(s.z1-s.z0),depth=len/steps,sign=Math.sign(s.z1-s.z0);
   for(let i=0;i<steps;i++){
    const y=(i+1)*RISE/steps,z=s.z0+sign*(i+.5)*depth;
    b.add(unit,darkWood,s.x,y/2,z,s.w-.2,y,depth+.012);
