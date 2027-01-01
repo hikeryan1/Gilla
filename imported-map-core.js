@@ -1,10 +1,11 @@
 // Static collision and navigation for the authorized GLB map. The raster
 // comes from the supplied mesh; it preserves the floor heights of the ramp
 // and lower room without requiring costly per-frame triangle intersections.
-import {MAP_DATA as M} from './imported-map-data.js?v=49';
-import {MAP_FEATURES} from './imported-map-features.js?v=49';
-const {nx,nz,cell,minX,minZ}=M,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=M.playerRadius??.30,BODY_SCALE=M.bodyScale??1,BODY_HEIGHT=1.50*BODY_SCALE;
-const point=(a)=>({x:a[0],y:0,z:a[1]}),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+import {MAP_DATA as M} from './imported-map-data.js?v=50';
+import {MAP_FEATURES} from './imported-map-features.js?v=50';
+import {MAP_LAYOUT} from './imported-map-layout.js?v=50';
+const {nx,nz}=M,LAYOUT=MAP_LAYOUT.scale,cell=M.cell*LAYOUT,minX=M.minX*LAYOUT,minZ=M.minZ*LAYOUT,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=M.playerRadius??.30,BODY_SCALE=M.bodyScale??1,BODY_HEIGHT=1.50*BODY_SCALE;
+const point=(a)=>({x:a[0]*LAYOUT,y:0,z:a[1]*LAYOUT}),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function decode(s){
  const a=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),view=new DataView(a.buffer),out=new Int16Array(N);
  let j=0;for(let i=0;i<a.length;i+=4){const n=view.getUint16(i,true),v=view.getInt16(i+2,true);out.fill(v,j,j+n);j+=n;}
@@ -13,9 +14,11 @@ function decode(s){
 const g=decode(M.ground),ceil=decode(M.ceiling),wallTop=decode(M.wallTop),wallBottom=decode(M.wallBottom),propTop=decode(M.propTop);
 // Replace the old ladder's rectangular footprint with the larger ladder's
 // true rail/rung spans. The hunter still routes around the solid footprint.
+for(const k of MAP_LAYOUT.clear)propTop[k]=INVALID;
+for(const [k,h] of MAP_LAYOUT.fill)propTop[k]=Math.max(propTop[k],h);
 const ladderSpans=new Map(MAP_FEATURES.ladderCells.map(([i,...heights])=>[i,heights]));
 for(let k=0;k<N;k++){
- const x=minX+(k%nx+.5)*cell,z=minZ+(Math.floor(k/nx)+.5)*cell;
+ const x=M.minX+(k%nx+.5)*M.cell,z=M.minZ+(Math.floor(k/nx)+.5)*M.cell;
  if(x>=27.16&&x<=29.04&&z>=11.98&&z<=13.38&&propTop[k]===258)propTop[k]=INVALID;
 }
 for(const [k,spans] of ladderSpans)propTop[k]=Math.max(propTop[k],...spans);
@@ -24,11 +27,11 @@ for(const [k,spans] of ladderSpans)propTop[k]=Math.max(propTop[k],...spans);
 const stairWest=MAP_FEATURES.stairs.anchorX+(-17.9925-MAP_FEATURES.stairs.anchorX)*MAP_FEATURES.stairs.widthScale;
 const flights=[[-29.724,-23.0385,-985,-492],[-20.211,-13.5255,-492,0]];
 for(let k=0;k<N;k++){
- const x=minX+(k%nx+.5)*cell,z=minZ+(Math.floor(k/nx)+.5)*cell;
- const flight=flights.find(([a,b])=>z>=a-cell*.5&&z<=b+cell*.5);
- if(x<stairWest-cell*.5||x>MAP_FEATURES.stairs.anchorX+cell*.5||!flight)continue;
+ const x=M.minX+(k%nx+.5)*M.cell,z=M.minZ+(Math.floor(k/nx)+.5)*M.cell;
+ const flight=flights.find(([a,b])=>z>=a-M.cell*.5&&z<=b+M.cell*.5);
+ if(x<stairWest-M.cell*.5||x>MAP_FEATURES.stairs.anchorX+M.cell*.5||!flight)continue;
  const [a,b,lo,hi]=flight,expected=lo+(hi-lo)*Math.max(0,Math.min(1,(z-a)/(b-a)));
- const src=Math.floor(k/nx)*nx+Math.floor((-17.32-minX)/cell),sample=g[src];
+ const src=Math.floor(k/nx)*nx+Math.floor((-17.32-M.minX)/M.cell),sample=g[src];
  if(g[k]!==INVALID&&wallTop[k]===INVALID&&propTop[k]===INVALID)g[k]=Math.abs(sample-expected)<32?sample:Math.round(expected);
 }
 function featureBlocks(k,feet,head){
@@ -130,7 +133,9 @@ function hunterWall(player){
  });return best;
 }
 const floor={level:0,bounds,navStep:.60,height:4,clear,solidClear:clear,airClear,line,sight,grip,clipHand,elevation,ceilingAt,hunterWall,walls:[],furniture:[],fixtures:[],holes:[]};
-export const IMPORTED_MAP_INFO={dimensions:M.dimensions,scale:M.sourceScale,parts:M.parts,renderScale:M.renderScale??[1,1,1],playerRadius:PLAYER_RADIUS,bodyScale:BODY_SCALE,spawnYaw:M.spawnYaw??0,removedFurniture:M.removedFurniture??0,removedTriangles:M.removedTriangles??0,furnitureTrim:M.furnitureTrim??{},freedFurnitureSamples:M.freedFurnitureSamples??[],lamps:M.lamps,spawn:M.spawn,hunter:M.hunter,patrol:M.patrol};
+const sourceRenderScale=M.renderScale??[1,1,1];
+const scaledPoint=a=>[a[0]*LAYOUT,a[1]*LAYOUT,a[2]];
+export const IMPORTED_MAP_INFO={dimensions:M.dimensions.map(x=>x*LAYOUT),scale:M.sourceScale,parts:M.parts,sourceRenderScale,renderScale:[sourceRenderScale[0]*LAYOUT,sourceRenderScale[1],sourceRenderScale[2]*LAYOUT],layoutScale:LAYOUT,playerRadius:PLAYER_RADIUS,bodyScale:BODY_SCALE,spawnYaw:M.spawnYaw??0,removedFurniture:M.removedFurniture??0,removedTriangles:M.removedTriangles??0,furnitureTrim:M.furnitureTrim??{},freedFurnitureSamples:M.freedFurnitureSamples??[],lamps:M.lamps.map(([x,y,z])=>[x*LAYOUT,y,z*LAYOUT]),spawn:scaledPoint(M.spawn),hunter:scaledPoint(M.hunter),patrol:M.patrol.map(scaledPoint)};
 // Player-only height-aware body collision. Low ledges and furniture retain
 // their solid height, but can be cleared by the feet or used as landing
 // surfaces. The hunter's planar navigation is unchanged.
@@ -164,7 +169,7 @@ export function createImportedMap(){
   for(let i=0;i<n;i++){const a={x:p.x+dx/n,z:p.z};if(attempt(a))p.x=a.x;const b={x:p.x,z:p.z+dz/n};if(attempt(b))p.z=b.z;}
   nav.base=elevation(p)??nav.base;p.y=clamp(wanted.y??p.y,0,Math.max(0,Math.min(bounds.maxClimb,ceilingAt(p)-nav.base-2.30)));last={...p};return p;
  }
- function resolveAvatar(old,wanted,r=PLAYER_RADIUS){
+ function resolveAvatar(old,wanted,r=PLAYER_RADIUS,followTerrain=false){
   if(distance(last,old)>.001)nav.base=elevation(old)??nav.base;
   const startBase=nav.base,oldFeet=startBase+(old.y??0),grounded=(old.y??0)<=.002&&(wanted.y??0)<=.002;
   const descending=(wanted.y??0)<=(old.y??0),requestedFeet=startBase+(wanted.y??0);
@@ -175,13 +180,19 @@ export function createImportedMap(){
   const candidate=(q,currentFeet)=>{
    const floorY=elevation(q);if(floorY===null)return null;
    let fy=currentFeet;
-   if(grounded&&Math.abs(floorY-currentFeet)<=.50&&clear(q,r))fy=floorY;
+   const previousFloor=elevation(p),rise=previousFloor===null?Infinity:floorY-previousFloor;
+   // A push is a short bound relative to the local walkable surface,
+   // not a fixed global-height projectile. Follow genuine step/ramp
+   // changes, but never raise the avatar through a vertical wall.
+   const terrain=followTerrain&&previousFloor!==null&&Math.abs(rise)<=.50&&currentFeet>=previousFloor-.08&&currentFeet<=previousFloor+.54;
+   if(terrain)fy=Math.max(floorY,currentFeet+rise);
+   else if(grounded&&Math.abs(floorY-currentFeet)<=.50&&clear(q,r))fy=floorY;
    if(floorY>fy+.045)return null;
    const support=supportBelow(q,Math.max(oldFeet,currentFeet),r);
    // A downward sweep lands on the top it actually reaches, never snaps
    // up through a tall object or a floor above the jump.
    if(descending&&support!==null&&support>fy&&support<=oldFeet+.045)fy=support;
-   if(!bodyFits(q,fy,r,BODY_HEIGHT,grounded?.60:.12))return null;
+   if(!bodyFits(q,fy,r,BODY_HEIGHT,(grounded||terrain)?.60:.12))return null;
    return fy;
   };
   const dx=wanted.x-old.x,dz=wanted.z-old.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.055));
@@ -192,7 +203,7 @@ export function createImportedMap(){
    }
   }
   const floorY=elevation(p)??startBase,support=supportBelow(p,Math.max(oldFeet,feet),r)??floorY;
-  if(descending&&feet<=support+.035&&support<=oldFeet+.045){feet=support;nav.base=support;landed=true;}
+  if(descending&&feet<=support+.035&&(support<=oldFeet+.045||(followTerrain&&Math.abs(support-floorY)<.025&&floorY-startBase<=.50))){feet=support;nav.base=support;landed=true;}
   else if(grounded&&Math.abs(feet-floorY)<=.045){nav.base=floorY;landed=true;}
   else nav.base=floorY;
   p.y=Math.max(0,feet-nav.base);
@@ -211,6 +222,20 @@ export function createImportedMap(){
   }
   return p;
  }
- const environment={resolve:resolveAvatar,resolveHand:clipAvatarHand,surface:()=> 'floor',wallContact:()=>null,bodyScale:BODY_SCALE,heightAware:true,maxClimb:bounds.maxClimb,jumpHeight:2.50,jumpForwardSpeed:6.8,airCatch:true,interruptJump:true,pushProfile:{scale:1.45,singleCap:11.8,chordCap:16.5,forceSingle:8,forceChord:16,airDrag:.55,groundDrag:8.4,hopScale:1.16,assistScale:1.35},climbBounds:bounds,climbTarget:(p,side,yaw,reach)=>grip(p,side,yaw,reach,BODY_SCALE,distance(p,last)<.001?nav.base:null)};
+ function resolveFloorHand(a,b,shoulder,reach){
+  const base=nav.base;
+  // Project the virtual palm onto the actual tread/slope, not a flat
+  // plane through the player's feet. Shorten a reach near the edge.
+  for(const t of [1,.85,.70,.55,.40,.25,0]){
+   const q={x:shoulder.x+(b.x-shoulder.x)*t,z:shoulder.z+(b.z-shoulder.z)*t};
+   const h=supportBelow(q,base+.38,.025);if(h===null||Math.abs(h-base)>.52)continue;
+   const target={...q,y:h-base+.058};
+   if(Math.hypot(target.x-shoulder.x,target.y-shoulder.y,target.z-shoulder.z)>reach-.012)continue;
+   if(!bodyFits(q,h+.058,.025,.035,.16))continue;
+   return target;
+  }
+  return null;
+ }
+ const environment={resolve:resolveAvatar,resolveMovement:(a,b,options)=>resolveAvatar(a,b,PLAYER_RADIUS,!!options?.followTerrain),resolveHand:clipAvatarHand,resolveFloorHand,surface:()=> 'floor',wallContact:()=>null,bodyScale:BODY_SCALE,heightAware:true,maxClimb:bounds.maxClimb,jumpHeight:2.50,jumpForwardSpeed:6.8,airCatch:true,interruptJump:true,pushProfile:{scale:1,singleBase:3.4,singleCadence:1.45,singleCap:5.6,chordMultiplier:2.60,chordCap:14.5,forceSingle:5.5,forceChord:15,airDrag:.55,groundDrag:8.4,hopScale:1.08,assistScale:1.35},climbBounds:bounds,climbTarget:(p,side,yaw,reach)=>grip(p,side,yaw,reach,BODY_SCALE,distance(p,last)<.001?nav.base:null)};
  return {imported:true,floors:[floor],nav,spawn,spawnYaw:M.spawnYaw??0,hunterSpawn,patrol:[M.patrol.map(point)],bounds,stairs:[],reset,resolve,clipHand:clipAvatarHand,handSurfaceAt,surfaceAt:p=>elevation(p)??nav.base,environment,activeFloor:()=>floor};
 }

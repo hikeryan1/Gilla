@@ -1,7 +1,7 @@
 // Camera-relative wrist targets and sample-timed, trigger-gated locomotion.
 import {clamp,relativeDepth} from './joy-motion-core.js?v=3';
 import {createButtonPush,clearButtonPush,updateButtonIntent,readyWrist,smoothstep,mixWrist,CHORD_WINDOW} from './joy-button-push-core.js?v=6';
-import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=49';
+import {createWallClimb,stepWallClimb} from './joy-wall-climb-core.js?v=50';
 import {createVisualMemory,updateVisualMemory,handScreenX,sideX,bodyTrackedWrist,constrainTrackedWrist} from './joy-arm-visual-core.js?v=3';
 export const ROOM={minX:-6.5,maxX:6.5,minZ:-8.5,maxZ:8.5,eye:1.42,maxClimb:3.02};
 const SIDES=['left','right'];
@@ -55,10 +55,11 @@ function floorAnchor(s,k,hand,yaw,environment){
  const radius=Math.sqrt(Math.max(0,(armReach-.045)**2-dy**2));
  const dx=wanted.x-sh.x,dz=wanted.z-sh.z,n=Math.hypot(dx,dz),reach=Math.min(radius,n,.79*scale);
  let p={x:sh.x+dx/Math.max(.001,n)*reach,y:.058,z:sh.z+dz/Math.max(.001,n)*reach};
- if(environment?.resolveHand)p=environment.resolveHand(s.pos,p);
+ if(environment?.resolveFloorHand){p=environment.resolveFloorHand(s.pos,p,sh,armReach);if(!p)return null;}
+ else if(environment?.resolveHand)p=environment.resolveHand(s.pos,p);
  else p={x:clamp(p.x,ROOM.minX+.085,ROOM.maxX-.085),y:p.y,z:clamp(p.z,ROOM.minZ+.085,ROOM.maxZ-.085)};
  if(distance(sh,p)>armReach)return null;
- return {point:p,normal:v(0,1,0),type:'floor'};
+ return {point:p,normal:v(0,1,0),type:'floor',...(environment?.resolveFloorHand?{surfaceLocked:true}:{})};
 }
 function practiceWall(s,hand,yaw){
  const p=s.pos,h=handWorld(p,hand,yaw),dy=clamp(h.y,.20,4.25),dx=h.x-p.x,dz=h.z-p.z;
@@ -141,7 +142,7 @@ function addPush(s,force,vertical,source,sides,at,count=true,profile=null){
 }
 function resolvePlayer(s,old,environment){
  const wanted={...s.pos};
- const resolved=environment?environment.resolve(old,wanted):boundPosition({...wanted});
+ const resolved=environment?(environment.resolveMovement?environment.resolveMovement(old,wanted,{followTerrain:!s.jump.active&&!s.climbing}):environment.resolve(old,wanted)):boundPosition({...wanted});
  s.pos.x=resolved.x;s.pos.z=resolved.z;s.pos.y=clamp(resolved.y,0,environment?.heightAware?Infinity:environment?(environment.maxClimb??2.1):ROOM.maxClimb);
  // Keep the forward jump impulse while rising against a low ledge.
  // Collision still blocks every substep until the feet clear its top.
@@ -149,6 +150,12 @@ function resolvePlayer(s,old,environment){
  if(!vaultRise&&Math.abs(s.pos.x-wanted.x)>.00001)s.velocity.x=0;
  if(!vaultRise&&Math.abs(s.pos.z-wanted.z)>.00001)s.velocity.z=0;
  if(environment?.heightAware){
+  // A planted palm keeps its absolute height when the floor reference
+  // changes while climbing a ramp or stepping onto another tread.
+  if(resolved.baseShift){
+   const anchors=new Set([...Object.values(s.buttonPush.active?.targets??{}),...Object.values(s.buttonPush.anchors),...Object.values(s.anchors),...Object.values(s.wallClimb.anchors),s.wallClimb.target,s.motion.assistPlant,...Object.values(s.contacts).map(c=>c?.anchor)]);
+   for(const a of anchors)if(a?.point&&(a.surfaceLocked||a.type==='wall'))a.point.y-=resolved.baseShift;
+  }
   if(s.jump.active&&Number.isFinite(s.jump.peak))s.jump.peak-=resolved.baseShift??0;
   if(resolved.ceilingHit&&s.velocity.y>0)s.velocity.y=0;
   if(resolved.landed&&s.velocity.y<=0){s.velocity.y=0;s.jump.active=false;s.hop=null;}
@@ -224,8 +231,8 @@ function updateButtonPush(s,control,dt,yaw,environment,gain,at){
     // another huge impulse on top of every press. Carry momentum through
     // landing, but never launch an uncommanded hop.
     const profile=split?environment?.pushProfile:null;
-    const cadence=clamp((active.power-1)/.72,0,1),single=clamp((3.75+cadence*3.55)*(split?1.12:1)*gain/1.65*(profile?.scale??1),1.4,profile?.singleCap??8.2);
-    const boost=split&&active.chord&&valid.length===2,target=boost?Math.min(profile?.chordCap??11.4,single*1.8):single,blend=boost?.96:.88,limit=boost?(profile?.forceChord??11):(profile?.forceSingle??5.5);
+    const cadence=clamp((active.power-1)/.72,0,1),single=clamp(((profile?.singleBase??3.75)+cadence*(profile?.singleCadence??3.55))*(split?1.12:1)*gain/1.65*(profile?.scale??1),1.4,profile?.singleCap??8.2);
+    const boost=split&&active.chord&&valid.length===2,target=boost?Math.min(profile?.chordCap??11.4,single*(profile?.chordMultiplier??1.8)):single,blend=boost?.96:.88,limit=boost?(profile?.forceChord??11):(profile?.forceSingle??5.5);
     const force=v(clamp((dir.x*target-s.velocity.x)*blend,-limit,limit),0,clamp((dir.z*target-s.velocity.z)*blend,-limit,limit));
     addPush(s,force,(boost?1.95+cadence*.25:1.39+cadence*.20)*(profile?.hopScale??1),'button',valid,at,true,profile);
    }else{
