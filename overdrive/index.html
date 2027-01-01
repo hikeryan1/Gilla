@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#11191f"><title>OVERDRIVE — Industrial Circuit</title>
+<link rel="stylesheet" href="./style.css?v=1">
+</head><body>
+<main id="game">
+<canvas id="view" aria-label="3D driving arena"></canvas>
+<div class="top">
+ <div class="brand"><span class="mark">OD</span><div><b>OVERDRIVE</b><small>INDUSTRIAL CIRCUIT</small></div></div>
+ <div class="status"><span id="controller-status">Joy-Con · not connected</span><span id="motion-status">Motion · off</span></div>
+ <div class="actions"><button id="recenter" aria-label="Recenter view">Recenter</button><button id="fullscreen">Full screen</button><button id="pause" aria-label="Pause and settings">Ⅱ</button></div>
+</div>
+<div id="hud" hidden>
+ <div id="score-wrap"><small>FREESTYLE SCORE</small><strong id="score">0</strong><div id="combo"></div></div>
+ <div class="map"><canvas id="map" width="240" height="240" aria-label="Arena map"></canvas><small>INDUSTRIAL CIRCUIT</small></div>
+ <div class="bottom-hud"><div class="speed"><span id="speed">0</span><small>KM/H</small><div id="gear">D · 1</div></div><div class="boost"><div><small>NITRO</small><span id="nitro-value">100%</span></div><div class="meter"><i id="nitro"></i></div><div id="car-state">READY</div></div></div>
+</div>
+<div id="touch" hidden>
+ <div id="steering" class="stick"><div></div><span>STEER</span></div>
+ <div class="pedals"><button id="touch-drift" class="small">DRIFT</button><button id="touch-boost" class="small">NITRO</button><button id="touch-brake">BRAKE</button><button id="touch-gas">GAS</button></div>
+</div>
+<div id="start" class="overlay"><div class="panel start-panel">
+ <div class="eyebrow">FREE DRIVE / 01</div><h1>OVER<span>DRIVE</span></h1><p>Drift through the industrial testing circuit. Hit the ramps, build speed and explore the arena in your own way.</p>
+ <div class="legend"><span>ZR <b>Accelerate</b></span><span>ZL <b>Brake</b></span><span>L <b>Drift</b></span><span>R <b>Nitro</b></span><span>Left stick <b>Steer</b></span><span>Motion <b>Look</b></span></div>
+ <label><input id="start-motion" type="checkbox" checked> Enable device-orientation view</label><label><input id="start-audio" type="checkbox" checked> Engine sound</label>
+ <button class="primary" id="start-drive" disabled>Loading circuit…</button><p class="hint" id="load-status">Preparing 3D scene.</p>
+ <p class="hint">Seated play · handheld display · Joy-Cons, keyboard or touch.</p>
+</div></div>
+<div id="settings" class="overlay" hidden><div class="panel settings-panel">
+ <header><h2>Paused</h2><button id="close">Resume</button></header>
+ <div class="settings-grid">
+ <button id="motion">Enable motion</button><button id="camera">Camera: cockpit</button><button id="reset">Reset vehicle</button><button id="engine">Engine: on</button>
+ <label><input type="checkbox" id="manual"> Manual gears (right stick ↑/↓)</label><label><input type="checkbox" id="sound" checked> Engine audio</label>
+ <label><input type="checkbox" id="touch-toggle"> Touch driving controls</label><label><input type="checkbox" id="mirror-toggle" checked> Live rear mirror</label>
+ <label>Steering sensitivity <input id="sensitivity" type="range" min=".55" max="1.45" step=".05" value="1"></label>
+ <label>Render quality <select id="quality"><option value=".8">Performance</option><option selected value="1.25">Balanced</option><option value="2">Sharp</option></select></label>
+ </div>
+ <h3>Joy-Con mapping</h3><small id="map-status">Default paired Joy-Con layout. Map a control if its button is wrong.</small><div id="bindings"></div><button id="clear-map">Restore defaults</button>
+ <h3>Keyboard</h3><p class="hint">W/S accelerate/brake • A/D steer • Space drift • Shift nitro • C recenter • V camera • Backspace reset • H horn • F headlights • M engine • U/J shift • Esc pause. Drag the view when motion is off.</p>
+ </div></div>
+<div id="toast" role="status" hidden></div>
+</main><script type="module" src="./app.js?v=1"></script>
+</body></html>
