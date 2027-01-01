@@ -3,25 +3,15 @@ import {LEVELS,createComplexFloor,getInteraction,interactionText,stepPower,toggl
 import {createFacilityAudio} from './facility-audio.js?v=3';
 import {createFacilityView} from './facility-view.js?v=3';
 import {readGamepads} from './controller-test-core.js';
-import {CONTROLS,defaultBindings,matchingDevice,axisValue,learnBinding,stickVector} from './joy-pad-core.js?v=3';
+import {matchingDevice,learnBinding,stickVector} from './joy-pad-core.js?v=3';
+import {FACILITY_CONTROLS as controls,facilityBindings,facilityValue,mappingCandidates,applyFacilityBinding} from './facility-pad-core.js?v=1';
 import {attachGameFullscreen} from './fullscreen-core.js';
 const $=id=>document.getElementById(id),el=$('facility'),panel=$('settings-panel'),keys=new Set();
-const activeControls=CONTROLS.filter(c=>['leftX','leftY','rightX','rightY','push','climbLeft'].includes(c.name));
-const crouchControl={name:'crouch',side:'right',kind:'button',index:0,label:'B · Crouch'};
-const interactControl={name:'interact',side:'right',kind:'button',index:1,label:'A · Interact'};
-const controls=[...activeControls,crouchControl,interactControl];
 const labels={leftX:'Left stick →',leftY:'Left stick ↑',rightX:'Right stick →',rightY:'Right stick ↑',push:'ZL · Sprint',climbLeft:'L · Flashlight',crouch:'B · Crouch',interact:'A · Interact'};
 let saved={};try{saved=JSON.parse(localStorage.getItem('sector-zero-pad-v1')||localStorage.getItem('gilla-pad-v2')||'{}')||{};}catch{}
 const save=()=>{try{localStorage.setItem('sector-zero-pad-v1',JSON.stringify(saved));}catch{}};
 const poll=()=>{try{return readGamepads(navigator.getGamepads?.()||[]);}catch{return [];}};
 const pressed=b=>!!b?.pressed||b?.value>=.65;
-const paired=d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id)||d.mapping==='standard'&&d.axes.length>=4&&!/joy-con\s*\([lr]\)/i.test(d.id);
-function bindings(devices){
- const b=defaultBindings(devices,saved);
- for(const c of [crouchControl,interactControl]){if(matchingDevice(devices,saved[c.name]))b[c.name]=saved[c.name];else {const d=devices.find(d=>paired(d)&&d.buttons[c.index]);if(d)b[c.name]={kind:'button',index:c.index,id:d.id,key:d.key};}}
- return Object.fromEntries(controls.filter(c=>b[c.name]).map(c=>[c.name,b[c.name]]));
-}
-const value=(d,b)=>!b||!d?0:b.kind==='axis'?axisValue(d.axes[b.index],b):Number(pressed(d.buttons[b.index]));
 let mapping=null,baseline=[],previous=[],waitUntil=0,neutral=false,flashlight=true,lastFlash=false;
 const rows={};
 for(const c of controls){
@@ -151,9 +141,9 @@ async function start(){
   if(mapping){
    if(!devices.length){neutral=true;waitUntil=now+250;previous=baseline=[];}
    else if(neutral&&now>=waitUntil&&devices.every(d=>d.buttons.every(b=>!pressed(b)))){baseline=previous=devices;neutral=false;$('map-status').textContent='Now '+(mapping.kind==='axis'?'move ':'press ')+labels[mapping.name]+'.';}
-   else if(!neutral){const known=bindings(devices);delete known[mapping.name];const b=learnBinding(mapping,baseline,previous,devices,known);if(b){saved[mapping.name]=b;save();$('map-status').textContent=labels[mapping.name]+' mapped.';cancelMap();}}
+   else if(!neutral){const current=facilityBindings(devices,saved),known=mappingCandidates(current,mapping.name);const b=learnBinding(mapping,baseline,previous,devices,known);if(b){applyFacilityBinding(saved,mapping.name,b,current);save();$('map-status').textContent=labels[mapping.name]+' mapped.';cancelMap();}}
   }
-  const b=bindings(devices),values={};for(const c of controls)values[c.name]=value(matchingDevice(devices,b[c.name]),b[c.name]);
+  const b=facilityBindings(devices,saved),values={};for(const c of controls)values[c.name]=facilityValue(matchingDevice(devices,b[c.name]),b[c.name]);
   const left=stickVector({available:!!b.leftX&&!!b.leftY,x:values.leftX,y:values.leftY},.17),right=stickVector({available:!!b.rightX&&!!b.rightY,x:values.rightX,y:values.rightY},.15);
   const paused=!panel.hidden||!!mapping||document.hidden||!!dialog||!!travel,flash=!!values.climbLeft;
   const interact=!!values.interact,cancel=!!values.crouch;
