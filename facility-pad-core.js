@@ -1,5 +1,5 @@
 import {CONTROLS,defaultBindings,matchingDevice,sameBinding,axisValue} from './joy-pad-core.js?v=3';
-const active=CONTROLS.filter(c=>['leftX','leftY','rightX','rightY','push','climbLeft'].includes(c.name));
+const active=CONTROLS.filter(c=>['leftX','leftY','rightX','rightY','push','climbLeft','climbRight','grabRight'].includes(c.name));
 const faces=[
  {name:'crouch',side:'right',kind:'button',index:0,label:'B · Crouch'},
  {name:'interact',side:'right',kind:'button',index:1,label:'A · Interact'}

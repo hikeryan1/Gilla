@@ -1,7 +1,7 @@
 // Original non-musical sound effects: ventilation, contact footsteps, metal
 // creaks, door motors. Everything is synthesized locally and opt-in.
 export function createFacilityAudio(){
- let ctx=null,master=null,amb=null,enabled=false,stepDistance=0,side=1,nextNoise=12,clock=0,buffers={};
+ let ctx=null,master=null,amb=null,enabled=false,stepDistance=0,side=1,nextNoise=12,clock=0,hunterStep=0,buffers={};
  function noiseBuffer(seconds,kind){
   const b=ctx.createBuffer(1,Math.ceil(seconds*ctx.sampleRate),ctx.sampleRate),a=b.getChannelData(0);let smooth=0;
   for(let i=0;i<a.length;i++){
@@ -38,6 +38,12 @@ export function createFacilityAudio(){
   }
   if(amb&&ctx)amb.gain.setTargetAtTime(layout.power.mode==='emergency'?.14:.48,ctx.currentTime,.5);
  }
+ function hunter(dt,p,h,level){
+  if(!enabled||!h||h.level!==level||h.moving<.25)return;
+  const dx=h.x-p.x,dz=h.z-p.z,n=Math.max(.3,Math.hypot(dx,dz));if(n>18){hunterStep=0;return;}
+  hunterStep+=dt*h.moving;if(hunterStep>.85){hunterStep%=.85;const pan=(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw))/n;
+   sound('step',Math.min(1.35,4.5/(n+2)),pan,.62);if(h.state==='chase'&&n<7)sound('metal',.14,pan,.65);}
+ }
  function visibility(hidden){if(ctx){if(hidden)ctx.suspend();else if(enabled)ctx.resume();}}
- return {setEnabled,update,visibility,door:()=>sound('motor',.65),lift:()=>sound('motor',.8,0,.7),power:()=>sound('metal',.55,0,.6)};
+ return {setEnabled,update,hunter,visibility,signal:()=>sound('metal',.38,0,.83),decoy:()=>sound('metal',.57,0,1.5),door:()=>sound('motor',.65),lift:()=>sound('motor',.8,0,.7),power:()=>sound('metal',.55,0,.6)};
 }

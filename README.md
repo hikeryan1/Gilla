@@ -1,3 +1,16 @@
+# Sector Zero — Two-minute Survival (v31)
+
+The facility is now a survival horror round. **The only win condition is staying uncaught for 120 active seconds.** There are no keycards, required pickups, missions, attacks or escape objectives. Start Survival or choose Explore Facility for the non-combat, enemy-free environment preview.
+
+- A single original automaton, the Warden, patrols and investigates noise, sees along clear sightlines, remembers your last location, opens closed bulkheads and follows through the lift. It cannot fit inside crawl ducts. Being found ends the round with a non-graphic result screen.
+- Sprint with ZL or Shift; stamina drains and regenerates when you rest. Crouch with B or C. Hide using A/E at marked accessible lockers, furniture or storage alcoves, and press A/E to leave. Hiding uses concealed camera framing adjacent to the relevant furniture, not a full animated locker interior.
+- Flashlight with L/F, inventory X/I, optional noise emitter R/Q. Two emitters per round; no pickups are required.
+- Optional locally synthesized spatial creature footsteps, ventilation, mechanical sounds, and on-screen emergency notices. Original first-person gloves and flashlight render separately from the world.
+- All three previously built floors, doors, lift, live CCTV, lights, terminals and sharp graphics settings remain. Menus/hidden tabs pause the round; interacting with terminals or the elevator does not pause survival.
+- Use the original controller mapping settings if needed. The physical paired iPad A/B correction from v30.1 remains.
+
+---
+
 # Sector Zero — Interactive Facility Expansion (v30)
 
 The environment preview now has three original connected underground floor plans: B01 research and containment (original floor retained), B02 engineering and logistics, B03 restricted archive. Each has its own layout, furniture, power state, working bulkheads, lift, ventilation bypass and surveillance views. There are 270 walkable/map cells and 54 animated standard bulkheads across the three floors (plus six duct mouths). No enemies, combat or missions have been added.

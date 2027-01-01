@@ -82,9 +82,10 @@ export function createComplexFloor(id){
  });
  return layout;
 }
-export function getInteraction(layout,p,maxDistance=2.45){
+export function getInteraction(layout,p,maxDistance=2.45,filter=()=>true){
  const fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw);let best=null,score=Infinity;
  for(const i of layout.interactables){
+  if(!filter(i))continue;
   const dx=i.x-p.x,dz=i.z-p.z,distance=Math.hypot(dx,dz);
   if(distance>maxDistance||distance<.04)continue;
   const dot=(dx*fx+dz*fz)/distance;

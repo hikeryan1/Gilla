@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101617">
-<title>Sector Zero — Facility Preview</title>
-<link rel="stylesheet" href="facility.css?v=3">
+<title>Sector Zero — Survival</title>
+<link rel="stylesheet" href="facility.css?v=4">
 </head>
 <body>
-<main id="facility" aria-label="Sector Zero first-person facility preview">
+<main id="facility" aria-label="Sector Zero first-person survival game">
   <div id="loading" role="status"><strong>SECTOR ZERO</strong><span>Loading sublevel 01…</span></div>
   <div class="hud">
     <div class="location"><span class="location-code" id="zone-code">A-01</span><div><strong id="zone-title">ARRIVAL / TRANSIT</strong><small id="floor-code">B01 · MAIN DISTRIBUTION</small></div></div>
@@ -17,7 +17,21 @@
       <button id="fullscreen">Full screen</button>
     </div>
   </div>
+  <div id="survival-hud" hidden><strong id="survival-time">02:00</strong><div class="stamina-line"><span>STAMINA</span><div class="stamina-track"><i id="stamina-bar"></i></div></div><small id="decoy-count">2 noise emitters</small></div>
+  <div id="round-cue" role="status" hidden></div>
+  <div id="hide-mask" hidden aria-hidden="true"></div>
   <div class="reticle" aria-hidden="true"></div>
+  <div id="round-menu" hidden>
+    <section class="round-card" aria-label="Survival mode">
+      <span class="round-eyebrow">SUBLEVEL 01 · RESEARCH COMPLEX</span>
+      <h1 id="round-title">SECTOR ZERO</h1>
+      <p id="round-description">The Warden is roaming the facility. Stay out of its sight for two minutes. Use doors, hiding places and the lift to move between levels.</p>
+      <div id="round-result" hidden></div>
+      <div class="round-actions"><button id="start-survival">Start survival <kbd>A</kbd></button><button id="start-explore">Explore facility <kbd>B</kbd></button></div>
+      <label class="sound-start"><input id="sound-start" type="checkbox" checked> Enable sound effects</label>
+      <small>Left stick move · Right stick look · ZL sprint · B crouch · A interact</small>
+    </section>
+  </div>
   <div id="interaction-wrap" hidden><button id="interaction" aria-label="Interact with nearby object"><kbd>A</kbd> <span id="interaction-label">Interact</span></button></div>
   <div class="status-toast" id="toast" role="status" hidden></div>
   <div id="camera-banner" hidden><span class="camera-dot"></span><strong id="feed-title">CAM 01</strong><span>LIVE SECURITY FEED</span></div>
@@ -28,7 +42,7 @@
     <small id="dialog-hint">Choose with the left stick, confirm with A.</small>
   </aside>
   <div id="travel-overlay" hidden role="status"><strong id="travel-title">LIFT IN TRANSIT</strong><span id="travel-detail">Moving to sublevel…</span><div class="travel-track"><i id="travel-progress"></i></div></div>
-  <div class="bottom-hud"><span id="controller-status" role="status">Joy-Cons: press a button to connect</span><button id="flashlight" aria-pressed="true">Flashlight on <kbd>L</kbd></button></div>
+  <div class="bottom-hud"><span id="controller-status" role="status">Joy-Cons: press a button to connect</span><div class="utility-actions"><button id="inventory" hidden>Inventory <kbd>X</kbd></button><button id="use-decoy" hidden>Decoy <kbd>R</kbd></button><button id="flashlight" aria-pressed="true">Flashlight on <kbd>L</kbd></button></div></div>
   <div class="touch-layer" id="touch-layer" hidden>
     <div class="touch-stick" id="move-stick" aria-label="Move touch joystick"><span></span><small>MOVE</small></div>
     <div class="touch-actions"><button id="touch-run">Run</button><button id="touch-crouch">Crouch</button></div>
@@ -36,18 +50,18 @@
   </div>
   <aside id="settings-panel" hidden aria-label="Controls and display settings">
     <div class="settings-head"><h1>Sector Zero</h1><button id="close-settings" aria-label="Close settings">Close</button></div>
-    <p>Explore the facility. Three sublevels, interactive systems and hidden passages. No enemies or objectives yet.</p>
-    <div class="control-list"><span>Movement</span><b>Left stick / WASD</b><span>Look</span><b>Right stick / arrows</b><span>Sprint</span><b>ZL / Shift</b><span>Crouch</span><b>B / C</b><span>Flashlight</span><b>L / F</b><span>Interact</span><b>A / E</b></div>
+    <p>Explore the facility. Survive for two minutes, or freely explore the facility without the Warden.</p>
+    <div class="control-list"><span>Movement</span><b>Left stick / WASD</b><span>Look</span><b>Right stick / arrows</b><span>Sprint</span><b>ZL / Shift</b><span>Crouch</span><b>B / C</b><span>Flashlight</span><b>L / F</b><span>Interact</span><b>A / E</b><span>Inventory</span><b>X / I</b><span>Noise decoy</span><b>R / Q</b></div>
     <div class="settings-row"><label for="sensitivity">Look sensitivity</label><input id="sensitivity" type="range" min=".4" max="1.8" step=".1" value="1"></div>
     <div class="settings-row"><label for="quality">Render quality</label><select id="quality"><option value="low">Performance</option><option value="medium">Balanced</option><option value="high" selected>High · sharp</option></select></div>
     <div class="settings-row"><label for="touch-enabled">Touch controls</label><input id="touch-enabled" type="checkbox"></div>
     <div class="settings-row"><label for="motion">Reduced camera motion</label><input id="motion" type="checkbox" checked></div>
     <div class="settings-row"><label for="ambient">Ambient sound & footsteps</label><input id="ambient" type="checkbox"></div>
-    <button id="return-spawn">Return to entrance</button>
+    <button id="return-spawn">Restart / return to entrance</button> <button id="mode-menu">Mode menu</button>
     <details><summary>Joy-Con mapping</summary><p id="map-status" role="status">Paired Joy-Cons are detected automatically. Map individual sticks/buttons if needed.</p><div id="map-list"></div><div class="settings-row"><button id="cancel-map" hidden>Cancel mapping</button><button id="reset-map">Reset mapping</button></div></details>
     <details><summary>Previous project</summary><a href="gilla-escape.html">Gilla escape preview</a><a href="practice-room.html">Gilla practice room</a><a href="controller-test.html">Controller tester</a></details>
   </aside>
 </main>
-<script type="module" src="facility-app.js?v=4"></script>
+<script type="module" src="facility-app.js?v=5"></script>
 </body>
 </html>
