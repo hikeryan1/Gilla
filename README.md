@@ -386,3 +386,9 @@ See [map notes](assets/maps/CREDITS.md). Run `node --test tests/*.test.mjs` for 
 ### v46 — Wider imported halls
 
 The same supplied map is now 1.5× larger horizontally (approximately 89 × 79 m), with ceiling height and other vertical geometry increased by about 18%. Furniture, wall details, original textures and baked lighting retain their relative positions. The map reuses the existing compressed model and applies a render transform aligned to freshly baked collision and navigation data. The player's collision radius decreases from 0.30 m to 0.24 m, while the hunter retains its previous radius. The map's collision surface remains at 0.16 m resolution. All ten patrol locations, the lower area, virtual wall grips and the forward jump remain supported; controls and movement speed are unchanged.
+
+### v47 — Clearer corridors and higher jump
+
+The imported map retains its 89 × 79 m footprint and existing controls. The dedicated forward jump height increases from 2.15 m to 2.50 m (about 16%), subject to the existing solid ceiling and wall-climb limit. The horizontal launch speed remains unchanged.
+
+54 selected decorative furniture meshes are removed from the visible batches and the collision raster, including the large central pile, a full middle office desk/chair row, repeated lower-room chairs, and loose corridor/ramp obstacles. Remaining furniture, walls, wallpaper, lamps, stairs, doors and original textures are retained. Removing the furniture clears about 70 m² of occupied collision footprint; the smaller motion-clearance radius from V46 remains. The original cached compressed map is reused, with the omitted triangles filtered at load time. Hunter navigation and sight use the updated collision field.

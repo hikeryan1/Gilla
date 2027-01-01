@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {createImportedMap,IMPORTED_MAP_INFO} from '../imported-map-core.js';
+import {trimBatchIndex,trimFurnitureMeshes} from '../imported-map-trim.js';
 import {createHunter,createHunterGrid,stepHunter,HUNTER} from '../halls-hunter-core.js';
 import {createRoomState,roomStep} from '../joy-room-core.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -42,7 +43,7 @@ test('forward jump still launches and respects the supplied ceiling and floor',(
  const trigger={left:false,right:false,available:{left:true,right:true}},f=w.floors[0];let apex=0;
  for(let i=0;i<280;i++){roomStep(s,{at:i*1000/120,dt:1/120,cameraOn:false,trigger,environment:w.environment,sensitivity:1.65,buttonControl:{mode:'split',profile:'rhythm',trigger,enabled:true},jumpControl:{pressed:i===8,available:true,enabled:true}});
   apex=Math.max(apex,s.pos.y);assert(f.clear(s.pos,IMPORTED_MAP_INFO.playerRadius));assert(s.pos.y+w.nav.base+1.42<=f.ceilingAt(s.pos)+.01);}
- assert(apex>1.8);assert(s.travel>.5);assert.equal(s.pos.y,0);
+ assert.equal(w.environment.jumpHeight,2.50);assert(apex>2.45&&apex<=2.51);assert(s.travel>.5);assert.equal(s.pos.y,0);
 });
 test('virtual wall grips can be acquired on supplied solid wall faces',()=>{
  const w=createImportedMap(),f=w.floors[0],grid=createHunterGrid(f);let near=null;
@@ -60,4 +61,32 @@ test('expanded map player collision fits narrower routes without allowing wall p
  const v=w.environment.resolve(narrow.p,narrow.q);
  assert(dist(v,narrow.q)<.01);
  assert(f.clear(v,r));
+});
+
+test('furniture triangle filtering preserves structure and all ten texture images',()=>{
+ const gz=Buffer.concat(Array.from({length:IMPORTED_MAP_INFO.parts},(_,i)=>fs.readFileSync(new URL('../assets/maps/backrooms.glb.gz.'+String(i).padStart(2,'0'),import.meta.url))));
+ const b=gunzipSync(gz),jsonLength=b.readUInt32LE(12);
+ const j=JSON.parse(b.subarray(20,20+jsonLength).toString()),trim=IMPORTED_MAP_INFO.furnitureTrim;
+ let removed=0,retained=0;
+ const meshes=j.meshes[0].primitives.map(p=>{
+  const name=j.materials[p.material].name,a=j.accessors[p.indices],v=j.bufferViews[a.bufferView],start=28+jsonLength+(v.byteOffset??0)+(a.byteOffset??0),Type=a.componentType===5125?Uint32Array:Uint16Array;
+  const original=new Type(b.buffer.slice(b.byteOffset+start,b.byteOffset+start+a.count*Type.BYTES_PER_ELEMENT));
+  const result=trimBatchIndex(original,trim[name]);removed+=original.length-result.length;retained+=result.length;
+  if(!trim[name])assert.equal(result,original);
+  return {isMesh:true,material:{name},geometry:{index:{array:original},setIndex(i){this.index=i},setDrawRange(start,count){this.drawRange={start,count}}},expected:result};
+ });
+ trimFurnitureMeshes({BufferAttribute:class{constructor(array){this.array=array}}},{traverse(fn){meshes.forEach(fn)}},trim);
+ for(const m of meshes)assert.deepEqual(m.geometry.index.array,m.expected);
+ assert.equal(removed/3,IMPORTED_MAP_INFO.removedTriangles);
+ assert.equal(retained/3,161164);
+ assert.equal(IMPORTED_MAP_INFO.removedFurniture,54);
+ assert.equal(j.images.length,10);
+});
+test('removed furniture leaves traversable floor in hall, office, lower room and ramp',()=>{
+ const w=createImportedMap(),f=w.activeFloor();
+ assert(IMPORTED_MAP_INFO.freedFurnitureSamples.length>=7);
+ for(const [x,z] of IMPORTED_MAP_INFO.freedFurnitureSamples)assert(f.clear({x,z},IMPORTED_MAP_INFO.playerRadius));
+ const a={x:25.76,z:17.2,y:0},b={x:28.16,z:17.68,y:0};
+ assert(f.line(a,b,IMPORTED_MAP_INFO.playerRadius));
+ assert(dist(w.resolve(a,b),b)<.01);
 });

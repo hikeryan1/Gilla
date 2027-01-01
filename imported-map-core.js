@@ -1,7 +1,7 @@
 // Static collision and navigation for the authorized GLB map. The raster
 // comes from the supplied mesh; it preserves the floor heights of the ramp
 // and lower room without requiring costly per-frame triangle intersections.
-import {MAP_DATA as M} from './imported-map-data.js?v=46';
+import {MAP_DATA as M} from './imported-map-data.js?v=47';
 const {nx,nz,cell,minX,minZ}=M,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=M.playerRadius??.30;
 const point=(a)=>({x:a[0],y:0,z:a[1]}),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function decode(s){
@@ -94,7 +94,7 @@ function hunterWall(player){
  });return best;
 }
 const floor={level:0,bounds,navStep:.60,height:4,clear,solidClear:clear,airClear,line,sight,grip,clipHand,elevation,ceilingAt,hunterWall,walls:[],furniture:[],fixtures:[],holes:[]};
-export const IMPORTED_MAP_INFO={dimensions:M.dimensions,scale:M.sourceScale,parts:M.parts,renderScale:M.renderScale??[1,1,1],playerRadius:PLAYER_RADIUS,lamps:M.lamps,spawn:M.spawn,hunter:M.hunter,patrol:M.patrol};
+export const IMPORTED_MAP_INFO={dimensions:M.dimensions,scale:M.sourceScale,parts:M.parts,renderScale:M.renderScale??[1,1,1],playerRadius:PLAYER_RADIUS,removedFurniture:M.removedFurniture??0,removedTriangles:M.removedTriangles??0,furnitureTrim:M.furnitureTrim??{},freedFurnitureSamples:M.freedFurnitureSamples??[],lamps:M.lamps,spawn:M.spawn,hunter:M.hunter,patrol:M.patrol};
 export function createImportedMap(){
  const spawn=point(M.spawn),hunterSpawn=point(M.hunter),nav={level:0,stair:null,base:elevation(spawn)??0};
  const reset=()=>{nav.level=0;nav.stair=null;nav.base=elevation(spawn)??0;};
@@ -104,6 +104,6 @@ export function createImportedMap(){
   for(let i=0;i<n;i++){const a={x:p.x+dx/n,z:p.z};if(attempt(a))p.x=a.x;const b={x:p.x,z:p.z+dz/n};if(attempt(b))p.z=b.z;}
   nav.base=elevation(p)??nav.base;p.y=clamp(wanted.y??p.y,0,Math.max(0,Math.min(bounds.maxClimb,ceilingAt(p)-nav.base-(r>=.45?2.30:1.50))));return p;
  }
- const environment={resolve,resolveHand:clipHand,surface:()=> 'floor',wallContact:()=>null,maxClimb:bounds.maxClimb,jumpHeight:2.15,jumpForwardSpeed:6.8,airCatch:true,interruptJump:true,pushProfile:{scale:1.45,singleCap:11.8,chordCap:16.5,forceSingle:8,forceChord:16,airDrag:.55,groundDrag:8.4,hopScale:1.16,assistScale:1.35},climbBounds:bounds,climbTarget:(...a)=>grip(...a)};
+ const environment={resolve,resolveHand:clipHand,surface:()=> 'floor',wallContact:()=>null,maxClimb:bounds.maxClimb,jumpHeight:2.50,jumpForwardSpeed:6.8,airCatch:true,interruptJump:true,pushProfile:{scale:1.45,singleCap:11.8,chordCap:16.5,forceSingle:8,forceChord:16,airDrag:.55,groundDrag:8.4,hopScale:1.16,assistScale:1.35},climbBounds:bounds,climbTarget:(...a)=>grip(...a)};
  return {imported:true,floors:[floor],nav,spawn,spawnYaw:0,hunterSpawn,patrol:[M.patrol.map(point)],bounds,stairs:[],reset,resolve,clipHand,surfaceAt:p=>elevation(p)??nav.base,environment,activeFloor:()=>floor};
 }
