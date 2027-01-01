@@ -11,6 +11,8 @@ import {createLiveArm,stepLiveArm,solveLiveArm,constrainLiveWrist} from './joy-l
 import {createSandboxView} from './joy-sandbox-view.js?v=2';
 import {frameTiming,motionTimeline} from './relay-frame-core.js?v=3';
 import {createPadArm,stepPadArm,DEFAULT_ARM_RESPONSE} from './joy-pad-arm-core.js?v=2';
+import {createWorkshop,resetWorkshop,releaseWorkshop,stepWorkshopControls,stepWorkshopPhysics,workshopGripTarget,workshopStatus} from './joy-workshop-core.js?v=1';
+import {createWorkshopView} from './joy-workshop-view.js?v=1';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -22,7 +24,7 @@ export async function createJoyRoom(){
  renderer.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(77,1,.045,60);
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),state=createRoomState(),view={yaw:0,pitch:relayMode?-.12:0};
- const sandbox=relayMode?null:createSandbox();let propView=null;
+ const sandbox=relayMode?null:createSandbox(),workshop=controllerMode&&!relayMode?createWorkshop():null;let propView=null,workshopView=null;
  if(relayMode){stage=relayView.createRelayView(THREE,scene);Object.assign(state.pos,relayCore.SPAWN);}
  else{
  scene.background=new THREE.Color('#d5c48e');scene.fog=new THREE.Fog('#c8b87c',16,35);
@@ -52,6 +54,7 @@ export async function createJoyRoom(){
  const grid=new THREE.GridHelper(18,18,'#9e9052','#c0ac61');grid.position.y=.005;scene.add(grid);
  for(let z=-6;z<=6;z+=4)for(const x of [-3.1,3.1])box(2.3,.10,1.12,x,wallH-.14,z,materials.white);
  propView=createSandboxView(THREE,scene,sandbox.objects);propView.update(sandbox.objects);
+ if(workshop)workshopView=createWorkshopView(THREE,scene,workshop);
 
  }
  const avatar=createMonkeyAvatar(THREE),rigs=avatar.rigs;
@@ -131,9 +134,9 @@ export async function createJoyRoom(){
   }catch{if(id===request)stopLook('Motion permission unavailable');}
  };
  $('recenter').onclick=()=>{if(look.level)view.pitch=0;recenterDeviceLook(look,view);turnUntil=performance.now()+250;orientationMessage='Orientation recentered';refreshLook();};
- $('room-reset').onclick=()=>{if(runtime)runtime.reset();else{resetRoom(state);if(sandbox)resetSandbox(sandbox);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
+ $('room-reset').onclick=()=>{if(runtime)runtime.reset();else{resetRoom(state);if(sandbox)resetSandbox(sandbox);if(workshop)resetWorkshop(workshop);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
  if(levelOption)levelOption.onchange=()=>{if(look.enabled){look.level=levelOption.checked;if(look.level)view.pitch=0;recenterDeviceLook(look,view);orientationMessage=look.level?'Level calibrated · tilt to look':'Orientation active';refreshLook();}};
- if($('climb-start'))$('climb-start').onclick=()=>{startAtClimbingWall(state);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);turnUntil=performance.now()+200;};
+ if($('climb-start'))$('climb-start').onclick=()=>{if(workshop)releaseWorkshop(workshop);startAtClimbingWall(state);view.yaw=0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);turnUntil=performance.now()+200;};
  if($('expand-view'))attachGameFullscreen({panel:container.closest('.room-panel'),button:$('expand-view'),onResize:resize});
  $('gain').oninput=()=>{$('gain-value').textContent=Number($('gain').value).toFixed(2)+'×';};
  if($('arm-response'))$('arm-response').oninput=()=>{$('arm-response-value').textContent=Math.round(Number($('arm-response').value)*100)+'%';};
@@ -143,18 +146,18 @@ export async function createJoyRoom(){
  function resize(){const w=Math.max(1,container.clientWidth),h=Math.max(1,container.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();inspectCamera.aspect=w/h;inspectCamera.updateProjectionMatrix();}
  const observer=new ResizeObserver(resize);observer.observe(container);resize();refreshLook();
  if(relayMode)runtime=relayRuntime.createRelayRuntime({state,view,renderer,resetPlayer:p=>{resetRoom(state);Object.assign(state.pos,p);},recenter:()=>{if(look.enabled)recenterDeviceLook(look,view);}});
- const practiceKeys=new Set(),practiceTouch=new Map();let practicePulse=null,practiceDrag=null,virtualGrab=false;
- function clearPractice(){practiceKeys.clear();practiceTouch.clear();practicePulse=null;practiceDrag=null;virtualGrab=false;}
+ const practiceKeys=new Set(),practiceTouch=new Map();let practicePulse=null,practiceDrag=null,virtualGrab=false,virtualSelect=false,virtualModuleTrigger=false;
+ function clearPractice(){practiceKeys.clear();practiceTouch.clear();practicePulse=null;practiceDrag=null;virtualGrab=false;virtualSelect=false;virtualModuleTrigger=false;}
  if(!relayMode){
   const targets={KeyW:'forward',Space:'forward',KeyS:'back',KeyA:'left',KeyD:'right'};
   for(const b of document.querySelectorAll('[data-practice-hold]')){
-   const k=b.dataset.practiceHold;b.addEventListener('pointerdown',e=>{if(inspecting)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);practiceTouch.set(e.pointerId,k);if(k==='grab-left'||k==='grab-right')virtualGrab=true;if(['forward','back','left','right'].includes(k))practicePulse=k;});
+   const k=b.dataset.practiceHold;b.addEventListener('pointerdown',e=>{if(inspecting)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);practiceTouch.set(e.pointerId,k);if(k==='grab-left'||k==='grab-right')virtualGrab=true;if(k.startsWith('select-'))virtualSelect=true;if(k.startsWith('module-'))virtualModuleTrigger=true;if(['forward','back','left','right'].includes(k))practicePulse=k;});
    const release=e=>practiceTouch.delete(e.pointerId);for(const name of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(name,release);
   }
   window.addEventListener('keydown',e=>{
    if(inspecting||e.target?.matches?.('input,textarea,select')||e.target?.matches?.('button')&&e.code==='Space')return;
-   if(!targets[e.code]&&!['ArrowLeft','ArrowRight','ArrowUp','PageUp','PageDown','ArrowDown','KeyQ','KeyE','KeyX','KeyZ','KeyC'].includes(e.code))return;
-   e.preventDefault();practiceKeys.add(e.code);if(['KeyX','KeyZ',controllerMode?'ArrowUp':'ArrowDown'].includes(e.code))virtualGrab=true;if(!e.repeat&&targets[e.code])practicePulse=targets[e.code];
+   if(!targets[e.code]&&!['ArrowLeft','ArrowRight','ArrowUp','PageUp','PageDown','ArrowDown','KeyQ','KeyE','KeyX','KeyZ','KeyC','KeyF','KeyG','KeyT','KeyH'].includes(e.code))return;
+   e.preventDefault();practiceKeys.add(e.code);if(['KeyX','KeyZ',controllerMode?'ArrowUp':'ArrowDown'].includes(e.code))virtualGrab=true;if(['KeyF','KeyG'].includes(e.code))virtualSelect=true;if(['KeyT','KeyH'].includes(e.code))virtualModuleTrigger=true;if(!e.repeat&&targets[e.code])practicePulse=targets[e.code];
   });
   window.addEventListener('keyup',e=>practiceKeys.delete(e.code));window.addEventListener('blur',clearPractice);document.addEventListener('visibilitychange',clearPractice);
   renderer.domElement.style.touchAction='none';
@@ -172,10 +175,10 @@ export async function createJoyRoom(){
     x=(held('right')||practiceKeys.has('KeyD')||pulse==='right'?1:0)-(held('left')||practiceKeys.has('KeyA')||pulse==='left'?1:0);
   const climbL=held('climb-left')||practiceKeys.has('KeyQ'),climbR=held('climb-right')||practiceKeys.has('KeyE');
   const grabL=held('grab-left')||practiceKeys.has(controllerMode?'ArrowUp':'ArrowDown')||practiceKeys.has('KeyZ'),grabR=held('grab-right')||practiceKeys.has('KeyX');
-  return {yaw:x||z?view.yaw-Math.atan2(x,z):undefined,climb:false,climbButtons:{left:climbL,right:climbR,available:{left:climbL||climbR,right:climbL||climbR}},grabButtons:{left:grabL,right:grabR,available:{left:virtualGrab,right:virtualGrab}},gain:Math.min(1.65,Number($('gain').value)*.85)};
+  return {yaw:x||z?view.yaw-Math.atan2(x,z):undefined,climb:false,climbButtons:{left:climbL,right:climbR,available:{left:climbL||climbR,right:climbL||climbR}},grabButtons:{left:grabL,right:grabR,available:{left:virtualGrab,right:virtualGrab}},selectButtons:{left:held('select-left')||practiceKeys.has('KeyF'),right:held('select-right')||practiceKeys.has('KeyG'),available:{left:virtualSelect,right:virtualSelect}},moduleTriggers:{left:held('module-left')||practiceKeys.has('KeyT'),right:held('module-right')||practiceKeys.has('KeyH'),available:{left:virtualModuleTrigger,right:virtualModuleTrigger}},gain:Math.min(1.65,Number($('gain').value)*.85)};
  }
  loading.hidden=true;
- const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'planted':c==='wall'?'wall grip':c||'free');e.classList.toggle('active',c==='floor'||c==='wall');};
+ const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'planted':c==='wall'?'wall grip':c||'free');e.classList.toggle('active',c==='floor'||c==='wall'||!!c&&/holding|selected|grip closed/.test(c));};
  function update(input){
   const t=input.at,timing=frameTiming(t,lastTick||NaN),dt=timing.dt;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
   const priorYaw=view.yaw,priorPitch=view.pitch;
@@ -190,17 +193,23 @@ export async function createJoyRoom(){
   const shoulders=controllerMode?(input.shoulders??emptyButtons()):shoulderButtons(input.devices);
   const merge=(a,b)=>({left:!!(a.left||b?.left),right:!!(a.right||b?.right),available:{left:!!(a.available?.left||b?.available?.left),right:!!(a.available?.right||b?.available?.right)}});
   const padLive=controllerMode?Object.fromEntries(['left','right'].map(k=>[k,stepPadArm(rigs[k].pad,{side:k,stick:input.sticks?.[k],shoulder:{x:(k==='left'?-1:1)*MONKEY_SHOULDER.x,y:MONKEY_SHOULDER.y,z:MONKEY_SHOULDER.z},lengths:rigs[k].ik.lengths,dt,prepared:state.buttonPush.ready,response:Number($('arm-response')?.value)||DEFAULT_ARM_RESPONSE,aimPrepared:$('aim-prepared')?.checked!==false})])):null;
-  const buttonControl={mode,trigger:input.trigger,shoulders,enabled:playing&&!pending&&!wasHidden,...(controllerMode?{profile:'rhythm',readyTargets:Object.fromEntries(['left','right'].map(k=>[k,padLive[k].target]))}:{})};
+  const rawGrabs=merge(controllerMode?(input.grabButtons??emptyButtons()):objectButtons(input.devices,input.grabAssignments),assist?.grabButtons);
+  const select=merge(input.selectButtons??emptyButtons(),assist?.selectButtons);
+  const workshopTrigger=merge(input.trigger,assist?.moduleTriggers);
+  const handAim=padLive?Object.fromEntries(['left','right'].map(k=>[k,handWorld(state.pos,padLive[k].target,view.yaw)])):{};
+  const interaction=workshop?stepWorkshopControls(workshop,{dt,gripButtons:rawGrabs,selectButtons:select,trigger:workshopTrigger,enabled:playing&&!pending&&!wasHidden,hands:handAim,player:state.pos,yaw:view.yaw,propHeld:sandbox.held,anchors:state.anchors,assist}):null;
+  const movementBlocked=!!interaction?.blocked;
+  const grabs=interaction?.grabs??rawGrabs;
+  const buttonControl={mode,trigger:movementBlocked?emptyButtons():input.trigger,shoulders,enabled:playing&&!pending&&!wasHidden&&!movementBlocked,...(controllerMode?{profile:'rhythm',readyTargets:Object.fromEntries(['left','right'].map(k=>[k,padLive[k].target]))}:{})};
   const climbMode='auto';
-  const climbControl=relayMode?null:{buttons:merge(shoulders,assist?.climbButtons),mode:climbMode,enabled:playing&&!pending&&!wasHidden};
-  const grabs=merge(controllerMode?(input.grabButtons??emptyButtons()):objectButtons(input.devices,input.grabAssignments),assist?.grabButtons);
+  const climbControl=relayMode?null:{buttons:merge(shoulders,assist?.climbButtons),mode:climbMode,enabled:playing&&!pending&&!wasHidden&&!movementBlocked};
   const timeline=motionTimeline(t,dt,input.samples,lastTracks,input.tracks);
   const allow=playing&&!turning&&!pending&&!wasHidden&&input.cameraOn;
   for(const sample of timeline){
    // Do not retroactively treat a pre-trigger image as a held-button push.
    const tr=sample.trigger?{left:!!(input.trigger.left&&sample.trigger.left),right:!!(input.trigger.right&&sample.trigger.right),available:{left:!!(input.trigger.available?.left&&sample.trigger.available?.left),right:!!(input.trigger.available?.right&&sample.trigger.available?.right)}}:input.trigger;
    result=roomStep(state,{...input,tracks:sample.tracks??{},trigger:tr,at:sample.at,yaw:view.yaw,dt:playing?sample.dt:0,allow,sensitivity:Number($('gain').value),
-    environment:relayMode?relayCore.relayEnvironment:null,buttonControl,climbControl,dualReady:cameraControl,assist:sample.capture?null:assist,assistAllowed:playing&&!wasHidden});
+    environment:relayMode?relayCore.relayEnvironment:null,buttonControl,climbControl,dualReady:cameraControl,assist:sample.capture||movementBlocked?null:assist,assistAllowed:playing&&!wasHidden&&!movementBlocked});
   }
   lastTracks=input.cameraOn?input.tracks:null;
   if(runtime)runtime.afterStep(result,input,dt,t,timing.raw);
@@ -214,7 +223,7 @@ export async function createJoyRoom(){
   }
   camera.position.set(state.pos.x,state.pos.y+ROOM.eye,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
   for(const k of ['left','right']){
-   let pose=state.visualHands[k],extension=result.extended[k],grip=!!(sandbox?.held[k]||state.anchors[k]?.type==='wall'||controllerMode&&grabs[k]);
+   let pose=state.visualHands[k],extension=result.extended[k],grip=!!(sandbox?.held[k]||state.anchors[k]?.type==='wall'||controllerMode&&(workshop?.grip[k]||grabs[k]));
    // A real or synthetic virtual plant supplies an exact world-space
    // wrist point. The two-bone rig bends as the body moves away.
    const cameraPose=cameraReady>.002?{target:readyWrist(k),weight:cameraReady*.84}:null;
@@ -224,13 +233,16 @@ export async function createJoyRoom(){
    const aiGoal=input.cameraOn?fusedArmGoal(input.armObservations?.[k],marker,sh,rigs[k].ik.lengths,t,input.armReferences?.[k]):null;
    const tracked=input.cameraOn&&(!!rawHand||!!aiGoal||rigs[k].live.source!=='rest');
    const b=state.buttonPush,climbPose=state.climbing;
-   const actionPose=inspecting?null:controllerMode?(result.poses[k]??null):trackedActionPose(result.poses[k]??cameraPose,result.buttonStatus?.phase,tracked,climbPose,b.active&&b.phase==='recover'?b.time/b.active.recoverTime:0);
+   const dock=workshop?workshopGripTarget(workshop,k):null;
+   const dockPose=dock?{target:rotateLocal({x:dock.x-state.pos.x,y:dock.y-state.pos.y,z:dock.z-state.pos.z},-view.yaw),weight:1}:null;
+   const actionPose=inspecting?null:controllerMode?(dockPose??result.poses[k]??null):trackedActionPose(result.poses[k]??cameraPose,result.buttonStatus?.phase,tracked,climbPose,b.active&&b.phase==='recover'?b.time/b.active.recoverTime:0);
    showArm(k,pose,grip,state.anchors[k],extension,dt,inspecting&&!input.cameraOn&&!controllerMode,state.visualMemory[k]?.mode,actionPose,aiGoal,marker,rawHand?bodyTrackedWrist(rawHand):null,t,input.cameraOn,padLive?.[k]);
   }
   if(sandbox){
    stepSandbox(sandbox,{bounds:ROOM,dt,player:state.pos,yaw:view.yaw,hands:{left:rigs.left.worldHand,right:rigs.right.worldHand},buttons:grabs,anchors:state.anchors,enabled:playing&&!wasHidden});
    propView.update(sandbox.objects,sandbox.targets);
   }
+  if(workshop){stepWorkshopPhysics(workshop,{dt,enabled:playing&&!wasHidden,hands:{left:rigs.left.worldHand,right:rigs.right.worldHand},yaw:view.yaw,bounds:ROOM});workshopView.update(workshop);}
   if(stage)stage.update(runtime.game,state.pos,view,dt,t,rigs.left.worldHand,runtime.flashlight());
   if(inspecting){
    avatar.group.position.set(0,0,0);avatar.group.rotation.set(0,0,0);
@@ -243,9 +255,10 @@ export async function createJoyRoom(){
    renderer.render(scene,camera);
   }
   if(t-lastUI>100){lastUI=t;$('room-travel').textContent=state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes'+(sandbox&&state.climbing?' · '+state.pos.y.toFixed(1)+' m up':'');
-   contactLabel('left',sandbox?.held.left?'holding object':result.contacts.left??(sandbox?.targets?.left?'object in reach':null));contactLabel('right',sandbox?.held.right?'holding object':result.contacts.right??(sandbox?.targets?.right?'object in reach':null));
+   contactLabel('left',sandbox?.held.left?'holding object':result.contacts.left??(workshop?workshopStatus(workshop,'left'):null)??(sandbox?.targets?.left?'object in reach':null));contactLabel('right',sandbox?.held.right?'holding object':result.contacts.right??(workshop?workshopStatus(workshop,'right'):null)??(sandbox?.targets?.right?'object in reach':null));
+   if(workshop)for(const k of ['left','right']){const b=document.querySelector('[data-practice-hold="grab-'+k+'"]');b?.setAttribute('aria-pressed',String(workshop.grip[k]));}
    const status=result.buttonStatus;
-   $('room-status').textContent=input.inputPaused?'Mapping controller · movement paused':turning?'Turning · live controls':result.climbStatus?.active?(result.climbStatus.waiting?'Raise then lower the controller slightly':result.climbStatus.phase==='reach'?'Reaching up':result.climbStatus.phase==='pull'?'Wall grip · pulling up':'Climb · alternate R and L'):state.climbing?'Climb contact':status?.phase==='down'?'Hands pushing down':status?.phase==='plant'?'Palms contacting floor':status?.phase==='recover'?'Hands recovering':result.hopping?'Momentum · '+result.hopCount+' pushes':status?.armed?(mode==='dual'?'Both hands ready · press ZL':mode==='opposite'?'Both hands ready · press opposite trigger':'Both hands ready · press L or R'):status&&!status.connected?'Connect both Joy-Cons · check controller setup':status?(mode==='dual'?'Press ZR to raise both hands':'Press ZL or ZR to prepare both hands'):result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted · '+result.hopCount+' pushes':result.contacts.left||result.contacts.right?'Grip ready · short downward push':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold either ZL or ZR · short downward push';
+   $('room-status').textContent=input.inputPaused?'Mapping controller · movement paused':workshop&&workshop.noticeUntil>workshop.clock?workshop.notice:movementBlocked?'Module mode · release grips to move':turning?'Turning · live controls':result.climbStatus?.active?(result.climbStatus.waiting?'Raise then lower the controller slightly':result.climbStatus.phase==='reach'?'Reaching up':result.climbStatus.phase==='pull'?'Wall grip · pulling up':'Climb · alternate R and L'):state.climbing?'Climb contact':status?.phase==='down'?'Hands pushing down':status?.phase==='plant'?'Palms contacting floor':status?.phase==='recover'?'Hands recovering':result.hopping?'Momentum · '+result.hopCount+' pushes':status?.armed?(mode==='dual'?'Both hands ready · press ZL':mode==='opposite'?'Both hands ready · press opposite trigger':'Both hands ready · press L or R'):status&&!status.connected?'Connect both Joy-Cons · check controller setup':status?(mode==='dual'?'Press ZR to raise both hands':'Press ZL or ZR to prepare both hands'):result.contacts.left==='floor'||result.contacts.right==='floor'?'Palm planted · '+result.hopCount+' pushes':result.contacts.left||result.contacts.right?'Grip ready · short downward push':!input.cameraOn?'Touch / keyboard mode':!input.trigger.available?.left&&!input.trigger.available?.right?'Connect Joy-Cons and press a button':!state.hands.left&&!state.hands.right?'Holding arm pose · waiting for camera':'Hold either ZL or ZR · short downward push';
   }
  }
  return {update};

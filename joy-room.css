@@ -37,3 +37,6 @@ body.play-view{overflow:hidden;overscroll-behavior:none}
 /* The arm response slider is independently adjustable from push strength. */
 #arm-response{width:clamp(90px,24vw,180px);accent-color:var(--accent)}
 #arm-response-value{min-width:3.5ch;font-variant-numeric:tabular-nums}
+
+.workshop-controls{gap:6px}.workshop-controls button{font-size:12px;min-height:39px}
+.practice-touch button[aria-pressed="true"]{background:#a9c986;color:#14221b;border-color:#d9ebbd}

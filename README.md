@@ -1,3 +1,14 @@
+# v27 — modular mechanical workshop
+
+Four stationary, clearly artificial green mechanical ape displays stand in the yellow room. Each contains a base, upper chassis, sensor pod and two detachable tool cartridges. Solid enamel housings, metal connections, indicator lights and rigid geometry distinguish these from living models. All interactions are blood-free and virtual.
+
+- Tap **X** (right) or **↑** (left) once to close the corresponding grip; tap again to open. Grips operate independently on props and display modules.
+- Aim at a nearby module and tap **Y** (right) or **←** (left) to select it. The corresponding trigger releases an ordinary tool or sensor connector. Select the base and upper chassis with different hands and press both triggers together to disconnect the main connector.
+- A selected or held display module reserves the triggers, so locomotion and climbing are disabled until it is released. Both triggers must return to neutral before locomotion resumes.
+- Detached modules follow the hand, retain capped throw velocity on release, collide with the room and reassemble five seconds after the most recent disconnect. Attached accessories remain connected to a detached chassis.
+- Controller setup includes a physical Map X button. The paired extended-gamepad default swaps slots 2 and 3 based on the player's report; custom mappings can override it. The old right-grip assignment is cleared once on migration, other learned inputs are retained.
+- The room keeps the v26 arm sensitivity, orientation, momentum and climbing. On-screen module test controls and keyboard F/G and T/H support basic testing. Stay seated and use virtual controls; no real-world movements are needed.
+
 # v26 — controller feel update
 
 Arm sensitivity defaults to 65%, with a larger deadzone, gentle curved stick response, and a per-second wrist speed limit. Adjust sensitivity independently of push strength. ZR extends the arms into a longer reach; the sticks still aim the hands independently. The “Aim extended hands” checkbox optionally locks the prepared hands straight forward. During floor contact, the virtual hands remain anchored until release.

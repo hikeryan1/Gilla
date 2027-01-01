@@ -1,9 +1,9 @@
-import {createJoyRoom} from './joy-room.js?v=26';
+import {createJoyRoom} from './joy-room.js?v=27';
 import {readGamepads} from './controller-test-core.js';
-import {CONTROLS,readPadControls,learnBinding} from './joy-pad-core.js?v=1';
-const $=id=>document.getElementById(id),storeKey='gilla-pad-v1';
+import {CONTROLS,readPadControls,learnBinding} from './joy-pad-core.js?v=2';
+const $=id=>document.getElementById(id),storeKey='gilla-pad-v2';
 let saved={};
-try{const item=JSON.parse(localStorage.getItem(storeKey)||'{}');if(item&&typeof item==='object'&&!Array.isArray(item))saved=item;}catch{}
+try{const current=localStorage.getItem(storeKey),item=JSON.parse(current||localStorage.getItem('gilla-pad-v1')||'{}');if(item&&typeof item==='object'&&!Array.isArray(item))saved=item;if(!current){delete saved.grabRight;localStorage.setItem(storeKey,JSON.stringify(saved));}}catch{}
 const save=()=>{try{localStorage.setItem(storeKey,JSON.stringify(saved));}catch{}};
 const poll=()=>{try{return readGamepads(navigator.getGamepads?.()||[]);}catch{return []}};
 let devices=poll(),previous=devices,baseline=devices,mapping=null,queue=[],waitUntil=0,waitingNeutral=false,lastUI=-1000,frame=0,room=null;
@@ -13,7 +13,7 @@ const rows={};
 for(const c of CONTROLS){
  const row=document.createElement('div');row.className='pad-binding';
  const label=document.createElement('span'),name=document.createElement('strong'),status=document.createElement('small'),button=document.createElement('button');
- name.textContent=c.label;status.textContent='Waiting';label.append(name,status);button.textContent='Map';button.className='secondary';button.type='button';button.onclick=()=>begin([c]);row.append(label,button);$('pad-bindings').append(row);rows[c.name]={row,status,button};
+ name.textContent=c.label;status.textContent='Waiting';label.append(name,status);button.textContent=c.name==='grabRight'?'Map X':'Map';button.className='secondary';button.type='button';button.onclick=()=>begin([c]);row.append(label,button);$('pad-bindings').append(row);rows[c.name]={row,status,button};
 }
 const message=t=>{$('pad-message').textContent=t};
 function begin(list){
@@ -35,7 +35,7 @@ function refresh(pad){
  $('pad-ready').textContent=count===CONTROLS.length?'All controls ready':count+' / '+CONTROLS.length+' controls ready · map missing inputs if needed';
  for(const c of CONTROLS){const {status,row,button}=rows[c.name],b=pad.bindings[c.name],value=pad.values[c.name];
   status.textContent=b?(c.kind==='axis'?'Axis '+b.index+' · '+value.toFixed(2):'Button '+b.index+(value?' · pressed':'')):'Not mapped';
-  row.dataset.active=String(c.kind==='axis'?Math.abs(value)>.16:!!value);button.textContent=mapping?.name===c.name?'Mapping…':'Map';button.disabled=!!mapping;
+  row.dataset.active=String(c.kind==='axis'?Math.abs(value)>.16:!!value);button.textContent=mapping?.name===c.name?'Mapping…':c.name==='grabRight'?'Map X':'Map';button.disabled=!!mapping;
  }
  $('pad-map-all').disabled=!!mapping;$('pad-clear').disabled=!!mapping;
 }
@@ -53,8 +53,8 @@ function tick(t){
   }
  }
  const pad=readPadControls(devices,saved);
- const controls=mapping?{trigger:empty(),shoulders:empty(),grabButtons:empty(),sticks:{left:neutral(),right:neutral()}}:pad;
- if(room)room.update({at:t,devices,trigger:controls.trigger,shoulders:controls.shoulders,grabButtons:controls.grabButtons,sticks:controls.sticks,inputPaused:!!mapping,cameraOn:false,horizontalFlip:false,samples:[],tracks:{},neutral:{}});
+ const controls=mapping?{trigger:empty(),shoulders:empty(),grabButtons:empty(),selectButtons:empty(),sticks:{left:neutral(),right:neutral()}}:pad;
+ if(room)room.update({at:t,devices,trigger:controls.trigger,shoulders:controls.shoulders,grabButtons:controls.grabButtons,selectButtons:controls.selectButtons,sticks:controls.sticks,inputPaused:!!mapping,cameraOn:false,horizontalFlip:false,samples:[],tracks:{},neutral:{}});
  if(t-lastUI>=100){refresh(pad);lastUI=t;}
  previous=devices;frame=requestAnimationFrame(tick);
 }

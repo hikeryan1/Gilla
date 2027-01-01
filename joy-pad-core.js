@@ -7,12 +7,14 @@ const axis=(name,side,index,direction,label)=>({name,side,kind:'axis',index,dire
 export const CONTROLS=[
  button('push','left',6,'ZL · Push'),button('prepare','right',7,'ZR · Prepare'),
  button('climbLeft','left',4,'L · Climb'),button('climbRight','right',5,'R · Climb'),
- button('grabLeft','left',12,'↑ · Grab'),button('grabRight','right',3,'X · Grab'),
+ button('grabLeft','left',12,'↑ · Toggle grip'),button('grabRight','right',3,'X · Toggle grip'),
+ button('selectLeft','left',14,'← · Select module'),button('selectRight','right',2,'Y · Select module'),
  axis('leftX','left',0,1,'Left stick →'),axis('leftY','left',1,-1,'Left stick ↑'),
  axis('rightX','right',2,1,'Right stick →'),axis('rightY','right',3,-1,'Right stick ↑')
 ];
 const down=b=>!!b?.pressed||b?.value>=.65;
-const paired=d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id)||d.mapping==='standard'&&d.axes.length>=4&&!/joy-con\s*\([lr]\)/i.test(d.id);
+const applePair=d=>/joy-con\s*\(l\/r\).*extended gamepad/i.test(d.id);
+const paired=d=>applePair(d)||d.mapping==='standard'&&d.axes.length>=4&&!/joy-con\s*\([lr]\)/i.test(d.id);
 const individual=(d,side)=>new RegExp('joy-con\\s*\\('+(side==='left'?'l':'r')+'\\)','i').test(d.id);
 const has=(d,b)=>b.kind==='axis'?Number.isFinite(d?.axes?.[b.index]):!!d?.buttons?.[b.index];
 export function matchingDevice(devices,b){
@@ -24,8 +26,17 @@ export function defaultBindings(devices,saved={}){
  const out={};
  for(const c of CONTROLS){
   if(matchingDevice(devices,saved[c.name])&&saved[c.name].kind===c.kind){out[c.name]=saved[c.name];continue;}
-  const d=devices.find(x=>paired(x)&&has(x,c))??devices.find(x=>x.mapping==='standard'&&individual(x,c.side)&&has(x,c));
-  if(d)out[c.name]={kind:c.kind,index:c.index,id:d.id,key:d.key,sign:c.direction??1,center:0};
+  const candidate=d=>{
+   if(c.name==='grabRight'||c.name==='selectRight'){
+    // The paired iPad layout reported by the player has Y on slot 3.
+    // Respect explicit mappings, and use the other face slot if one is learned.
+    const other=c.name==='grabRight'?'selectRight':'grabRight',known=saved[other];
+    const index=matchingDevice([d],known)&&[2,3].includes(known.index)?(known.index===2?3:2):applePair(d)?(c.name==='grabRight'?2:3):c.index;
+    return {...c,index};
+   }return c;
+  };
+  const d=devices.find(x=>paired(x)&&has(x,candidate(x)))??devices.find(x=>x.mapping==='standard'&&individual(x,c.side)&&has(x,candidate(x)));
+  if(d){const b=candidate(d);out[c.name]={kind:c.kind,index:b.index,id:d.id,key:d.key,sign:c.direction??1,center:0};}
  }
  return out;
 }
@@ -43,7 +54,7 @@ export function readPadControls(devices,saved={}){
  }
  const pair=(left,right)=>({left:!!values[left],right:!!values[right],available:{left:available[left],right:available[right]}});
  const stick=side=>({x:values[side+'X'],y:values[side+'Y'],available:available[side+'X']&&available[side+'Y']});
- return {bindings,values,available,trigger:pair('push','prepare'),shoulders:pair('climbLeft','climbRight'),grabButtons:pair('grabLeft','grabRight'),sticks:{left:stick('left'),right:stick('right')}};
+ return {bindings,values,available,trigger:pair('push','prepare'),shoulders:pair('climbLeft','climbRight'),grabButtons:pair('grabLeft','grabRight'),selectButtons:pair('selectLeft','selectRight'),sticks:{left:stick('left'),right:stick('right')}};
 }
 // Learn only a deliberately moved axis, ignoring axes already used by
 // another logical input. The sign and center are calibrated from this move.
