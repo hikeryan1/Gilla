@@ -1,5 +1,5 @@
-import {createFacility,createWalker,stepWalker,zoneAt} from './facility-core.js?v=1';
-import {createFacilityView} from './facility-view.js?v=1';
+import {createFacility,createWalker,stepWalker,zoneAt} from './facility-core.js?v=2';
+import {createFacilityView} from './facility-view.js?v=2';
 import {readGamepads} from './controller-test-core.js';
 import {CONTROLS,defaultBindings,matchingDevice,axisValue,learnBinding,stickVector} from './joy-pad-core.js?v=3';
 import {attachGameFullscreen} from './fullscreen-core.js';
@@ -80,11 +80,11 @@ $('ambient').onchange=async()=>{
 document.addEventListener('visibilitychange',()=>{if(audio){if(document.hidden)audio.ctx.suspend();else if($('ambient').checked)audio.ctx.resume();}});
 async function start(){
  const T=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
- const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.24;
+ const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;
  renderer.domElement.setAttribute('aria-label','First-person underground facility');el.prepend(renderer.domElement);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(72,1,.06,80);camera.rotation.order='YXZ';
  const view=createFacilityView(T,scene,layout);
- function resize(){const q=$('quality').value,ratio=q==='low'?.80:q==='high'?1.6:1.12;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,ratio));renderer.setSize(el.clientWidth,el.clientHeight,false);camera.aspect=el.clientWidth/Math.max(1,el.clientHeight);camera.updateProjectionMatrix();}
+ function resize(){const q=$('quality').value,ratio=q==='low'?.72:q==='high'?1.5:1.0;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,ratio));renderer.setSize(el.clientWidth,el.clientHeight,false);camera.aspect=el.clientWidth/Math.max(1,el.clientHeight);camera.updateProjectionMatrix();}
  window.addEventListener('resize',resize);new ResizeObserver(resize).observe(el);$('quality').onchange=resize;
  attachGameFullscreen({panel:el,button:$('fullscreen'),onResize:resize});resize();
  let drag=null;
@@ -93,7 +93,7 @@ async function start(){
  for(const event of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(event,()=>drag=null);
  let last=performance.now(),lastUI=-1e4,frame=0,lastZone=null;
  function tick(now){
-  const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;const devices=poll();
+  const dt=Math.min(.15,Math.max(0,(now-last)/1000));last=now;const devices=poll();
   if(mapping){
    if(!devices.length){neutral=true;waitUntil=now+250;previous=baseline=[];}
    else if(neutral&&now>=waitUntil&&devices.every(d=>d.buttons.every(b=>!pressed(b)))){baseline=previous=devices;neutral=false;$('map-status').textContent='Now '+(mapping.kind==='axis'?'move ':'press ')+labels[mapping.name]+'.';}
@@ -106,7 +106,7 @@ async function start(){
   const sensitivity=Number($('sensitivity').value);
   let distance=0;
   if(paused){walker.vx=walker.vz=0;}else{
-   distance=stepWalker(layout,walker,{x:left.x+movingTouch.x+has('KeyD')-has('KeyA'),forward:left.y+movingTouch.y+has('KeyW')-has('KeyS'),lookX:right.x+lookingTouch.x+has('ArrowRight')-has('ArrowLeft'),lookY:right.y+lookingTouch.y+has('ArrowUp')-has('ArrowDown'),sensitivity,sprint:!!values.push||runTouch||keys.has('ShiftLeft')||keys.has('ShiftRight'),crouch:!!values.crouch||crouchTouch||keys.has('KeyC')},dt);
+   const input={x:left.x+movingTouch.x+has('KeyD')-has('KeyA'),forward:left.y+movingTouch.y+has('KeyW')-has('KeyS'),lookX:right.x+lookingTouch.x+has('ArrowRight')-has('ArrowLeft'),lookY:right.y+lookingTouch.y+has('ArrowUp')-has('ArrowDown'),sensitivity,sprint:!!values.push||runTouch||keys.has('ShiftLeft')||keys.has('ShiftRight'),crouch:!!values.crouch||crouchTouch||keys.has('KeyC')};const steps=Math.max(1,Math.ceil(dt/.05));for(let i=0;i<steps;i++)distance+=stepWalker(layout,walker,input,dt/steps);
   }
   camera.position.set(walker.x,walker.eye+(!$('motion').checked&&distance>.001?Math.sin(walker.bob)*.022:0),walker.z);
   camera.rotation.set(walker.pitch,walker.yaw,0,'YXZ');camera.updateMatrixWorld();
