@@ -13,7 +13,12 @@ test('supplied map chunks reconstruct a valid GLB with all original triangles an
  assert.equal(j.images.length,10);assert.equal(j.meshes[0].primitives.length,11);
  assert.equal(j.meshes[0].primitives.reduce((n,p)=>n+j.accessors[p.indices].count/3,0),198364);
  assert(j.images.every(x=>Number.isInteger(x.bufferView)));
- assert(IMPORTED_MAP_INFO.dimensions[0]<65&&IMPORTED_MAP_INFO.dimensions[1]<60);
+ assert.deepEqual(IMPORTED_MAP_INFO.renderScale,[1.5,1.44/1.22,1.5]);
+ assert(IMPORTED_MAP_INFO.dimensions[0]>89&&IMPORTED_MAP_INFO.dimensions[0]<90&&IMPORTED_MAP_INFO.dimensions[1]>79&&IMPORTED_MAP_INFO.dimensions[1]<80);
+ assert.equal(IMPORTED_MAP_INFO.playerRadius,.24);
+ const extent=[0,1,2].map(axis=>{let lo=Infinity,hi=-Infinity;for(const p of j.meshes[0].primitives){const a=j.accessors[p.attributes.POSITION];lo=Math.min(lo,a.min[axis]);hi=Math.max(hi,a.max[axis]);}return (hi-lo)*j.nodes[0].scale[axis]*IMPORTED_MAP_INFO.renderScale[axis];});
+ assert(Math.abs(extent[0]-IMPORTED_MAP_INFO.dimensions[0])<.02);
+ assert(Math.abs(extent[2]-IMPORTED_MAP_INFO.dimensions[1])<.02);
 });
 test('spawn and all ten imported patrol landmarks are connected and have actual wall clearance',()=>{
  const w=createImportedMap(),f=w.floors[0],grid=createHunterGrid(f);
@@ -23,8 +28,8 @@ test('spawn and all ten imported patrol landmarks are connected and have actual 
 });
 test('imported hunter patrol explores both main and lower halls without crossing geometry',()=>{
  const h=createHunter({world:createImportedMap()}),f=h.world.floors[0],visited=new Set();let bottom=0;
- for(let i=0;i<18000;i++){stepHunter(h,{dt:1/60,player:{x:200,y:0,z:200}});assert(f.clear(h.pos,.48));visited.add(h.patrolIndex);bottom=Math.min(bottom,h.world.nav.base);}
- assert.equal(visited.size,h.patrol[0].length);assert(bottom<-7.5);
+ for(let i=0;i<24000;i++){stepHunter(h,{dt:1/60,player:{x:200,y:0,z:200}});assert(f.clear(h.pos,.48));visited.add(h.patrolIndex);bottom=Math.min(bottom,h.world.nav.base);}
+ assert.equal(visited.size,h.patrol[0].length);assert(bottom<-9.0);
 });
 test('imported map has real walls that obstruct player motion and Grinner vision',()=>{
  const w=createImportedMap(),f=w.floors[0],h=createHunter({world:createImportedMap()});
@@ -36,7 +41,7 @@ test('forward jump still launches and respects the supplied ceiling and floor',(
  const w=createImportedMap(),s=createRoomState();Object.assign(s.pos,w.spawn);
  const trigger={left:false,right:false,available:{left:true,right:true}},f=w.floors[0];let apex=0;
  for(let i=0;i<280;i++){roomStep(s,{at:i*1000/120,dt:1/120,cameraOn:false,trigger,environment:w.environment,sensitivity:1.65,buttonControl:{mode:'split',profile:'rhythm',trigger,enabled:true},jumpControl:{pressed:i===8,available:true,enabled:true}});
-  apex=Math.max(apex,s.pos.y);assert(f.clear(s.pos,.30));assert(s.pos.y+w.nav.base+1.42<=f.ceilingAt(s.pos)+.01);}
+  apex=Math.max(apex,s.pos.y);assert(f.clear(s.pos,IMPORTED_MAP_INFO.playerRadius));assert(s.pos.y+w.nav.base+1.42<=f.ceilingAt(s.pos)+.01);}
  assert(apex>1.8);assert(s.travel>.5);assert.equal(s.pos.y,0);
 });
 test('virtual wall grips can be acquired on supplied solid wall faces',()=>{
@@ -44,5 +49,15 @@ test('virtual wall grips can be acquired on supplied solid wall faces',()=>{
  for(const p of grid.cells){if(!f.clear(p,.48)||f.elevation(p)<-1)continue;for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])if(f.grip(p,'left',yaw)){near={p,yaw};break;}if(near)break;}
  assert(near);const s=createRoomState();Object.assign(s.pos,near.p);const trigger={left:false,right:false,available:{left:true,right:true}},buttons={left:true,right:false,available:{left:true,right:true}};
  for(let i=0;i<80;i++)roomStep(s,{at:i*1000/120,dt:1/120,yaw:near.yaw,environment:w.environment,trigger,cameraOn:false,buttonControl:{mode:'split',profile:'rhythm',trigger,enabled:true},climbControl:{mode:'auto',buttons,enabled:true}});
- assert(s.wallClimb.pulls>=1);assert(s.pos.y>.3);assert(f.clear(s.pos,.30));
+ assert(s.wallClimb.pulls>=1);assert(s.pos.y>.3);assert(f.clear(s.pos,IMPORTED_MAP_INFO.playerRadius));
+});
+
+test('expanded map player collision fits narrower routes without allowing wall penetration',()=>{
+ const w=createImportedMap(),f=w.floors[0],r=IMPORTED_MAP_INFO.playerRadius;
+ const grid=createHunterGrid(f);let narrow=null;
+ for(const p of grid.cells){if(narrow)break;for(let i=0;i<16;i++){const a=i*Math.PI/8;for(let d=.1;d<=1.2;d+=.08){const q={x:p.x+Math.cos(a)*d,z:p.z+Math.sin(a)*d,y:0};if(f.clear(q,r)&&!f.clear(q,.30)&&f.line(p,q,r)){narrow={p,q};break;}}if(narrow)break;}}
+ assert(narrow,'no sample where new capsule fits and old capsule does not');
+ const v=w.environment.resolve(narrow.p,narrow.q);
+ assert(dist(v,narrow.q)<.01);
+ assert(f.clear(v,r));
 });

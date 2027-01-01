@@ -382,3 +382,7 @@ The main game and Backrooms entry now use the supplied Backrooms model directly 
 A baked collision and elevation field follows the imported walls, furnishings, floor levels and stairs. Player movement, hands, wall grips, ceiling clearance and Grinner's sight and navigation use that field. The existing Joy-Con controls, player model, forward jump, push boosts and perception-based pursuit are retained. All ten imported patrol landmarks are connected, including the lower room. If the map cannot be loaded, the old procedural halls remain available as a fallback.
 
 See [map notes](assets/maps/CREDITS.md). Run `node --test tests/*.test.mjs` for collision, traversal, navigation and existing gameplay regression checks.
+
+### v46 — Wider imported halls
+
+The same supplied map is now 1.5× larger horizontally (approximately 89 × 79 m), with ceiling height and other vertical geometry increased by about 18%. Furniture, wall details, original textures and baked lighting retain their relative positions. The map reuses the existing compressed model and applies a render transform aligned to freshly baked collision and navigation data. The player's collision radius decreases from 0.30 m to 0.24 m, while the hunter retains its previous radius. The map's collision surface remains at 0.16 m resolution. All ten patrol locations, the lower area, virtual wall grips and the forward jump remain supported; controls and movement speed are unchanged.

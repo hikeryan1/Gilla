@@ -1,8 +1,8 @@
 // Static collision and navigation for the authorized GLB map. The raster
 // comes from the supplied mesh; it preserves the floor heights of the ramp
 // and lower room without requiring costly per-frame triangle intersections.
-import {MAP_DATA as M} from './imported-map-data.js?v=45';
-const {nx,nz,cell,minX,minZ}=M,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz;
+import {MAP_DATA as M} from './imported-map-data.js?v=46';
+const {nx,nz,cell,minX,minZ}=M,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=M.playerRadius??.30;
 const point=(a)=>({x:a[0],y:0,z:a[1]}),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function decode(s){
  const a=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),view=new DataView(a.buffer),out=new Int16Array(N);
@@ -37,7 +37,7 @@ function elevation(p){
  }
  return g[k]/100;
 }
-function clear(p,r=.30){const k=id(p);return k>=0&&g[k]!==INVALID&&clearance[k]>=r;}
+function clear(p,r=PLAYER_RADIUS){const k=id(p);return k>=0&&g[k]!==INVALID&&clearance[k]>=r;}
 function ceilingAt(p){const k=id(p);return k>=0&&ceil[k]!==INVALID?ceil[k]/100:Infinity;}
 function line(a,b,r=.025){
  const d=distance(a,b),n=Math.max(1,Math.ceil(d/.075));let last=elevation(a);
@@ -94,11 +94,11 @@ function hunterWall(player){
  });return best;
 }
 const floor={level:0,bounds,navStep:.60,height:4,clear,solidClear:clear,airClear,line,sight,grip,clipHand,elevation,ceilingAt,hunterWall,walls:[],furniture:[],fixtures:[],holes:[]};
-export const IMPORTED_MAP_INFO={dimensions:M.dimensions,scale:M.sourceScale,parts:M.parts,lamps:M.lamps,spawn:M.spawn,hunter:M.hunter,patrol:M.patrol};
+export const IMPORTED_MAP_INFO={dimensions:M.dimensions,scale:M.sourceScale,parts:M.parts,renderScale:M.renderScale??[1,1,1],playerRadius:PLAYER_RADIUS,lamps:M.lamps,spawn:M.spawn,hunter:M.hunter,patrol:M.patrol};
 export function createImportedMap(){
  const spawn=point(M.spawn),hunterSpawn=point(M.hunter),nav={level:0,stair:null,base:elevation(spawn)??0};
  const reset=()=>{nav.level=0;nav.stair=null;nav.base=elevation(spawn)??0;};
- function resolve(old,wanted,r=.30){
+ function resolve(old,wanted,r=PLAYER_RADIUS){
   const p={...old},dx=wanted.x-old.x,dz=wanted.z-old.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.06));
   const attempt=q=>{const a=elevation(p),b=elevation(q);return a!==null&&b!==null&&clear(q,r)&&Math.abs(b-a)<=.50;};
   for(let i=0;i<n;i++){const a={x:p.x+dx/n,z:p.z};if(attempt(a))p.x=a.x;const b={x:p.x,z:p.z+dz/n};if(attempt(b))p.z=b.z;}
