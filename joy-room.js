@@ -1,6 +1,6 @@
 import {attachGameFullscreen} from './fullscreen-core.js';
 import {createDeviceLook,enableDeviceLook,updateDeviceLook,consumeDeviceLook,recenterDeviceLook,invalidateDeviceLook,deviceLookActive} from './device-look-core.js?v=3';
-import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=50';
+import {createRoomState,resetRoom,startAtClimbingWall,roomStep,ROOM,handWorld,rotateLocal,visualWrist,extendedWrist,localHand} from './joy-room-core.js?v=51';
 import {constrainFreeWrist,keepElbowOutside,sideX,bodyTrackedWrist,constrainTrackedWrist,trackedActionPose} from './joy-arm-visual-core.js?v=3';
 import {createStableArm,solveStableArm} from './stable-arm-core.js';
 import {createMonkeyAvatar,MONKEY_SHOULDER} from './monkey-avatar.js?v=9';
@@ -27,7 +27,7 @@ import {createEscapeAudio} from './escape-audio.js?v=1';
 import {createMind} from './hunter-mind-core.js?v=1';
 import {createGore} from './gore-core.js?v=5';
 import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=54';
-import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=44';
+import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=45';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -237,12 +237,17 @@ export async function createJoyRoom(){
   }
   window.addEventListener('keydown',e=>{
    if(inspecting||e.target?.matches?.('input,textarea,select')||e.target?.matches?.('button')&&e.code==='Space')return;
-   if(!targets[e.code]&&!['ArrowLeft','ArrowRight','ArrowUp','PageUp','PageDown','ArrowDown','KeyQ','KeyE','KeyX','KeyZ','KeyC'].includes(e.code))return;
+   if(!targets[e.code]&&!['ArrowLeft','ArrowRight','ArrowUp','PageUp','PageDown','ArrowDown','KeyQ','KeyE','KeyX','KeyZ','KeyC','ShiftLeft','ShiftRight'].includes(e.code))return;
    e.preventDefault();practiceKeys.add(e.code);if(['KeyX','KeyZ',controllerMode?'ArrowUp':'ArrowDown'].includes(e.code))virtualGrab=true;if(!e.repeat&&targets[e.code]){if(targets[e.code]==='jump')jumpPulse=true;else practicePulse=targets[e.code];}
   });
   window.addEventListener('keyup',e=>practiceKeys.delete(e.code));window.addEventListener('blur',clearPractice);document.addEventListener('visibilitychange',clearPractice);
   renderer.domElement.style.touchAction='none';
-  renderer.domElement.addEventListener('pointerdown',e=>{if(inspecting)return;practiceDrag={id:e.pointerId,x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture?.(e.pointerId);});
+  // Desktop mouse lock: click the view to look around, Esc releases it.
+  const turnView=(dx,dy,rate)=>{view.yaw-=dx*rate;view.pitch=Math.max(-1.35,Math.min(1.13,view.pitch-dy*rate));turnUntil=performance.now()+120;if(look.enabled)recenterDeviceLook(look,view);};
+  document.addEventListener('mousemove',e=>{if(!inspecting&&document.pointerLockElement===renderer.domElement)turnView(e.movementX,e.movementY,.0025);});
+  renderer.domElement.addEventListener('pointerdown',e=>{if(inspecting)return;
+   if(e.pointerType==='mouse'&&renderer.domElement.requestPointerLock){try{renderer.domElement.requestPointerLock()?.catch?.(()=>{});}catch{}return;}
+   practiceDrag={id:e.pointerId,x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture?.(e.pointerId);});
   renderer.domElement.addEventListener('pointermove',e=>{if(!practiceDrag||practiceDrag.id!==e.pointerId||inspecting)return;view.yaw-=(e.clientX-practiceDrag.x)*.0042;view.pitch=Math.max(-1.35,Math.min(1.13,view.pitch-(e.clientY-practiceDrag.y)*.0042));practiceDrag.x=e.clientX;practiceDrag.y=e.clientY;turnUntil=performance.now()+120;if(look.enabled)recenterDeviceLook(look,view);});
   const finish=e=>{if(practiceDrag?.id===e.pointerId)practiceDrag=null;};for(const name of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(name,finish);
  }
@@ -257,7 +262,7 @@ export async function createJoyRoom(){
   const climbL=held('climb-left')||practiceKeys.has('KeyQ'),climbR=held('climb-right')||practiceKeys.has('KeyE');
   const grabL=!backroomsMode&&(held('grab-left')||practiceKeys.has(controllerMode?'ArrowUp':'ArrowDown')||practiceKeys.has('KeyZ')),grabR=!backroomsMode&&(held('grab-right')||practiceKeys.has('KeyX'));
   const jump=backroomsMode&&(jumpPulse||held('jump')||practiceKeys.has('Space'));jumpPulse=false;
-  return {jump,yaw:x||z?view.yaw-Math.atan2(x,z):undefined,climb:false,climbButtons:{left:climbL,right:climbR,available:{left:climbL||climbR,right:climbL||climbR}},grabButtons:{left:grabL,right:grabR,available:{left:virtualGrab,right:virtualGrab}},gain:Math.min(1.65,Number($('gain').value)*.85)};
+  return {sprint:practiceKeys.has('ShiftLeft')||practiceKeys.has('ShiftRight'),jump,yaw:x||z?view.yaw-Math.atan2(x,z):undefined,climb:false,climbButtons:{left:climbL,right:climbR,available:{left:climbL||climbR,right:climbL||climbR}},grabButtons:{left:grabL,right:grabR,available:{left:virtualGrab,right:virtualGrab}},gain:Math.min(1.65,Number($('gain').value)*.85)};
  }
  if($('toggle-touch')){$('toggle-touch').onchange=()=>container.classList.toggle('hide-touch',!$('toggle-touch').checked);$('toggle-touch').checked=matchMedia('(pointer:coarse)').matches;container.classList.toggle('hide-touch',!$('toggle-touch').checked);}
  if($('recenter-mini'))$('recenter-mini').onclick=()=>{if(look.enabled){if(look.level)view.pitch=0;recenterDeviceLook(look,view);turnUntil=performance.now()+250;orientationMessage='Orientation recentered';refreshLook();}};

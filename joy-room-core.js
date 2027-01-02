@@ -426,7 +426,7 @@ export function roomStep(s,{tracks={},neutral={},trigger={},facing='user',yaw=0,
   const hand=rotateLocal(v(0,.085,-.65),assist.yaw-yaw);hand.x+=next==='left'?-.28:.28;
   s.motion.assistPlant=floorAnchor(s,next,hand,yaw,environment);
   s.motion.assistTime=.19;s.motion.cooldown=.19;
-  const profile=environment?.pushProfile,scale=profile?.assistScale??1;
+  const profile=environment?.pushProfile,scale=(profile?.assistScale??1)*(assist.sprint?1.45:1);
   addPush(s,v(dir.x*3.40*strength*scale,0,dir.z*3.40*strength*scale),1.73+strength*.13,'assist',[],at,true,profile);
  }
  // Time integration runs once per bounded physics substep; fresh camera

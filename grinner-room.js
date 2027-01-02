@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-import {loadHallsActor,createRiggedHunter} from './halls-rigged-actors.js?v=44';
+import {loadHallsActor,createRiggedHunter} from './halls-rigged-actors.js?v=45';
 
 const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));document.body.appendChild(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0x2a260f);

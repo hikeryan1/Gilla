@@ -73,11 +73,13 @@ export function createRiggedPlayer(T,gltf){
   }
  }
  function update({dt=0,speed=0,inspecting=false,preview='Idle',poses={}}={}){
-  if(firstPerson===inspecting||firstPerson===null){firstPerson=!inspecting;body.geometry=firstPerson?arms:full;body.material=firstPerson?armMaterial:fullMaterial;model.position.y=inspecting?0:-.245;if(eyes)eyes.visible=!firstPerson;}
+  if(firstPerson===inspecting||firstPerson===null){firstPerson=!inspecting;body.geometry=full;body.material=fullMaterial;model.position.y=inspecting?0:-.245;model.position.z=firstPerson?.14:0;if(eyes)eyes.visible=!firstPerson;}
   // Full-body clips remain unmodified in the inspection view; action IK
   // replaces only the six relevant arm joints in first person.
   const name=inspecting?preview:speed>4.1?'Run':speed>.35?'Walk':'Idle';
   bank.play(name,dt,inspecting?1:name==='Run'?Math.min(1.65,Math.max(.72,speed/5)):name==='Walk'?Math.min(1.4,Math.max(.65,speed/2.7)):1);
+  // Your whole body shows in first person; only the head is tucked away so it can't block the camera.
+  model.getObjectByName('head')?.scale.setScalar(firstPerson?.001:1);
   group.updateMatrixWorld(true);if(!inspecting)for(const side of ['left','right'])drive(side,poses[side]);
  }
  return {group,model,body,eyes,chains,update,animations:bank.names};
