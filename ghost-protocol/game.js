@@ -5,8 +5,8 @@ import {move,movement,lerp,clamp,yawTo,nearestInteract,cameraSafeDistance} from 
 const $=id=>document.getElementById(id);
 const viewport=$('viewport'),hud=$('hud'),load=$('loading'),status=$('load-status');
 const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
-let quality=touch?'Balanced':'High';
-const renderer=new THREE.WebGLRenderer({antialias:!touch,powerPreference:'high-performance',alpha:false});
+let quality='Balanced',autoQuality=true,slowWindows=0;
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance',alpha:false});
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.setClearColor(0xaaa08d);
 viewport.appendChild(renderer.domElement);renderer.domElement.setAttribute('aria-label','Interactive 3D Grand Aurelia hotel');
@@ -28,10 +28,10 @@ const controls={keys:new Set(),stickX:0,stickY:0,run:false,drag:null,stickId:nul
 function notify(message){$('notice').textContent=message;$('notice').hidden=false;noticeTimer=3.8;}
 function interact(){if(prompt)notify(prompt.message);else notify('Move closer to reception or an elevator to interact.');}
 function toggleView(){viewMode=viewMode==='third'?'first':'third';$('camera').textContent=viewMode==='third'?'Third person':'First person';player.root.visible=viewMode==='third';}
-function setQuality(q){quality=q;$('quality').textContent=q;renderer.setPixelRatio(Math.min(devicePixelRatio||1,q==='High'?1.7:q==='Balanced'?1.15:.8));const size=q==='High'?2048:q==='Balanced'?1024:512;hotel.key.shadow.mapSize.set(size,size);if(hotel.key.shadow.map){hotel.key.shadow.map.dispose();hotel.key.shadow.map=null;}renderer.shadowMap.enabled=q!=='Low';renderer.setSize(viewport.clientWidth,viewport.clientHeight,false);}
+function setQuality(q){quality=q;$('quality').textContent=q;renderer.setPixelRatio(Math.min(devicePixelRatio||1,q==='High'?1.7:q==='Balanced'?1.0:.65));const size=q==='High'?2048:q==='Balanced'?1024:512;hotel.key.shadow.mapSize.set(size,size);if(hotel.key.shadow.map){hotel.key.shadow.map.dispose();hotel.key.shadow.map=null;}renderer.shadowMap.enabled=q!=='Low';renderer.setSize(viewport.clientWidth,viewport.clientHeight,false);}
 function resize(){const w=viewport.clientWidth,h=viewport.clientHeight;camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
 setQuality(quality);resize();window.addEventListener('resize',resize);
-$('camera').onclick=toggleView;$('quality').onclick=()=>setQuality(quality==='High'?'Balanced':quality==='Balanced'?'Low':'High');
+$('camera').onclick=toggleView;$('quality').onclick=()=>{autoQuality=false;setQuality(quality==='High'?'Balanced':quality==='Balanced'?'Low':'High');};
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if($('game').requestFullscreen)await $('game').requestFullscreen();else notify('Your browser already uses the available screen.');}catch{notify('Full screen is not available in this browser.');}};
 document.addEventListener('fullscreenchange',resize);
 $('touch').hidden=!touch;
@@ -88,7 +88,7 @@ function frame(now){
  if(noticeTimer>0){noticeTimer-=dt;if(noticeTimer<=0)$('notice').hidden=true;}
  let area=pos.z<-12?'Reception':Math.abs(pos.x)>8?'Guest lounge':pos.z>11?'Entrance gallery':'Grand lobby';if($('location').textContent!==area)$('location').textContent=area;
  renderer.render(scene,camera);
- frames++;if(now-lastFps>1000){$('fps').textContent=Math.round(frames*1000/(now-lastFps))+' FPS';frames=0;lastFps=now;}
+ frames++;if(now-lastFps>1000){const fps=frames*1000/(now-lastFps);$('fps').textContent=Math.round(fps)+' FPS';frames=0;lastFps=now;if(autoQuality&&ready){slowWindows=fps<23?slowWindows+1:0;if(slowWindows>=2&&quality!=='Low'){setQuality(quality==='High'?'Balanced':'Low');slowWindows=0;}}}
  if(!ready){ready=true;load.hidden=true;hud.hidden=false;}
  requestAnimationFrame(frame);
 }
