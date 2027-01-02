@@ -25,7 +25,7 @@ import {hallArmMotion} from './halls-arm-motion.js?v=1';
 import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
 import {createMind} from './hunter-mind-core.js?v=1';
-import {createGore} from './gore-core.js?v=4';
+import {createGore} from './gore-core.js?v=5';
 import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=53';
 import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=44';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});

@@ -40,6 +40,16 @@ export function createGore(T,scene,host){
   const box=new T.Box3().setFromObject(inner),s=box.getSize(V()),k=size/Math.max(s.x,s.y,s.z,.001);
   inner.position.copy(box.getCenter(V())).multiplyScalar(-k);inner.scale.setScalar(k);holder.add(inner);scene.add(holder);return holder;
  }
+ // A detached arm pivots at its shoulder, so it can be lined up with your real one.
+ function armPiece(name,length){
+  const holder=piece([name],1),inner=holder.children[0];inner.position.set(0,0,0);inner.scale.setScalar(1);
+  holder.position.set(0,0,0);holder.updateMatrixWorld(true);
+  const box=new T.Box3().setFromObject(inner),c=box.getCenter(V()),out=c.x<0?-1:1;
+  const shoulder=new T.Vector3(out<0?box.max.x-.05:box.min.x+.05,box.max.y-.06,c.z),hand=new T.Vector3(out<0?box.min.x+.05:box.max.x-.05,box.min.y+.06,c.z);
+  const span=hand.sub(shoulder),k=length/Math.max(span.length(),.001);
+  inner.scale.setScalar(k);inner.position.copy(shoulder).multiplyScalar(-k);holder.userData.axis=span.normalize();return holder;
+ }
+ const aimArm=(o,dir)=>o.quaternion.setFromUnitVectors(o.userData.axis,dir.clone().normalize());
  function toss(o,vel){props.push({o,v:vel,spin:new T.Vector3(Math.random()*8-4,Math.random()*6-3,Math.random()*8-4),floor:seq.floor});}
  function squirt(at,dir,n){for(let i=0;i<n;i++){const m=new T.Mesh(dropGeo,dropMat);m.position.copy(at);scene.add(m);
   drops.push({o:m,life:1.6,floor:seq.floor,v:dir.clone().multiplyScalar(1+Math.random()*2).add(new T.Vector3(Math.random()-.5,Math.random()*1.4,Math.random()-.5))});}}
@@ -56,10 +66,15 @@ export function createGore(T,scene,host){
  // Call after the normal camera is placed; overrides it while a grab plays.
  function update(dt,hunter,hunterView,camera,rig){
   if(rig)lastRig=rig;
+  // Remember where the grabbed arm really is before it is hidden.
+  if(rig&&seq?.kind==='arm'&&!seq.real){const c=rig.chains[seq.side==='Gilla_ArmL'?'left':'right'];
+   if(c){rig.group.updateMatrixWorld(true);seq.real={shoulder:c.upper.getWorldPosition(V()),hand:c.hand.getWorldPosition(V())};}}
   if(rig)for(const [side,lost] of [['left',stage>=1],['right',stage>=2]])rig.chains[side]?.upper.scale.setScalar(lost?.001:1);
   if(grace>0)grace-=dt;
   for(const p of props){p.v.y-=7*dt;p.o.position.addScaledVector(p.v,dt);
-   if(p.o.position.y<p.floor+.12){p.o.position.y=p.floor+.12;p.v.set(0,0,0);p.spin.set(0,0,0);}
+   if(p.o.position.y<p.floor+.12){p.o.position.y=p.floor+.12;p.v.set(0,0,0);p.spin.set(0,0,0);
+    // A landed arm lies flat instead of sticking into the floor.
+    if(p.o.userData.axis){const flat=p.o.userData.axis.clone().applyQuaternion(p.o.quaternion);flat.y=0;if(flat.lengthSq()<.01)flat.set(1,0,0);aimArm(p.o,flat);}}
    p.o.rotation.x+=p.spin.x*dt;p.o.rotation.y+=p.spin.y*dt;p.o.rotation.z+=p.spin.z*dt;}
   for(let i=drops.length-1;i>=0;i--){const d=drops[i];d.life-=dt;
    if(d.o.position.y>d.floor+.015){d.v.y-=9*dt;d.o.position.addScaledVector(d.v,dt);}else{splat(d.o.position.x,d.floor,d.o.position.z,.14+Math.random()*.25);d.life=0;}
@@ -90,11 +105,18 @@ export function createGore(T,scene,host){
    const grabber=at(1.0,sign*.35,-.5).lerp(pulling,reachIn);
    const holder=at(1.0,-sign*.35,-.5).lerp(at(.45,-sign*.28,-.28),reachIn);
    hands=[grabber,holder];
-   s.arm??=piece([s.side],.7);
-   if(s.t<1.9){s.arm.position.copy(s.t<.65?shoulder:grabber);s.arm.position.y-=.12;s.arm.rotation.z=sign*yank*1.1;}
-   if(s.t>1.25&&!s.done){s.done=true;overlay.style.opacity=1;burst(shoulder,right.clone().multiplyScalar(sign),.9);splat(shoulder.x,s.floor,shoulder.z,1.1);}
+   const real=s.real??{shoulder,hand:shoulder.clone().add(new T.Vector3(0,-.6,0))};
+   const length=s.length??=Math.min(.9,Math.max(.45,real.shoulder.distanceTo(real.hand)));
+   s.arm??=armPiece(s.side,length);
+   if(!s.flung){
+    // Starts exactly on your arm, turns toward the Grinner's grip, then leaves with it.
+    const wrist=real.hand.clone().lerp(grabber,reachIn),dir=wrist.clone().sub(real.shoulder).normalize();
+    aimArm(s.arm,dir);
+    s.arm.position.copy(s.t<1.25?real.shoulder:grabber.clone().addScaledVector(dir,-length));
+   }
+   if(s.t>1.25&&!s.done){s.done=true;overlay.style.opacity=1;burst(real.shoulder,right.clone().multiplyScalar(sign),.9);splat(real.shoulder.x,s.floor,real.shoulder.z,1.1);}
    if(s.t>1.9&&!s.flung){s.flung=true;toss(s.arm,right.clone().multiplyScalar(sign*2.5).add(new T.Vector3(0,1.5,0)));}
-   if(s.done&&s.t<2.6){squirt(shoulder,right.clone().multiplyScalar(sign*.6).addScaledVector(toward,.5),5);overlay.style.opacity=.85-(s.t-1.25)*.4;}
+   if(s.done&&s.t<2.6){squirt(real.shoulder,right.clone().multiplyScalar(sign*.6).addScaledVector(toward,.5),5);overlay.style.opacity=.85-(s.t-1.25)*.4;}
    if(s.t>2.7){seq=null;grace=stage===1?4:2.5;hunter.caught=false;hunterView.update(hunter,0);return;}
   }else if(s.kind==='head'){
    // You stay behind your own eyes while your head is carried away.

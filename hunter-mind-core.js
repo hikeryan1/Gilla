@@ -1,3 +1,4 @@
+import {stepHunter as defaultAdvance} from './halls-hunter-core.js?v=53';
 // Human-like habits layered over the hunter. It only uses what the hunter itself
 // has seen or heard (lastSeen, estimate, investigation), never the player's position.
 export function createMind(random=Math.random){
@@ -16,7 +17,8 @@ export function createMind(random=Math.random){
   return best&&{x:best.x,z:best.z,y:0,level};
  }
  function go(h,target,seconds){h.mode='investigate';h.investigation={target,until:h.elapsed+seconds,reason:'hunch'};h.searchPlan=null;h.lookUntil=0;h.path=[];h.repath=0;h.routeKey='';}
- function step(h,args,advance){
+ function step(h,args,advance=defaultAdvance){
+  if(typeof advance!=='function')advance=defaultAdvance;
   if(h.elapsed<m.t)fresh();
   // A moment of surprise when it first spots you.
   if(m.freeze>0&&args.active!==false){m.freeze-=args.dt;h.speed=0;return h;}
