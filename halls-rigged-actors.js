@@ -107,7 +107,33 @@ export function createRiggedHunter(T,gltf){
   const elbow=sh.clone().addScaledVector(dir,along).addScaledVector(pole,rad);
   aim(c.upper,c.lower,elbow);aim(c.lower,c.hand,end);
  }
- return {group,animations:bank.names,update(h,dt){group.position.set(h.pos.x,h.world.nav.base+(h.pos.y||0),h.pos.z);group.rotation.y=h.yaw;
+ // Grab pose: put each hand on a world-space point and close the fingers.
+ const fingers=[];for(const c of arms)for(const f of ['index','pinkie','thumb']){const b=[1,2,3].map(i=>model.getObjectByName(f+i+'_'+c.side));if(b.every(Boolean))fingers.push({c,b,rest:b.map(x=>x.quaternion.clone())});}
+ const torso=['spine','chest','head'].map(n=>model.getObjectByName(n)).filter(Boolean);let saved=null;
+ function restore(){if(saved){torso.forEach((b,i)=>b.quaternion.copy(saved[i]));saved=null;}}
+ function reach(targets,grip=0,lean=0){
+  restore();saved=torso.map(b=>b.quaternion.clone());
+  group.updateMatrixWorld(true);
+  const side=new T.Vector3(1,0,0).applyQuaternion(group.quaternion);
+  torso.forEach((b,i)=>setRot(b,new T.Quaternion().setFromAxisAngle(side,-lean*[.18,.22,i===2?-.15:0][i]).multiply(b.getWorldQuaternion(new T.Quaternion()))));
+  const shoulder=c=>c.upper.getWorldPosition(new T.Vector3());
+  const order=[...arms].sort((a,b)=>shoulder(a).distanceToSquared(targets[0])-shoulder(b).distanceToSquared(targets[0]));
+  order.forEach((c,i)=>{
+   const target=targets[i];if(!target)return;
+   const sh=shoulder(c),el=c.lower.getWorldPosition(new T.Vector3()),hand=c.hand.getWorldPosition(new T.Vector3());
+   const l1=sh.distanceTo(el),l2=el.distanceTo(hand);if(l1<.05||l2<.05)return;
+   const dir=target.clone().sub(sh),d=Math.min(l1+l2-.02,Math.max(.1,dir.length()));dir.normalize();
+   const along=(l1*l1-l2*l2+d*d)/(2*d),rad=Math.sqrt(Math.max(.0001,l1*l1-along*along));
+   const pole=sh.clone().sub(group.position).setY(-.8);pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+   aim(c.upper,c.lower,sh.clone().addScaledVector(dir,along).addScaledVector(pole,rad));aim(c.lower,c.hand,sh.clone().addScaledVector(dir,d));
+  });
+  for(const f of fingers){f.b.forEach((x,i)=>x.quaternion.copy(f.rest[i]));f.c.hand.updateWorldMatrix(false,true);
+   const palm=f.c.hand.getWorldPosition(new T.Vector3());
+   for(let i=0;i<2;i++){const a=f.b[i].getWorldPosition(new T.Vector3()),n=f.b[i+1].getWorldPosition(new T.Vector3());aim(f.b[i],f.b[i+1],n.lerp(palm.clone().setY(palm.y-.06),grip*(i?.75:.45)));}}
+ }
+ return {group,reach,animations:bank.names,update(h,dt){restore();const kind=h.caught?null:h.jump?.kind;
+  // Turn thin for a gap, flatten out to crawl over a wall.
+  group.scale.set(kind==='squeeze'?.45:1,kind==='climb'?.6:1,1);group.position.set(h.pos.x,h.world.nav.base+(h.pos.y||0),h.pos.z);group.rotation.y=h.yaw;
   const climbing=h.motion==='climb',jumping=h.motion==='jump'||h.motion==='fall';
   const name=climbing?'Run':jumping?'Run':h.speed<.14?'Idle':h.speed>3.6?'Run':'Walk';
   const rate=climbing?1.22:jumping?.9:name==='Run'?Math.min(2.1,Math.max(.85,h.speed/5.25)):name==='Walk'?Math.min(1.8,Math.max(.75,h.speed/1.85)):1;

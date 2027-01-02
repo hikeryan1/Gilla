@@ -70,7 +70,7 @@ test('V44 losing sight freezes the known position, searches passages, scans and 
  stepHunter(h,{dt:1/60,player:hidden});
  assert.equal(h.mode,'investigate');assert.deepEqual(h.lastSeen,remembered);assert.equal(h.investigation.target.x,remembered.x);assert(h.speed<=HUNTER.investigate+.001);
  let searching=false,scanning=false,patrol=false;const points=new Set();
- for(let i=0;i<2600;i++){
+ for(let i=0;i<6000;i++){
   stepHunter(h,{dt:1/60,player:hidden,playerSpeed:0});
   if(h.mode==='investigate'||h.mode==='search')assert.deepEqual(h.lastSeen,remembered);
   if(h.mode==='search'){searching=true;assert(h.searchPlan.points.length>=2);points.add(h.searchPlan.index);scanning||=h.strategy==='look-around';}
@@ -81,7 +81,7 @@ test('V44 losing sight freezes the known position, searches passages, scans and 
  assert(searching&&scanning&&patrol);assert(points.size>=2);assert.equal(h.lastSeen,null);
 });
 test('V44 noise outside the sight radius prompts a walking investigation of a region, not exact tracking',()=>{
- const h=createHunter(),player=p(-13.2,.2);assert(distance(h.pos,player)>HUNTER.detectionRadius);
+ const h=createHunter(),player=p(-7,.2);assert(distance(h.pos,player)>HUNTER.detectionRadius);
  stepHunter(h,{dt:1/60,player,playerSpeed:0});assert.equal(h.mode,'patrol');
  stepHunter(h,{dt:1/60,player,playerSpeed:12});
  assert.equal(h.mode,'investigate');assert.equal(h.investigation.reason,'sound');assert.equal(h.lastSeen,null);

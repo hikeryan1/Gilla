@@ -85,6 +85,22 @@ function airClear(p,r=.48,y=0,actorHeight=2.25){
  if(k<0||base===null||wallClear[k]<r||base+y+actorHeight>ceilingAt(p)-.045||y<0)return false;
  return nearby(p,r,(i)=>{if(g[i]===INVALID||wallTop[i]!==INVALID)return false;if(propTop[i]!==INVALID&&base+y<propTop[i]/100+.10)return false;return true;});
 }
+// A route straight through a wall: over its top where there is crawl room under
+// the ceiling, or squeezed through an opening too narrow for a normal step.
+function passage(a,b,r=.48){
+ const base=elevation(a),d=distance(a,b);if(base===null||d<.5||d>4||!clear(a,r)||!clear(b,r))return null;
+ let height=0,squeeze=false;const n=Math.ceil(d/.07);
+ for(let i=1;i<n;i++){
+  const q={x:a.x+(b.x-a.x)*i/n,z:a.z+(b.z-a.z)*i/n},k=id(q),h=elevation(q);
+  if(k<0||g[k]===INVALID||h===null||Math.abs(h-base)>.5)return null;
+  if(clear(q,r))continue;
+  const top=Math.max(wallTop[k]===INVALID?-Infinity:wallTop[k]/100,propTop[k]===INVALID?-Infinity:propTop[k]/100);
+  if(top===-Infinity){squeeze=true;continue;}
+  if(ceil[k]/100-top<.45)return null;
+  height=Math.max(height,top-base+.08);
+ }
+ return height||squeeze?{height,kind:height?'climb':'squeeze'}:null;
+}
 function sight(a,b){
  const start=elevation(a);if(start===null)return false;
  const d=distance(a,b),n=Math.max(1,Math.ceil(d/.09));
@@ -132,7 +148,7 @@ function hunterWall(player){
   const d=distance(player,p);if(d<score){score=d;best={point:p,normal,surface,axis,maxY:Math.max(0,ceilingAt(p)-(elevation(p)??0)-2.3)};}
  });return best;
 }
-const floor={level:0,bounds,navStep:.60,height:4,clear,solidClear:clear,airClear,line,sight,grip,clipHand,elevation,ceilingAt,hunterWall,walls:[],furniture:[],fixtures:[],holes:[]};
+const floor={level:0,bounds,navStep:.60,height:4,clear,solidClear:clear,airClear,passage,line,sight,grip,clipHand,elevation,ceilingAt,hunterWall,walls:[],furniture:[],fixtures:[],holes:[]};
 const sourceRenderScale=M.renderScale??[1,1,1];
 const scaledPoint=a=>[a[0]*LAYOUT,a[1]*LAYOUT,a[2]];
 export const IMPORTED_MAP_INFO={dimensions:M.dimensions.map(x=>x*LAYOUT),scale:M.sourceScale,parts:M.parts,sourceRenderScale,renderScale:[sourceRenderScale[0]*LAYOUT,sourceRenderScale[1],sourceRenderScale[2]*LAYOUT],layoutScale:LAYOUT,playerRadius:PLAYER_RADIUS,bodyScale:BODY_SCALE,spawnYaw:M.spawnYaw??0,removedFurniture:M.removedFurniture??0,removedTriangles:M.removedTriangles??0,furnitureTrim:M.furnitureTrim??{},freedFurnitureSamples:M.freedFurnitureSamples??[],lamps:M.lamps.map(([x,y,z])=>[x*LAYOUT,y,z*LAYOUT]),spawn:scaledPoint(M.spawn),hunter:scaledPoint(M.hunter),patrol:M.patrol.map(scaledPoint)};

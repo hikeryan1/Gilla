@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Gilla • Grinner Sandbox</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#15130a;font-family:system-ui;touch-action:none}canvas{display:block}
+#top{position:fixed;top:10px;left:10px;right:10px;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none}#top a{color:#fff;pointer-events:auto;margin-right:10px}
+button{padding:14px 16px;border-radius:12px;border:0;background:#000a;color:#fff;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none}
+#move{position:fixed;left:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,56px);gap:6px}#act{position:fixed;right:12px;bottom:12px;display:flex;gap:8px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script></head><body>
+<div id="top"><a href="./">Lobby</a><span id="msg">Loading the Grinner…</span></div>
+<div id="move"><span></span><button data-k="w">↑</button><span></span><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div>
+<div id="act"><button data-k=" ">Jump</button><button data-k="e">Grab</button></div>
+<script type="module" src="./grinner-room.js?v=1"></script></body></html>

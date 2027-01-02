@@ -41,7 +41,7 @@ export function createHunterGrid(floor){
  }
  return {route,valid,cells};
 }
-export const HUNTER={patrol:2.35,stalk:2.35,investigate:3.0,search:2.35,detectionRadius:14,halfFov:Math.PI*75/180,closeSense:2.6,hearingRadius:24,searchSeconds:19,chase:9.25,intercept:10.2,stair:6.2,climb:4.6,jump:2.15,climbCap:3.12,catchRadius:.87};
+export const HUNTER={patrol:2.35,stalk:2.35,investigate:6.0,search:4.2,detectionRadius:22,halfFov:Math.PI*85/180,closeSense:2.6,hearingRadius:34,searchSeconds:60,chase:11,intercept:12,stair:8,climb:6.5,jump:2.15,climbCap:3.12,catchRadius:.87};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const length=(path,start)=>path.reduce((d,p,i)=>d+dist(i?path[i-1]:start,p),0);
 const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -91,11 +91,11 @@ export function planHunterJump(f,from,to,{height=HUNTER.jump,duration=null}={}){
  for(let i=0;i<=steps;i++){const t=i/steps,y=4*height*t*(1-t),p={x:from.x+(to.x-from.x)*t,z:from.z+(to.z-from.z)*t};if(base!=null&&Math.abs((f.elevation(p)??Infinity)-base)>.34||!f.airClear(p,R,y,2.25))return null;}
  return {from:point(from.x,from.z),to:point(to.x,to.z),height,duration,time:0};
 }
-function beginJump(h,plan,strategy){h.jump=plan;h.motion='jump';h.strategy=strategy;h.jumpCount++;h.jumpCooldown=2.2;h.path=[];h.repath=0;h.wall=null;}
+function beginJump(h,plan,strategy){h.jump=plan;h.motion='jump';h.strategy=strategy;h.jumpCount++;h.jumpCooldown=.8;h.path=[];h.repath=0;h.wall=null;}
 function turn(h,dx,dz,dt){if(Math.hypot(dx,dz)<1e-6)return;const want=Math.atan2(-dx,-dz);h.yaw+=angle(want,h.yaw)*(1-Math.exp(-dt*(h.mode==='chase'?24:8)));}
 function leapStep(h,dt){
  const j=h.jump,old=h.pos;j.time=Math.min(j.duration,j.time+dt);const t=j.time/j.duration;
- h.pos={x:j.from.x+(j.to.x-j.from.x)*t,z:j.from.z+(j.to.z-j.from.z)*t,y:4*j.height*t*(1-t)};
+ h.pos={x:j.from.x+(j.to.x-j.from.x)*t,z:j.from.z+(j.to.z-j.from.z)*t,y:j.kind?j.height*clamp(Math.min(t,1-t)/.35,0,1):4*j.height*t*(1-t)};
  if(h.world.imported)h.world.nav.base=h.world.surfaceAt(h.pos);h.speed=dist(old,h.pos)/dt;turn(h,j.to.x-j.from.x,j.to.z-j.from.z,dt);
  if(t>=1){h.pos.y=0;h.jump=null;h.motion='ground';h.repath=0;h.path=[];}return h;
 }
@@ -146,6 +146,8 @@ function sense(h,player,playerLevel,playerBase,playerStair,playerSpeed){
  }else if(h.mode==='chase'&&h.lastSeen){
   // Lost sight: the last confirmed location is fixed, not continuously
   // replaced. Move toward it and check adjacent passages if empty.
+  const ahead={...h.lastSeen,x:h.lastSeen.x+h.estimate.x*.8,z:h.lastSeen.z+h.estimate.z*.8};
+  if(h.world.floors[ahead.level].clear(ahead,R))h.lastSeen=ahead;
   h.mode='investigate';h.investigation={target:{...h.lastSeen,y:0},until:h.elapsed+15,reason:'sight'};h.lastSense=null;
  }else if(h.mode==='investigate'){
   const v=h.investigation;
@@ -156,7 +158,7 @@ function sense(h,player,playerLevel,playerBase,playerStair,playerSpeed){
   if(!plan||h.elapsed>=plan.until)forget(h);
   else if(h.elapsed>=h.lookUntil){
    const q=plan.points[plan.index];
-   if(!q)forget(h);
+   if(!q){const until=plan.until,a=h.elapsed*2.4;h.estimate={x:Math.cos(a),z:Math.sin(a)};startSearch(h,plan.origin);h.searchPlan.until=until;}
    else if(nav.level===q.level&&!nav.stair&&dist(h.pos,q)<.75){plan.index++;h.lookUntil=h.elapsed+.85;h.lookYaw=h.yaw;h.path=[];h.repath=0;}
   }
  }else if(valid&&(sameFloor||sharedStair)&&playerSpeed>2.7&&d<=Math.min(HUNTER.hearingRadius,7+1.65*playerSpeed)&&h.elapsed-h.heardAt>4){
@@ -206,11 +208,14 @@ export function stepHunter(h,{dt,player,playerLevel=0,playerBase=playerLevel*RIS
 
  }
  const snapped=clearTarget(h.world.floors[target.level],target,h.pos);if(snapped)target=snapped;
- const canLeap=h.mode==='chase'&&!nav.stair&&!h.stairTarget&&!wall&&h.jumpCooldown<=0&&h.planCheck<=0&&target.level===nav.level;
+ const canLeap=(h.mode==='chase'||h.mode==='investigate')&&!nav.stair&&!h.stairTarget&&!wall&&h.jumpCooldown<=0&&h.planCheck<=0&&target.level===nav.level;
  if(canLeap){
-  h.planCheck=.35;const gap=dist(h.pos,target),direct=f.line(h.pos,target,R);
-  if(!direct&&gap>2.4){
-   for(const span of [7.4,6.2,5.1,4.0,3.0]){const travel=Math.min(gap,span);if(travel<2.4)continue;const to=point(h.pos.x+(target.x-h.pos.x)*travel/gap,h.pos.z+(target.z-h.pos.z)*travel/gap);if(f.line(h.pos,to,R))continue;const plan=planHunterJump(f,h.pos,to,{height:2.38});if(plan){beginJump(h,plan,'vault');return leapStep(h,dt);}}
+  h.planCheck=.15;const gap=dist(h.pos,target),direct=f.line(h.pos,target,R);
+  if(!direct&&gap>1.2){
+   for(const span of [7.4,6.2,5.1,4.0,3.0,2.2,1.5]){const travel=Math.min(gap,span);if(travel<1.2)continue;const to=point(h.pos.x+(target.x-h.pos.x)*travel/gap,h.pos.z+(target.z-h.pos.z)*travel/gap);if(f.line(h.pos,to,R))continue;let plan=null;for(const height of [2.38,2.8,3.15])if(plan=planHunterJump(f,h.pos,to,{height}))break;if(plan){beginJump(h,plan,'vault');return leapStep(h,dt);}}
+   // No jump fits, so climb the wall or squeeze through the gap.
+   for(const span of [1.2,1.8,2.5,3.2,4]){if(!f.passage||span>gap+.5)break;const travel=Math.min(gap,span),to=point(h.pos.x+(target.x-h.pos.x)*travel/gap,h.pos.z+(target.z-h.pos.z)*travel/gap),way=f.passage(h.pos,to,R);
+    if(way){beginJump(h,{...way,from:point(h.pos.x,h.pos.z),to,duration:(travel+way.height*2)/(way.kind==='climb'?5:3.5),time:0},way.kind);if(way.kind==='climb')h.climbCount++;return leapStep(h,dt);}}
   }else if(direct&&visible&&(py>.95&&d<7.4||h.elapsed>1.5&&gap>3.8&&gap<7.25)){
    const travel=Math.min(gap,6.8),to=gap>.01?point(h.pos.x+(target.x-h.pos.x)*travel/gap,h.pos.z+(target.z-h.pos.z)*travel/gap):point(h.pos.x,h.pos.z);
    const plan=planHunterJump(f,h.pos,to);if(plan){beginJump(h,plan,'leap');return leapStep(h,dt);}

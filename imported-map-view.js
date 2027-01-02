@@ -1,6 +1,6 @@
 // Uses the user's authorized GLB mesh, materials, UVs and baked vertex
 // lighting. Static batches are prepacked from the original mesh.
-import {IMPORTED_MAP_INFO} from './imported-map-core.js?v=50';
+import {IMPORTED_MAP_INFO} from './imported-map-core.js?v=90';
 import {resizeMapFeatures} from './imported-map-features.js?v=50';
 import {preserveFurnitureSize} from './imported-map-layout.js?v=50';
 export async function loadImportedMap(T,scene,renderer,progress=()=>{}){

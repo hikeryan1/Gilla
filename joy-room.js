@@ -18,14 +18,16 @@ import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escap
 import {createMazeView} from './escape-maze-view.js?v=1';
 import {createWideHalls} from './wide-halls-core.js?v=5';
 import {createWideHallsView} from './wide-halls-view.js?v=3';
-import {createImportedMap} from './imported-map-core.js?v=50';
-import {loadImportedMap} from './imported-map-view.js?v=50';
+import {createImportedMap} from './imported-map-core.js?v=90';
+import {loadImportedMap} from './imported-map-view.js?v=90';
 import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
 import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
-import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=50';
-import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=41';
+import {createMind} from './hunter-mind-core.js?v=1';
+import {createGore} from './gore-core.js?v=4';
+import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=53';
+import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=44';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
 export async function createJoyRoom(){
@@ -40,7 +42,7 @@ export async function createJoyRoom(){
  let sandbox=relayMode||escapeMode||backroomsMode?null:createSandbox();const gripToggle=controllerMode&&!backroomsMode?createGripToggle():null;let propView=null;
  const maze=escapeMode?createMaze():null,round=maze?createEscapeRound(maze):null;
  let backrooms=backroomsMode?createImportedMap():null,mapAsset=backroomsMode?'loading':'';
- let hallsView=null,hunter=null,hunterView=null,riggedPlayer=null;
+ const mind=createMind();let gore=null,hallsView=null,hunter=null,hunterView=null,riggedPlayer=null;
  const hunterToggle=$('hunter-enabled'),actorStatus=$('actor-status'),modelPreview=$('animation-preview'),caughtOverlay=$('hunter-caught');
  let playerAsset='loading',hunterAsset='loading';
  const actorStatusUpdate=()=>{if(actorStatus)actorStatus.textContent='Map: '+mapAsset+' · Player: '+playerAsset+' · Monster: '+hunterAsset;};
@@ -104,11 +106,24 @@ export async function createJoyRoom(){
    if(modelPreview){modelPreview.replaceChildren(...riggedPlayer.animations.map(name=>{const o=document.createElement('option');o.value=name;o.textContent=name.replaceAll('_',' ');return o;}));modelPreview.value='Idle';modelPreview.disabled=false;}
   }).catch(error=>{console.warn('Player rig unavailable; using existing avatar',error);playerAsset='fallback';actorStatusUpdate();});
   loadHallsActor('monster').then(gltf=>{
-   hunterView=createRiggedHunter(THREE,gltf);hunter=createHunter({world:backrooms.imported?createImportedMap():createWideHalls()});scene.add(hunterView.group);
+   gore=createGore(THREE,scene,$('room-view'));
+ const warp=document.createElement('button');warp.id='warp-monster';warp.type='button';warp.textContent='Teleport to monster';
+ warp.style.cssText='position:absolute;top:48px;left:50%;transform:translateX(-50%);z-index:5';$('room-view').appendChild(warp);
+ warp.onclick=()=>{
+  if(!hunter||!hunterView?.group.visible||hunter.caught||gore.busy||gore.pinned)return;
+  const level=hunter.world.nav.level,floor=hunter.world.floors[level]??hunter.world.floors[0],m=hunter.pos;
+  for(const d of [4,3,2.2])for(let i=0;i<16;i++){
+   const a=i*Math.PI/8,q={x:m.x+Math.sin(a)*d,y:0,z:m.z+Math.cos(a)*d};
+   if(!floor.clear(q,.5)||!floor.line(m,q,.48))continue;
+   Object.assign(state.pos,q);state.velocity.x=state.velocity.z=0;state.anchors={left:null,right:null};
+   backrooms.nav.level=level;backrooms.nav.stair=null;backrooms.nav.base=backrooms.surfaceAt(q);
+   view.yaw=Math.atan2(q.x-m.x,q.z-m.z);view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);return;
+  }
+ };hunterView=createRiggedHunter(THREE,gltf);hunter=createHunter({world:backrooms.imported?createImportedMap():createWideHalls()});scene.add(hunterView.group);
    hunterView.group.visible=hunterToggle?.checked!==false;hunterView.update(hunter,0);
    hunterAsset='loaded';actorStatusUpdate();
   }).catch(error=>{console.warn('Monster unavailable; exploration stays playable',error);hunterAsset='unavailable';actorStatusUpdate();if(hunterToggle)hunterToggle.disabled=true;});
-  if(hunterToggle)hunterToggle.onchange=()=>{if(hunter){resetHunter(hunter);hunterView.group.visible=hunterToggle.checked;hunterView.update(hunter,0);}if(caughtOverlay)caughtOverlay.hidden=true;};
+  if(hunterToggle)hunterToggle.onchange=()=>{if(hunter){gore?.reset();resetHunter(hunter);hunterView.group.visible=hunterToggle.checked;hunterView.update(hunter,0);}if(caughtOverlay)caughtOverlay.hidden=true;};
   if($('hunter-retry'))$('hunter-retry').onclick=()=>$('room-reset').click();
  }
 
@@ -200,7 +215,7 @@ export async function createJoyRoom(){
   $('escape-overlay').hidden=true;turnUntil=performance.now()+200;mazeView.update(round);
  }
  if($('escape-start'))$('escape-start').onclick=startRun;
- $('room-reset').onclick=()=>{if(round){startRun();return;}if(runtime)runtime.reset();else{resetRoom(state);if(backrooms){backrooms.reset();Object.assign(state.pos,backrooms.spawn);if(hunter){resetHunter(hunter);hunterView.update(hunter,0);}if(caughtOverlay)caughtOverlay.hidden=true;}else if(sandbox)resetSandbox(sandbox);if(gripToggle)resetGripToggle(gripToggle);view.yaw=backrooms?.spawnYaw??0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
+ $('room-reset').onclick=()=>{if(round){startRun();return;}if(runtime)runtime.reset();else{resetRoom(state);if(backrooms){backrooms.reset();Object.assign(state.pos,backrooms.spawn);if(hunter){gore?.reset();resetHunter(hunter);hunterView.update(hunter,0);}if(caughtOverlay)caughtOverlay.hidden=true;}else if(sandbox)resetSandbox(sandbox);if(gripToggle)resetGripToggle(gripToggle);view.yaw=backrooms?.spawnYaw??0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);}turnUntil=performance.now()+200;};
  if(levelOption)levelOption.onchange=()=>{if(look.enabled){look.level=levelOption.checked;if(look.level)view.pitch=0;recenterDeviceLook(look,view);orientationMessage=look.level?'Level calibrated · tilt to look':'Orientation active';refreshLook();}};
  if($('climb-start'))$('climb-start').onclick=()=>{if(gripToggle)resetGripToggle(gripToggle);startAtClimbingWall(state);view.yaw=backrooms?.spawnYaw??0;view.pitch=0;if(look.enabled)recenterDeviceLook(look,view);turnUntil=performance.now()+200;};
  if($('expand-view'))attachGameFullscreen({panel:container.closest('.room-panel'),button:$('expand-view'),onResize:resize});
@@ -249,7 +264,7 @@ export async function createJoyRoom(){
  loading.hidden=true;
  const contactLabel=(k,c)=>{const e=$('contact-'+k);e.textContent=(k==='left'?'L':'R')+' · '+(c==='floor'?'planted':c==='wall'?'wall grip':c||'free');e.classList.toggle('active',c==='floor'||c==='wall'||!!c&&/holding|shadow-locked|grip closed/.test(c));};
  function update(input){
-  if(backroomsMode&&stepRestartLatch(restartLatch,input.restartButton,{caught:!!hunter?.caught&&hunterToggle?.checked!==false,paused:input.inputPaused||inspecting||wasHidden||pending})){clearPractice();$('room-reset').click();}
+  if(backroomsMode&&stepRestartLatch(restartLatch,input.restartButton,{caught:!!gore?.dead&&hunterToggle?.checked!==false,paused:input.inputPaused||inspecting||wasHidden||pending})){clearPractice();$('room-reset').click();}
   const t=input.at,timing=frameTiming(t,lastTick||NaN),dt=timing.dt;lastTick=t;const turn=consumeDeviceLook(look,dt,view);view.yaw+=turn.yaw;view.pitch+=turn.pitch;
   const priorYaw=view.yaw,priorPitch=view.pitch;
   const assist=runtime?runtime.readAssist(input,dt):readPracticeAssist(dt),playing=!inspecting&&!input.inputPaused&&!(hunter?.caught&&hunterToggle?.checked!==false)&&(runtime?runtime.canPlay():true);
@@ -282,16 +297,16 @@ export async function createJoyRoom(){
   }
   if(round){
    const before=round.captures;
-   for(const subdt of timing.steps)stepEscapeRound(round,maze,{dt:subdt,player:state.pos,playerSpeed:result.speed,active:playing&&!pending&&!wasHidden});
+   for(const subdt of timing.steps)stepEscapeRound(round,maze,{dt:subdt,player:state.pos,playerSpeed:result.speed,active:playing&&!pending&&!wasHidden&&!gore?.holding},stepHunter);
    if(round.captures!==before){state.velocity.x=state.velocity.z=0;clearButtonPush(state.buttonPush);state.anchors={left:null,right:null};resetGripToggle(gripToggle);}
    if(round.phase==='won'||round.phase==='lost'){state.velocity.x=state.velocity.z=0;$('escape-overlay').hidden=false;$('escape-title').textContent=round.phase==='won'?'You escaped':'Caught';$('escape-description').textContent=round.phase==='won'?'You stayed out of its reach for two minutes.':'Try another route and use narrow passages to break line of sight.';$('escape-start').textContent='Play again';}
    mazeView.update(round);container.classList.toggle('shadow-caught',round.phase==='running'&&round.elapsed<round.freezeUntil);escapeAudio?.update(round,state.pos,view.yaw,playing&&!wasHidden&&!pending);
   }
   if(hunter&&hunterToggle?.checked!==false){
    const caughtBefore=hunter.caught;
-   for(const subdt of timing.steps)stepHunter(hunter,{dt:subdt,player:state.pos,playerLevel:backrooms.nav.level,playerBase:backrooms.nav.base,playerStair:backrooms.nav.stair,playerSpeed:result.speed,active:playing&&!pending&&!wasHidden});
-   if(!caughtBefore&&hunter.caught){state.velocity.x=state.velocity.z=0;clearButtonPush(state.buttonPush);state.anchors={left:null,right:null};clearPractice();if(caughtOverlay)caughtOverlay.hidden=false;}
-   hunterView.update(hunter,playing?dt:0);
+   for(const subdt of timing.steps)mind.step(hunter,{dt:subdt,player:state.pos,playerLevel:backrooms.nav.level,playerBase:backrooms.nav.base,playerStair:backrooms.nav.stair,playerSpeed:result.speed,active:playing&&!pending&&!wasHidden&&!gore?.holding});
+   if(!caughtBefore&&hunter.caught){state.velocity.x=state.velocity.z=0;clearButtonPush(state.buttonPush);state.anchors={left:null,right:null};clearPractice();gore.grab(hunter,state.pos,state.pos.y+(backrooms?.nav.base??0));}
+   if(!gore.busy)hunterView.update(hunter,playing?dt:0);
   }
   lastTracks=input.cameraOn?input.tracks:null;
   if(runtime)runtime.afterStep(result,input,dt,t,timing.raw);
@@ -305,6 +320,7 @@ export async function createJoyRoom(){
   }
   const atmosphere=hallsView?.update(state.pos,t,flickerOption?.checked!==false,view.yaw);
   hallsAudio?.update({...atmosphere,active:playing&&!wasHidden&&!pending});
+  if(gore?.pinned){Object.assign(state.pos,gore.pinned);state.velocity.x=state.velocity.z=0;}
   const baseY=backrooms?.nav.base??0;camera.position.set(state.pos.x,state.pos.y+baseY+ROOM.eye*avatarScale,state.pos.z);camera.rotation.set(view.pitch,view.yaw,0,'YXZ');
   for(const k of ['left','right']){
    let pose=state.visualHands[k],extension=result.extended[k],grip=!!(sandbox?.held[k]||state.anchors[k]?.type==='wall'||controllerMode&&grabs[k]);
@@ -337,6 +353,7 @@ export async function createJoyRoom(){
   }else{
    avatar.group.position.set(state.pos.x,state.pos.y+baseY,state.pos.z);avatar.group.rotation.set(0,view.yaw,0);
    if(riggedPlayer){riggedPlayer.group.position.copy(avatar.group.position);riggedPlayer.group.rotation.copy(avatar.group.rotation);riggedPlayer.update({dt:playing?dt:0,speed:playing?result.speed:0,poses:{left:rigs.left.lastPose,right:rigs.right.lastPose}});}
+   if(gore&&hunter)gore.update(inspecting?0:dt,hunter,hunterView,camera,riggedPlayer);
    renderer.render(scene,camera);
   }
   if(t-lastUI>100){lastUI=t;if($('recenter-mini'))$('recenter-mini').hidden=!deviceLookActive(look);$('room-travel').textContent=(backrooms?(backrooms.imported?(backrooms.nav.base<-1?'Lower halls':'Main halls'):backrooms.nav.stair?'Stairs':'Floor '+(backrooms.nav.level+1))+' · ':'')+state.travel.toFixed(1)+' m · '+result.speed.toFixed(1)+' m/s · '+result.hopCount+' pushes'+((sandbox||backrooms)&&state.climbing?' · '+state.pos.y.toFixed(1)+' m up':'');
