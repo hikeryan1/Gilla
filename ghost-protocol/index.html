@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Ghost Protocol — Grand Aurelia</title>
+<meta name="theme-color" content="#11100e">
+<link rel="stylesheet" href="./style.css?v=1">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<main id="game" aria-label="Grand Aurelia hotel 3D exploration">
+<div id="viewport"></div>
+<div id="loading" role="status"><div class="load-monogram">A</div><h1>GRAND AURELIA</h1><p id="load-status">Preparing the hotel…</p><div class="load-line"><i></i></div><button id="retry" hidden>Retry loading</button></div>
+<div id="hud" hidden>
+<header><div class="brand"><div class="monogram">A</div><div><strong>GHOST PROTOCOL</strong><span>GRAND AURELIA · LOBBY</span></div></div><div class="controls"><button id="camera" title="Change view">Third person</button><button id="quality" title="Graphics quality">High</button><button id="full" title="Full screen" aria-label="Full screen">⛶</button></div></header>
+<div class="info" id="location">Grand lobby</div>
+<div id="prompt" hidden><kbd>E</kbd><span id="prompt-label">Interact</span></div>
+<div id="notice" role="status" hidden></div>
+<footer><div class="keyboard">WASD <span>move</span> · Drag <span>look</span> · Shift <span>run</span> · E <span>interact</span></div><div class="pad-hint" hidden>Left stick · Move　 Right stick · Look　 A · Interact</div><div id="fps" aria-label="Frame rate"></div></footer>
+<div id="touch" hidden><div id="stick" aria-label="Movement joystick"><div id="knob"></div></div><div class="touch-actions"><button id="run">Run</button><button id="action">Interact</button></div></div>
+</div>
+</main>
+<script>document.getElementById('retry').onclick=()=>location.reload();window.hotelLoadError=function(e){document.getElementById('load-status').textContent='The 3D hotel could not start. Try reloading with WebGL enabled.';document.getElementById('retry').hidden=false;console.error(e)};</script>
+<script type="module">import('./game.js?v=1').catch(window.hotelLoadError)</script>
+</body>
+</html>
