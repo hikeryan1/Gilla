@@ -1,4 +1,4 @@
-import {stepHunter as defaultAdvance} from './halls-hunter-core.js?v=54';
+import {stepHunter as defaultAdvance} from './halls-hunter-core.js?v=55';
 // Human-like habits layered over the hunter. It only uses what the hunter itself
 // has seen or heard (lastSeen, estimate, investigation), never the player's position.
 export function createMind(random=Math.random){

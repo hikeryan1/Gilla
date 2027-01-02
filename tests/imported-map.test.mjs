@@ -19,7 +19,7 @@ test('supplied map chunks reconstruct a valid GLB with all original triangles an
  assert.deepEqual(IMPORTED_MAP_INFO.renderScale,[1.5*S,1.44/1.22,1.5*S]);
  assert.equal(S,1.25);
  assert(IMPORTED_MAP_INFO.dimensions[0]>111&&IMPORTED_MAP_INFO.dimensions[0]<113&&IMPORTED_MAP_INFO.dimensions[1]>98&&IMPORTED_MAP_INFO.dimensions[1]<100);
- assert.equal(IMPORTED_MAP_INFO.playerRadius,.17);
+ assert.equal(IMPORTED_MAP_INFO.playerRadius,.15);
  assert.equal(IMPORTED_MAP_INFO.bodyScale,.6);
  const extent=[0,1,2].map(axis=>{let lo=Infinity,hi=-Infinity;for(const p of j.meshes[0].primitives){const a=j.accessors[p.attributes.POSITION];lo=Math.min(lo,a.min[axis]);hi=Math.max(hi,a.max[axis]);}return (hi-lo)*j.nodes[0].scale[axis]*IMPORTED_MAP_INFO.renderScale[axis];});
  assert(Math.abs(extent[0]-IMPORTED_MAP_INFO.dimensions[0])<.02);

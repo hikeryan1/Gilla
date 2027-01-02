@@ -3,8 +3,9 @@
 // and lower room without requiring costly per-frame triangle intersections.
 import {MAP_DATA as M} from './imported-map-data.js?v=50';
 import {MAP_FEATURES} from './imported-map-features.js?v=50';
+import {MAP_BARRIERS} from './imported-map-barriers.js?v=1';
 import {MAP_LAYOUT} from './imported-map-layout.js?v=50';
-const {nx,nz}=M,LAYOUT=MAP_LAYOUT.scale,cell=M.cell*LAYOUT,minX=M.minX*LAYOUT,minZ=M.minZ*LAYOUT,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=Math.max(M.playerRadius??.30,.17),BODY_SCALE=M.bodyScale??1,BODY_HEIGHT=1.50*BODY_SCALE;
+const {nx,nz}=M,LAYOUT=MAP_LAYOUT.scale,cell=M.cell*LAYOUT,minX=M.minX*LAYOUT,minZ=M.minZ*LAYOUT,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=M.playerRadius??.30,BODY_SCALE=M.bodyScale??1,BODY_HEIGHT=1.50*BODY_SCALE;
 const point=(a)=>({x:a[0]*LAYOUT,y:0,z:a[1]*LAYOUT}),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function decode(s){
  const a=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),view=new DataView(a.buffer),out=new Int16Array(N);
@@ -33,6 +34,12 @@ for(let k=0;k<N;k++){
  const [a,b,lo,hi]=flight,expected=lo+(hi-lo)*Math.max(0,Math.min(1,(z-a)/(b-a)));
  const src=Math.floor(k/nx)*nx+Math.floor((-17.32-M.minX)/M.cell),sample=g[src];
  if(g[k]!==INVALID&&wallTop[k]===INVALID&&propTop[k]===INVALID)g[k]=Math.abs(sample-expected)<32?sample:Math.round(expected);
+}
+// The stair flights stay walkable: their sides and treads are handled above.
+for(const [k,h] of MAP_BARRIERS){
+ const x=M.minX+(k%nx+.5)*M.cell,z=M.minZ+(Math.floor(k/nx)+.5)*M.cell;
+ const stairs=x>=stairWest-M.cell*2&&x<=MAP_FEATURES.stairs.anchorX+M.cell*2&&flights.some(([a,b])=>z>=a-M.cell*2&&z<=b+M.cell*2);
+ if(!stairs&&!ladderSpans.has(k))propTop[k]=Math.max(propTop[k],h);
 }
 function featureBlocks(k,feet,head){
  const spans=ladderSpans.get(k);
@@ -187,6 +194,15 @@ export function createImportedMap(){
  }
  function resolveAvatar(old,wanted,r=PLAYER_RADIUS,followTerrain=false){
   if(distance(last,old)>.001)nav.base=elevation(old)??nav.base;
+  // If the body is already wedged inside something, step out to the nearest
+  // spot where it fits; otherwise every move from here would be rejected.
+  const stand=elevation(old);
+  if(stand!==null&&(old.y??0)<=.002&&Math.abs(nav.base-stand)<.02&&supportBelow(old,stand,r)<=stand+.01&&!bodyFits(old,stand,r,BODY_HEIGHT,.60)){
+   for(let ring=.08;ring<=.8;ring+=.08)for(let i=0;i<16;i++){
+    const q={x:old.x+Math.cos(i*Math.PI/8)*ring,z:old.z+Math.sin(i*Math.PI/8)*ring},h=elevation(q);
+    if(h!==null&&Math.abs(h-stand)<=.50&&sight({...old,y:.6},{...q,y:.6+h-stand})&&bodyFits(q,h,r,BODY_HEIGHT,.60)){const shift=h-stand;nav.base=h;last={...q,y:0};return {...q,y:0,baseShift:shift,landed:true,ceilingHit:false};}
+   }
+  }
   const startBase=nav.base,oldFeet=startBase+(old.y??0),grounded=(old.y??0)<=.002&&(wanted.y??0)<=.002;
   const descending=(wanted.y??0)<=(old.y??0),requestedFeet=startBase+(wanted.y??0);
   let p={...old},feet=requestedFeet,landed=false,ceilingHit=false;

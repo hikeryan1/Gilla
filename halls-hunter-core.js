@@ -41,7 +41,7 @@ export function createHunterGrid(floor){
  }
  return {route,valid,cells};
 }
-export const HUNTER={patrol:2,stalk:2,investigate:4,search:3,detectionRadius:18,halfFov:Math.PI*70/180,closeSense:2.6,hearingRadius:26,searchSeconds:25,chase:6.6,intercept:7.2,stair:5,climb:6.5,jump:2.15,climbCap:3.12,catchRadius:.75};
+export const HUNTER={patrol:2,stalk:2,investigate:4,search:3,detectionRadius:18,halfFov:Math.PI*80/180,closeSense:2.6,hearingRadius:26,searchSeconds:25,chase:6.6,intercept:7.2,stair:5,climb:6.5,jump:2.15,climbCap:3.12,catchRadius:.75};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const length=(path,start)=>path.reduce((d,p,i)=>d+dist(i?path[i-1]:start,p),0);
 const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -92,7 +92,7 @@ export function planHunterJump(f,from,to,{height=HUNTER.jump,duration=null}={}){
  return {from:point(from.x,from.z),to:point(to.x,to.z),height,duration,time:0};
 }
 function beginJump(h,plan,strategy){h.jump=plan;h.motion='jump';h.strategy=strategy;h.jumpCount++;h.jumpCooldown=.8;h.path=[];h.repath=0;h.wall=null;}
-function turn(h,dx,dz,dt){if(Math.hypot(dx,dz)<1e-6)return;const want=Math.atan2(-dx,-dz);h.yaw+=angle(want,h.yaw)*(1-Math.exp(-dt*(h.mode==='chase'?24:8)));}
+function turn(h,dx,dz,dt){if(Math.hypot(dx,dz)<1e-6)return;const want=Math.atan2(-dx,-dz);h.yaw+=angle(want,h.yaw)*(1-Math.exp(-dt*(h.mode==='chase'?10:5)));}
 function leapStep(h,dt){
  const j=h.jump,old=h.pos;j.time=Math.min(j.duration,j.time+dt);const t=j.time/j.duration;
  h.pos={x:j.from.x+(j.to.x-j.from.x)*t,z:j.from.z+(j.to.z-j.from.z)*t,y:j.kind?j.height*clamp(Math.min(t,1-t)/.35,0,1):4*j.height*t*(1-t)};
@@ -136,7 +136,9 @@ function sense(h,player,playerLevel,playerBase,playerStair,playerSpeed){
  const bearing=Math.atan2(-(player.x-h.pos.x),-(player.z-h.pos.z));
  const inFov=d<HUNTER.closeSense||Math.abs(angle(bearing,h.yaw))<=HUNTER.halfFov;
  const inRange=valid&&(sameFloor||sharedStair)&&Math.hypot(d,dy)<=HUNTER.detectionRadius;
- const visible=inRange&&inFov&&dy<4.2&&f.sight({...h.pos,y:h.pos.y+1.75},{...player,y:playerBase-nav.base+py+1.36},!!(nav.stair||playerStair));
+ // Like a person, it only needs to glimpse part of you: head, chest or legs.
+ const feet=playerBase-nav.base+py;
+ const visible=inRange&&inFov&&dy<4.2&&[1.36,.82,.55,.28].some(up=>[1.75,1.2].some(eye=>f.sight({...h.pos,y:h.pos.y+eye},{...player,y:feet+up},!!(nav.stair||playerStair))));
  if(visible){
   const dest=nav.stair?(playerBase>=nav.base?1:0):1-nav.level;
   const observed=playerStair?{...landing(playerStair,dest),level:dest}:{x:player.x,z:player.z,y:py,level:playerLevel};
@@ -230,7 +232,7 @@ export function stepHunter(h,{dt,player,playerLevel=0,playerBase=playerLevel*RIS
  while(h.path.length&&dist(h.pos,h.path[0])<.15)h.path.shift();
  if(!h.path.length){h.speed=0;h.cruise=Math.max(0,h.cruise-dt*32);return h;}
  const v=h.mode==='chase'?(nav.stair?HUNTER.stair:h.strategy==='intercept'?HUNTER.intercept:HUNTER.chase):h.mode==='investigate'?HUNTER.investigate:h.mode==='search'?HUNTER.search:HUNTER.patrol;
- h.cruise+=clamp(v-h.cruise,-dt*40,dt*32);
+ h.cruise+=clamp(v-h.cruise,-dt*22,dt*(h.mode==='chase'?12:7));
  let budget=h.cruise*dt,moved=0,heading=null;
  // Consume remaining travel around a real corner rather than braking to a
  // stop at every waypoint. Collision remains checked by map subdivision.

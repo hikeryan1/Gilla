@@ -18,7 +18,7 @@ import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escap
 import {createMazeView} from './escape-maze-view.js?v=1';
 import {createWideHalls} from './wide-halls-core.js?v=5';
 import {createWideHallsView} from './wide-halls-view.js?v=3';
-import {createImportedMap} from './imported-map-core.js?v=91';
+import {createImportedMap} from './imported-map-core.js?v=93';
 import {loadImportedMap} from './imported-map-view.js?v=90';
 import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
@@ -26,7 +26,7 @@ import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
 import {createMind} from './hunter-mind-core.js?v=1';
 import {createGore} from './gore-core.js?v=5';
-import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=54';
+import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=55';
 import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=45';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
