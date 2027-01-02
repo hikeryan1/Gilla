@@ -34,7 +34,7 @@ test('fast chase uses predictive interception and tight turning without wall pas
  const h=createHunter({spawn:p(-30.5,0)}),speeds=[],strategies=new Set();let last={...h.pos};
  for(let i=0;i<180;i++){const player=p(-18+i*.075,0);stepHunter(h,{dt:1/60,player,playerSpeed:4.5});speeds.push(h.speed);strategies.add(h.strategy);
   assert(h.world.floors[0].airClear(h.pos,.48,h.pos.y,2.25));assert(distance(h.pos,last)<.24);last={...h.pos};}
- assert(Math.max(...speeds)>8.2);assert(strategies.has('intercept'));assert(!h.caught||h.elapsed>=3);
+ assert(Math.max(...speeds)>6);assert(strategies.has('intercept'));assert(!h.caught||h.elapsed>=3);
 });
 test('verified vault clears a bench but never a full-height wall or stair shaft',()=>{
  const w=createWideHalls(),f=w.floors[0],a=p(11.4,-53.6),b=p(11.4,-48);assert(!f.line(a,b,.48));

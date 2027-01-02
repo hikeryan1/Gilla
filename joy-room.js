@@ -18,7 +18,7 @@ import {createEscapeRound,restartEscapeRound,stepEscapeRound,canEscapeMove,escap
 import {createMazeView} from './escape-maze-view.js?v=1';
 import {createWideHalls} from './wide-halls-core.js?v=5';
 import {createWideHallsView} from './wide-halls-view.js?v=3';
-import {createImportedMap} from './imported-map-core.js?v=90';
+import {createImportedMap} from './imported-map-core.js?v=91';
 import {loadImportedMap} from './imported-map-view.js?v=90';
 import {createNaturalPadArm,solveNaturalPadArm} from './natural-pad-arm.js?v=1';
 import {hallArmMotion} from './halls-arm-motion.js?v=1';
@@ -26,7 +26,7 @@ import {createHallsAudio} from './halls-audio.js?v=1';
 import {createEscapeAudio} from './escape-audio.js?v=1';
 import {createMind} from './hunter-mind-core.js?v=1';
 import {createGore} from './gore-core.js?v=5';
-import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=53';
+import {createHunter,stepHunter,resetHunter} from './halls-hunter-core.js?v=54';
 import {loadHallsActor,createRiggedPlayer,createRiggedHunter} from './halls-rigged-actors.js?v=44';
 const emptyButtons=()=>({left:false,right:false,available:{left:false,right:false}});
 const $=id=>document.getElementById(id);
@@ -37,7 +37,7 @@ export async function createJoyRoom(){
  catch(e){loading.textContent='The 3D room could not start. Reload in Safari with WebGL enabled.';throw e;}
  renderer.domElement.setAttribute('aria-label',relayMode?'3D Relay Station expedition':escapeMode?'3D labyrinth escape game':backroomsMode?'3D yellow wallpaper exploration maze':'3D controller movement practice room');
  renderer.setPixelRatio(Math.min(backroomsMode?1.6:1.25,window.devicePixelRatio||1));renderer.setClearColor('#c3b778');renderer.outputColorSpace=THREE.SRGBColorSpace;container.prepend(renderer.domElement);
- const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(77,1,.045,backroomsMode?105:60);
+ const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(77,1,.025,backroomsMode?105:60);
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),state=createRoomState(),view={yaw:0,pitch:relayMode?-.12:0};
  let sandbox=relayMode||escapeMode||backroomsMode?null:createSandbox();const gripToggle=controllerMode&&!backroomsMode?createGripToggle():null;let propView=null;
  const maze=escapeMode?createMaze():null,round=maze?createEscapeRound(maze):null;

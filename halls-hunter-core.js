@@ -41,7 +41,7 @@ export function createHunterGrid(floor){
  }
  return {route,valid,cells};
 }
-export const HUNTER={patrol:2.35,stalk:2.35,investigate:6.0,search:4.2,detectionRadius:22,halfFov:Math.PI*85/180,closeSense:2.6,hearingRadius:34,searchSeconds:60,chase:11,intercept:12,stair:8,climb:6.5,jump:2.15,climbCap:3.12,catchRadius:.87};
+export const HUNTER={patrol:2,stalk:2,investigate:4,search:3,detectionRadius:18,halfFov:Math.PI*70/180,closeSense:2.6,hearingRadius:26,searchSeconds:25,chase:6.6,intercept:7.2,stair:5,climb:6.5,jump:2.15,climbCap:3.12,catchRadius:.75};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const length=(path,start)=>path.reduce((d,p,i)=>d+dist(i?path[i-1]:start,p),0);
 const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -213,9 +213,6 @@ export function stepHunter(h,{dt,player,playerLevel=0,playerBase=playerLevel*RIS
   h.planCheck=.15;const gap=dist(h.pos,target),direct=f.line(h.pos,target,R);
   if(!direct&&gap>1.2){
    for(const span of [7.4,6.2,5.1,4.0,3.0,2.2,1.5]){const travel=Math.min(gap,span);if(travel<1.2)continue;const to=point(h.pos.x+(target.x-h.pos.x)*travel/gap,h.pos.z+(target.z-h.pos.z)*travel/gap);if(f.line(h.pos,to,R))continue;let plan=null;for(const height of [2.38,2.8,3.15])if(plan=planHunterJump(f,h.pos,to,{height}))break;if(plan){beginJump(h,plan,'vault');return leapStep(h,dt);}}
-   // No jump fits, so climb the wall or squeeze through the gap.
-   for(const span of [1.2,1.8,2.5,3.2,4]){if(!f.passage||span>gap+.5)break;const travel=Math.min(gap,span),to=point(h.pos.x+(target.x-h.pos.x)*travel/gap,h.pos.z+(target.z-h.pos.z)*travel/gap),way=f.passage(h.pos,to,R);
-    if(way){beginJump(h,{...way,from:point(h.pos.x,h.pos.z),to,duration:(travel+way.height*2)/(way.kind==='climb'?5:3.5),time:0},way.kind);if(way.kind==='climb')h.climbCount++;return leapStep(h,dt);}}
   }else if(direct&&visible&&(py>.95&&d<7.4||h.elapsed>1.5&&gap>3.8&&gap<7.25)){
    const travel=Math.min(gap,6.8),to=gap>.01?point(h.pos.x+(target.x-h.pos.x)*travel/gap,h.pos.z+(target.z-h.pos.z)*travel/gap):point(h.pos.x,h.pos.z);
    const plan=planHunterJump(f,h.pos,to);if(plan){beginJump(h,plan,'leap');return leapStep(h,dt);}

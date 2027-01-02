@@ -4,7 +4,7 @@
 import {MAP_DATA as M} from './imported-map-data.js?v=50';
 import {MAP_FEATURES} from './imported-map-features.js?v=50';
 import {MAP_LAYOUT} from './imported-map-layout.js?v=50';
-const {nx,nz}=M,LAYOUT=MAP_LAYOUT.scale,cell=M.cell*LAYOUT,minX=M.minX*LAYOUT,minZ=M.minZ*LAYOUT,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=M.playerRadius??.30,BODY_SCALE=M.bodyScale??1,BODY_HEIGHT=1.50*BODY_SCALE;
+const {nx,nz}=M,LAYOUT=MAP_LAYOUT.scale,cell=M.cell*LAYOUT,minX=M.minX*LAYOUT,minZ=M.minZ*LAYOUT,INVALID=-32768,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),N=nx*nz,PLAYER_RADIUS=Math.max(M.playerRadius??.30,.17),BODY_SCALE=M.bodyScale??1,BODY_HEIGHT=1.50*BODY_SCALE;
 const point=(a)=>({x:a[0]*LAYOUT,y:0,z:a[1]*LAYOUT}),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function decode(s){
  const a=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),view=new DataView(a.buffer),out=new Int16Array(N);
